@@ -101,8 +101,11 @@ static const zag_term *zag_batch_terms(SEXP batch, const int *widths,
     return table;
 }
 
-SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget)
+SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP threads)
 {
+    if (Rf_xlength(threads) != 1 || !Rf_isInteger(threads) || INTEGER(threads)[0] < 1)
+        zag_abort("abort_data", "threads must be one positive integer");
+    zag_set_threads((unsigned)INTEGER(threads)[0]);
     if (!Rf_isInteger(widths) || !Rf_isInteger(strides) ||
         Rf_xlength(widths) < 1 || Rf_xlength(strides) != Rf_xlength(widths))
         zag_abort("abort_data", "widths and strides must be integer vectors of equal, non-zero length");
@@ -132,10 +135,10 @@ SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget)
     zag_accumulator state;
     zag_status status = zag_init(&state, k, limit, zag_ralloc, NULL);
     if (status == ZAG_SIZE) {
-        char message[160];
+        char message[200];
         snprintf(message, sizeof message,
-                 "the dense workspace for %zu columns needs more than the %zu-byte budget",
-                 k, limit);
+                 "the dense workspace for %zu columns and %u threads needs more than the %zu-byte budget",
+                 k, zag_get_threads(), limit);
         zag_abort("abort_size", message);
     }
     if (status != ZAG_OK) zag_abort("abort_data", "workspace allocation failed");
@@ -244,5 +247,22 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
     SET_STRING_ELT(names, 1, Rf_mkChar("kkt"));
     Rf_setAttrib(out, R_NamesSymbol, names);
     UNPROTECT(4);
+    return out;
+}
+
+/* OpenMP availability and thread counts, for zuactglm_info() and the
+ * threads = argument. */
+SEXP zag_thread_info(void)
+{
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 3));
+    SET_VECTOR_ELT(out, 0, Rf_ScalarLogical(zag_openmp_available()));
+    SET_VECTOR_ELT(out, 1, Rf_ScalarInteger((int)zag_omp_max_threads()));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarInteger((int)zag_get_threads()));
+    SEXP names = PROTECT(Rf_allocVector(STRSXP, 3));
+    SET_STRING_ELT(names, 0, Rf_mkChar("openmp"));
+    SET_STRING_ELT(names, 1, Rf_mkChar("omp_max_threads"));
+    SET_STRING_ELT(names, 2, Rf_mkChar("threads"));
+    Rf_setAttrib(out, R_NamesSymbol, names);
+    UNPROTECT(2);
     return out;
 }

@@ -16,7 +16,7 @@ with one sub-issue per stage.
 | 3 | [Penalised inner solver](#stage-3--penalised-inner-solver) | quick | [#5](https://github.com/pedrobtz/zuactglm/issues/5) | [#19](https://github.com/pedrobtz/zuactglm/pull/19) | 2026-12-11 |
 | 4 | [Fused and spline terms](#stage-4--fused-and-spline-terms) | quick | [#6](https://github.com/pedrobtz/zuactglm/issues/6) | 2026-12-11 |[#20](https://github.com/pedrobtz/zuactglm/pull/20) |
 | 5 | [Path, grouped CV and refit](#stage-5--path-grouped-cv-and-refit) | quick | [#7](https://github.com/pedrobtz/zuactglm/issues/7) | 2026-12-11 |[#21](https://github.com/pedrobtz/zuactglm/pull/21) |
-| 6 | [Streaming and threads](#stage-6--streaming-and-threads) | full | [#8](https://github.com/pedrobtz/zuactglm/issues/8) | | |
+| 6 | [Streaming and threads](#stage-6--streaming-and-threads) | full | [#8](https://github.com/pedrobtz/zuactglm/issues/8) | [#22](https://github.com/pedrobtz/zuactglm/pull/22) | |
 | 7 | [Pricing outputs and tariff export](#stage-7--pricing-outputs-and-tariff-export) | quick | [#9](https://github.com/pedrobtz/zuactglm/issues/9) | | |
 | 8 | [Case study, benchmarks and vignette](#stage-8--case-study-benchmarks-and-vignette) | quick | [#10](https://github.com/pedrobtz/zuactglm/issues/10) | | |
 | 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | | |
@@ -391,7 +391,9 @@ and results are bit-identical across thread counts and between the two.
 
 - Batch source in `act_fit(data = <function>)`; in-memory data run as
   slices through the same path (D6, [§4.3](design.md#43-streaming)).
-- `zuarrow` record batches in `Suggests`, guarded.
+- `zuarrow` record batches in `Suggests`, guarded. While zuarrow has no
+  CRAN release, `Remotes: pedrobtz/zuarrow` points CI's installers at GitHub
+  (removed at v0.1.0 readiness, which checks zuarrow as released).
 - OpenMP threads with the macOS `configure` probe (D14), blocks summed in
   block order, never a `reduction(+:)` or atomics (D7, [§4.4](design.md#44-determinism));
   `threads =` argument and option, `OMP_THREAD_LIMIT` respected, at most 2

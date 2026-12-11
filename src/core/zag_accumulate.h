@@ -4,8 +4,18 @@
 #include <stddef.h>
 
 #define ZAG_BLOCK_ROWS 1024u
+#define ZAG_MAX_THREADS 64u
 
 typedef enum { ZAG_OK, ZAG_SIZE, ZAG_MEMORY, ZAG_DATA } zag_status;
+
+/* Thread count for the block-parallel accumulation. Without OpenMP this is
+ * always 1 and the results are identical. The block sums are combined in
+ * global block order, never by a reduction, so the thread count changes speed,
+ * never results (D7). */
+void zag_set_threads(unsigned n);
+unsigned zag_get_threads(void);
+int zag_openmp_available(void);
+unsigned zag_omp_max_threads(void);
 
 /* Each term covers disjoint consecutive columns starting at offset.
  * stride -1: one numeric column; 0: one factor; positive: the number of
@@ -23,7 +33,8 @@ typedef struct {
 
 typedef double *(*zag_alloc)(size_t count, void *owner);
 typedef struct {
-    size_t k, packed, used;
+    size_t k, packed, used, rows_total;
+    unsigned nthreads;
     double *workspace;
 } zag_accumulator;
 

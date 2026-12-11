@@ -30,7 +30,7 @@ stage issue that supplies its test or workflow.
 | Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | tests/testthat/test-inner.R with helper-inner-oracle.R; test-kkt.R with helper-kkt.R |
 | Ordered factor fusion | smurf's merge path along the λ grid, identical grouping sequence | tools/compare/smurf.R; tests/testthat/test-fused.R (split coding vs glm, monotone KKT, act_groups tie types); test-scaling.R (§6.4 weights) |
 | Lasso path | glmnet on the same design, whole path at matched λ | tools/compare/glmnet.R; tests/testthat/test-path.R (λ_max vs independent null-fit gradient), test-cv.R (stored CV recomputed from per-fold fits), test-folds.R, test-refit.R |
-| Streamed fits | In-memory coefficients at different batch sizes and thread counts | gap #8 (Stage 6) |
+| Streamed fits | In-memory coefficients at different batch sizes and thread counts | tests/testthat/test-stream.R (batch function bit-identical to in-memory and to zuarrow batches; bit-identical across threads 1/2/8 and batch sizes 50/137/4096; mid-stream bad batch refused); test-invariance.R (row permutation, level relabel, 1e-10 rescale) |
 | CSV tariff | utils::read.csv and response predictions from the exported rates | gap #9 (Stage 7) |
 | JSON tariff | zujson reads the tables and provenance, with a coefficient hash recomputed independently | gap #9 (Stage 7) |
 
@@ -40,4 +40,4 @@ stage issue that supplies its test or workflow.
 | --- | --- | --- |
 | Dense Hessian workspace budget | bytes | tests/testthat/test-accumulate.R (budget straddled one below/at/above); ctest/test_accumulate.c (SIZE_MAX edges) |
 | Maximum fitted coefficient count | coefficients after removing empty levels and fixed terms | tests/testthat/test-limits.R (max_coef - 1 / + 1 straddled) |
-| Worker count | threads | gap #8 (Stage 6) |
+| Worker count | threads | tests/testthat/test-threads.R (argument validated; capped by OpenMP maximum, OMP_THREAD_LIMIT, _R_CHECK_LIMIT_CORES_; zuactglm.threads option; forked child resolves to 1; fit$threads read back) |

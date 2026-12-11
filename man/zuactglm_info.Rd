@@ -7,7 +7,9 @@
 zuactglm_info()
 }
 \value{
-A named list of character scalars. \code{blas} is the BLAS reported by
+A named list: \code{blas}, \code{lapack} and \code{build_flags} as character
+scalars, plus \code{openmp}, \code{omp_max_threads} and \code{threads} for the worker
+threads (D14).
 \code{\link[base:extSoftVersion]{base::extSoftVersion()}}, and \code{lapack} is the library reported by
 \code{\link[base:La_library]{base::La_library()}}. The values follow R's reporting on this platform.
 \code{build_flags} is the value of \code{PKG_CFLAGS} at compilation, which may be

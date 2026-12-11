@@ -1,6 +1,40 @@
 # The fitting engine behind act_fit(): encoding, §6.4 scaling, split-coding
 # map, one IRLS fit, the λ path with warm starts, and grouped CV selection.
 
+# Resolve the thread count: threads = argument, else the option, else the
+# OpenMP maximum, capped by OMP_THREAD_LIMIT, by _R_CHECK_LIMIT_CORES_ (2) and
+# to 1 in a forked child (D14, §4.4).
+act_resolve_threads <- function(threads) {
+  info <- .Call(C_zag_thread_info)
+  cap <- info$omp_max_threads
+  lim <- suppressWarnings(as.integer(Sys.getenv("OMP_THREAD_LIMIT", "")))
+  if (!is.na(lim) && lim >= 1L) cap <- min(cap, lim)
+  if (nzchar(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))) cap <- min(cap, 2L)
+  forked <- tryCatch({
+    is_child <- get("isChild", envir = asNamespace("parallel"), inherits = FALSE)
+    isTRUE(is_child())
+  }, error = function(e) FALSE)
+  if (forked) cap <- 1L
+  if (is.null(threads)) threads <- getOption("zuactglm.threads")
+  if (is.null(threads)) return(max(1L, cap))
+  if (!is.numeric(threads) || length(threads) != 1 || !is.finite(threads) ||
+      threads < 1 || threads != trunc(threads) || threads > .Machine$integer.max)
+    abort_data("threads must be one positive integer")
+  max(1L, min(as.integer(threads), cap))
+}
+
+# Split an encoding's kept rows into batches of `batch_size` for the
+# accumulate step; the C core aligns blocks to the global row index, so the
+# result is bit-identical at any batch size (D6, D7).
+act_batch_list <- function(enc, w, z, batch_size) {
+  n <- length(w)
+  starts <- seq(1L, n, by = batch_size)
+  lapply(starts, function(s0) {
+    idx <- s0:min(n, s0 + batch_size - 1L)
+    act_batch(act_subset_enc(enc, idx), w[idx], z[idx])
+  })
+}
+
 # Intercept-only IRLS: returns the null fit's IRLS weights (the exposure
 # shares π of §6.4) and fitted values.
 act_null_fit <- function(family, yk, wk, ok) {
@@ -36,7 +70,7 @@ act_lambda_max <- function(enc, family, yk, wk, ok, unit_w) {
   # H beta_null - rhs with beta_null = (alpha, 0, ...).
   w <- null$w
   z <- null$eta + (yk - null$mu) / family$mu.eta(null$eta) - ok
-  acc <- accumulate_blocks(enc$widths, enc$strides, list(act_batch(enc, w, z)))
+  acc <- accumulate_blocks(enc$widths, enc$strides, list(act_batch(enc, w, z)), threads = 1L)
   beta_null <- c(null$alpha, rep(0, enc$k - 1L))
   g <- as.vector(acc$hessian %*% beta_null - acc$rhs)
   pen <- which(enc$lasso_mask)
@@ -61,7 +95,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                        lambda, max_coef, maxit, tol, inner_maxit, inner_tol,
                        nlambda = 100L, lambda.min.ratio = 0.01,
                        group = NULL, k = 10L, rule = "min", start = NULL,
-                       call = NULL, call_env = NULL, unit_w_override = NULL) {
+                       call = NULL, call_env = NULL, unit_w_override = NULL,
+                       threads = 1L, batch_size = 4096L) {
+  threads <- act_resolve_threads(threads)
   enc <- act_encode(terms, NULL, data, env, offset, weights)
   if (enc$k > max_coef)
     abort_size(sprintf("%d coefficients exceed max_coef = %d", enc$k, max_coef))
@@ -171,7 +207,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       mu_eta <- family$mu.eta(eta)
       w <- wk_x * mu_eta^2 / family$variance(mu)
       z <- eta + (yk_x - mu) / mu_eta - ok_x
-      acc <- accumulate_blocks(enc_x$widths, enc_x$strides, list(act_batch(enc_x, w, z)))
+      acc <- accumulate_blocks(enc_x$widths, enc_x$strides,
+                               act_batch_list(enc_x, w, z, batch_size), threads = threads)
       H <- if (use_map) unname(t(M) %*% acc$hessian %*% M) else acc$hessian
       g <- if (use_map) as.vector(t(M) %*% acc$rhs) else acc$rhs
       if (!use_map && lam == 0 && all(is.infinite(lo)) && all(is.infinite(hi))) {
@@ -212,6 +249,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                    quad = res$qu, map = M, scale_weights = unit_w,
                    lasso = res$la, ridge = res$ri, lower = lo, upper = hi,
                    path = NULL, cv = NULL, tweedie = NULL,
+                   threads = threads, batch_size = batch_size,
                    call = call, call_env = call_env),
               class = "act_fit")
   }

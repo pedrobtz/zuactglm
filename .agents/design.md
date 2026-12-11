@@ -13,7 +13,9 @@ is now a pointer here.
 - **Packages:** `zuactglm` (not yet created; CRAN and GitHub availability
   of the name could not be checked from the session, Q1). No `Imports`.
   `Suggests: testthat, zuarrow, zujson` (`zujson` reads the tariff JSON
-  back in tests; `zutable` and `zuqp` once released). One shared object
+  back in tests; `zutable` and `zuqp` once released). Until `zuarrow` has a
+  CRAN release it is fetched in CI through `Remotes: pedrobtz/zuarrow`
+  (dropped at v0.1.0 readiness, D21). One shared object
   written in C, using R's own BLAS and LAPACK. No vendored code. MIT.
 - **Platforms:** Linux, macOS and Windows, as any CRAN package with C.
 - **Source:** the conversation of 2026-12-10. It asked which actuarial
@@ -557,6 +559,21 @@ Marked **(M)** when the maintainer decided it in the conversation and
   stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
   penalty is on the standardised coefficient (§6.4, D10).
 - **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9).
+- **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
+  (data frames rbind-ed, zuarrow stream handles converted with
+  `zuarrow::arrow_to_r`) and run through the same engine as in-memory data —
+  one code path (D6). The threaded accumulation combines per-thread partials in
+  block order, so results are bit-identical across thread counts and batch
+  sizes (D7); the serial no-OpenMP build is identical by construction, since
+  the configure probe falls back to one thread. Threads resolve as
+  argument > `zuactglm.threads` option > cap, where the cap is the OpenMP
+  maximum narrowed by `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` (2) and
+  forked children (1) (D14); the resolved count is stored in `fit$threads`
+  and reported by `zuactglm_info()`. The solver itself stays on the main
+  thread: no BLAS/LAPACK call runs inside the parallel region. `zuarrow`
+  sits in `Suggests` with `Remotes: pedrobtz/zuarrow` while it has no CRAN
+  release, so CI's installers fetch it from GitHub; the `Remotes:` line is
+  dropped at v0.1.0 readiness (same rule as `zutable`, D18).
 - **D18 (M, 2026-12-11).** `zutable` input waits until after v0.1.0, as
   `zutable` has no release yet (§2, §14).
 

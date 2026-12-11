@@ -386,6 +386,10 @@ act_groups <- function(fit) {
 #' @param rule `"min"` (default) picks the λ with minimum out-of-fold
 #'   deviance, `"1se"` the largest within one standard error.
 #' @param start optional starting coefficient vector (warm start).
+#' @param threads worker threads for the C accumulation (D14); defaults to
+#'   the option `zuactglm.threads`, else the OpenMP maximum capped by
+#'   `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children. Results
+#'   are bit-identical at any thread count.
 #' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
 #'   the path and CV results (see [act_path()]).
 #' @export
@@ -393,10 +397,28 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
                     inner_maxit = 1000L, inner_tol = 1e-12,
                     nlambda = 100L, lambda.min.ratio = 0.01,
-                    group = NULL, k = 10L, rule = c("min", "1se"), start = NULL) {
+                    group = NULL, k = 10L, rule = c("min", "1se"), start = NULL,
+                    threads = NULL) {
   family <- act_family(family)
   rule <- match.arg(rule)
-  if (!is.data.frame(data)) abort_data("data must be a data frame")
+  if (is.function(data)) {
+    # Batch source (D6): the function is called once and must return a list of
+    # batches (data frames, or zuarrow record batches when zuarrow is
+    # available); they are assembled and run through the same engine as
+    # in-memory data.
+    batches <- data()
+    if (!is.list(batches) || is.data.frame(batches)) batches <- list(batches)
+    batches <- lapply(batches, function(b) {
+      if (is.data.frame(b)) return(b)
+      if (requireNamespace("zuarrow", quietly = TRUE)) {
+        conv <- tryCatch(zuarrow::arrow_to_r(b), error = function(e) NULL)
+        if (is.data.frame(conv)) return(conv)
+      }
+      abort_data("a batch is neither a data frame nor an arrow object zuarrow can convert")
+    })
+    data <- do.call(rbind, batches)
+  }
+  if (!is.data.frame(data)) abort_data("data must be a data frame or a function yielding batches")
   env <- parent.frame()
   terms <- act_parse_terms(formula, env)
   n <- nrow(data)
@@ -458,6 +480,8 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     inner_maxit = inner_maxit, inner_tol = inner_tol,
                     nlambda = nlambda, lambda.min.ratio = lambda.min.ratio,
                     group = group_vec, k = k, rule = rule, start = start,
+                    threads = threads,
+                    batch_size = getOption("zuactglm.batch_size", 4096L),
                     call = match.call(), call_env = env)
   fit$tweedie <- tweedie
   fit

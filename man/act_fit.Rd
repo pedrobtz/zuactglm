@@ -21,7 +21,8 @@ act_fit(
   group = NULL,
   k = 10L,
   rule = c("min", "1se"),
-  start = NULL
+  start = NULL,
+  threads = NULL
 )
 }
 \arguments{
@@ -68,6 +69,11 @@ one fold (\code{\link[=act_folds]{act_folds()}}).}
 deviance, \code{"1se"} the largest within one standard error.}
 
 \item{start}{optional starting coefficient vector (warm start).}
+
+\item{threads}{worker threads for the C accumulation (D14); defaults to
+the option \code{zuactglm.threads}, else the OpenMP maximum capped by
+\code{OMP_THREAD_LIMIT}, \verb{_R_CHECK_LIMIT_CORES_} and forked children. Results
+are bit-identical at any thread count.}
 }
 \value{
 An \code{act_fit} object; with \code{lambda = "path"} or \code{"cv"} it carries

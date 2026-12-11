@@ -14,7 +14,10 @@ Depends: R (>= 4.1)
 Suggests:
     knitr,
     rmarkdown,
-    testthat (>= 3.3.0)
+    testthat (>= 3.3.0),
+    withr,
+    zuarrow
+Remotes: pedrobtz/zuarrow
 VignetteBuilder: knitr
 Encoding: UTF-8
 Language: en-GB

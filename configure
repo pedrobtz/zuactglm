@@ -1,0 +1,26 @@
+#!/bin/sh
+# OpenMP probe (D14): try plain -fopenmp, then the macOS clang form
+# -Xclang -fopenmp -lomp (needs a libomp). Without OpenMP the package
+# builds serial with identical results.
+OPENMP_CFLAGS=""
+OPENMP_LIBS=""
+cat > /tmp/zuactglm_omp_probe.c <<'PROBE'
+#include <omp.h>
+int main(void) { return omp_get_max_threads() > 0 ? 0 : 1; }
+PROBE
+if ${CC} ${CFLAGS} -fopenmp /tmp/zuactglm_omp_probe.c -o /tmp/zuactglm_omp_probe 2>/dev/null && /tmp/zuactglm_omp_probe; then
+  # Link the runtime too: gcc images get libgomp from R's link flags, clang
+  # needs -fopenmp on the link line or the .so keeps undefined __kmpc_*.
+  OPENMP_CFLAGS="-fopenmp"
+  OPENMP_LIBS="-fopenmp"
+elif ${CC} ${CFLAGS} -Xclang -fopenmp -lomp /tmp/zuactglm_omp_probe.c -o /tmp/zuactglm_omp_probe2 2>/dev/null && /tmp/zuactglm_omp_probe2; then
+  OPENMP_CFLAGS="-Xclang -fopenmp"
+  OPENMP_LIBS="-lomp"
+fi
+rm -f /tmp/zuactglm_omp_probe.c /tmp/zuactglm_omp_probe /tmp/zuactglm_omp_probe2
+cat > src/Makevars <<MAKEVARS
+OBJECTS = zuactglm.o zag_glue.o core/zag_accumulate.o core/zag_cd.o
+PKG_CFLAGS = \$(C_VISIBILITY) ${OPENMP_CFLAGS}
+PKG_CPPFLAGS = '-DZAG_BUILD_FLAGS="\$(PKG_CFLAGS)"'
+PKG_LIBS = \$(LAPACK_LIBS) \$(BLAS_LIBS) \$(FLIBS) ${OPENMP_LIBS}
+MAKEVARS

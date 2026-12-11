@@ -1,0 +1,13 @@
+# Valgrind suppressions for zuactglm.
+#
+# The dynamic loader's own calloc (rtld-malloc.h inside ld-linux) is
+# reported as "possibly lost" once per process on the CI image; it is not
+# the package's memory and not a leak.
+{
+   rtld-malloc-calloc-possible
+   Memcheck:Leak
+   match-leak-kinds: possible
+   fun:calloc
+   fun:calloc
+   obj:*ld-linux*
+}
