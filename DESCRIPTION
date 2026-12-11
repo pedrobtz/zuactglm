@@ -17,8 +17,6 @@ Suggests:
     testthat (>= 3.3.0),
     withr,
     zuarrow
-# zuarrow has no CRAN release yet; until it does, pak/r-lib install it from
-# GitHub via this Remotes (dropped at v0.1.0 readiness, roadmap stage 11).
 Remotes: pedrobtz/zuarrow
 VignetteBuilder: knitr
 Encoding: UTF-8
