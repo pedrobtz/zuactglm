@@ -1,7 +1,11 @@
 # Independent KKT check for an act_fit object, recomputed in R from the stored
 # inner system: the smooth gradient H beta - rhs must lie in the penalty's
 # subdifferential plus the bound's normal cone, per coordinate.
-expect_kkt <- function(fit, tol = 1e-8) {
+# tol_recomp is looser than tol because recomputing in R re-solves
+# solve(map, beta) under the platform's BLAS and the coordinate-descent
+# residual at a kink is only accurate to ~1e-8; the stored C-side residual
+# is checked at tol itself.
+expect_kkt <- function(fit, tol = 1e-8, tol_recomp = 1e-6) {
   beta <- fit$coefficients
   # The stored system is in solver space; coefficients are in level space.
   c <- if (is.null(fit$map)) beta else as.vector(solve(fit$map, beta))
@@ -29,7 +33,7 @@ expect_kkt <- function(fit, tol = 1e-8) {
   # absolute, as the solver computed it.
   scale <- 1 + abs(s) + la
   cond <- if (is.null(fit$map)) NA_real_ else kappa(fit$map)
-  expect_true(max(viol / scale) <= tol,
+  expect_true(max(viol / scale) <= tol_recomp,
               label = sprintf("kkt recomputed in R (max rel viol %.3g, max abs %.3g, cond(map) %.3g)",
                               max(viol / scale), max(viol), cond))
   expect_true(fit$kkt <= tol,
