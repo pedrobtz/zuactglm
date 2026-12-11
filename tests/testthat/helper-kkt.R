@@ -28,9 +28,10 @@ expect_kkt <- function(fit, tol = 1e-8) {
   # violation, not an absolute one. The stored C-side residual stays
   # absolute, as the solver computed it.
   scale <- 1 + abs(s) + la
+  cond <- if (is.null(fit$map)) NA_real_ else kappa(fit$map)
   expect_true(max(viol / scale) <= tol,
               label = sprintf("kkt recomputed in R (max rel viol %.3g, max abs %.3g, cond(map) %.3g)",
-                              max(viol / scale), max(viol), kappa(fit$map)))
+                              max(viol / scale), max(viol), cond))
   expect_true(fit$kkt <= tol,
               label = sprintf("kkt stored in fit (%.3g)", fit$kkt))
   invisible(max(viol))
