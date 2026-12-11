@@ -33,26 +33,26 @@ RFC 0088. It outranks this file: `CLAUDE.md` orients, the design decides.
 
 ## Current state
 
-Scaffolded 2026-12-11 with `create-pkg.sh`; no functionality yet. The roadmap
-in [.agents/roadmap.md](.agents/roadmap.md) takes it to v0.1.0.
-`DESCRIPTION`'s `Title`, `Description` and `Authors@R` are still the scaffold
-placeholders.
+Stage 0 establishes the package identity, runtime diagnostics and error classes.
+The engine starts in Stage 1. See the [roadmap](.agents/roadmap.md).
 
 ## Versions and dependents
 
-`v0.1.0` issue: created by `pkg-roadmap`. Sibling packages that depend on this
-one: none.
+The [v0.1.0 issue](https://github.com/pedrobtz/zuactglm/issues/1) tracks the
+first release. No sibling package depends on zuactglm yet.
 
 ## Commands
 
-Only the shared commands so far.
+After installing the package, run `Rscript tools/ci-run-tests.R` from the
+checkout. Set `ZUACTGLM_TEST_SEED` to replay the printed shuffle seed.
 
 ## Architecture
 
-To be written as stages land; see [.agents/design.md](.agents/design.md). The
-scaffold set up a C layer with `usethis::use_c()`: `src/zuactglm.c` and
-`@useDynLib zuactglm, .registration = TRUE` in
-[R/zuactglm-package.R](R/zuactglm-package.R).
+`src/zuactglm.c` registers the native build-flags query and disables lookup
+by string. The sole exported native symbol is `R_init_zuactglm`.
+`R/info.R` combines the installed binary's flags with R's runtime BLAS and
+LAPACK information. Internal `abort_data()`, `abort_size()` and
+`abort_converge()` in `R/conditions.R` signal the design's condition classes.
 
 ## Invariants that are easy to break
 
@@ -79,12 +79,17 @@ Fixed by the design before any code exists (section numbers are the design's):
 
 ## Testing
 
-Conformance suite: none yet; the design's oracles (KKT, `glm()` without
-penalty, `zuqp` on the inner problem, streaming bit-identity, invariance) are
-in §9. Helpers: none yet. Runtime: none yet.
+The identity tests compare the numerical libraries to base R, inspect the
+loaded binary's exports using nm or Windows objdump, check registered-only
+calls, and catch the three error classes. The native coverage job runs the
+shuffled installed suite. Model oracles are tracked in
+[the assurance file](.agents/assurance.md).
 
 ## Continuous integration
 
-The shared r-actions workflows `r-cmd-check.yml`, `coverage.yml` and
-`cran-release.yml`, plus the scaffold's own `pkgdown.yaml`. The design marks
-stage 6 (gctorture, benchmarks, README case study) as `full`.
+The shared r-actions callers run R CMD check, R and native coverage, assurance,
+pkgdown and CRAN release tagging. Quick pull requests use Linux R-release and
+a CRAN-like container. The full profile adds the OS matrix including Windows
+R-devel and the remaining containers. Checks run on pull requests, schedules
+and dispatch. Main pushes deploy pkgdown; committing a CRAN submission record
+triggers the release workflow. Stage 1 adds the engine's native checks.
