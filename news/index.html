@@ -35,7 +35,8 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9000" id="zuactglm-0009000">zuactglm 0.0.0.9000<a class="anchor" aria-label="anchor" href="#zuactglm-0009000"></a></h2>
-<ul><li>
+<ul><li>The C accumulation core (<code>src/core/zag_*.c</code>) computes X’WX and X’Wz in fixed row blocks added in block order, with factor columns kept as level indices, and builds and runs without R through <code>ctest/</code>.</li>
+<li>
 <code><a href="../reference/zuactglm_info.html">zuactglm_info()</a></code> reports the BLAS and LAPACK libraries used by R and the package’s build-time C flags.</li>
 <li>Data, size and convergence errors can be caught individually or through the shared <code>zuactglm_error</code> class.</li>
 </ul></div>
