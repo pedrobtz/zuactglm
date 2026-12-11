@@ -32,8 +32,14 @@ zag_status zag_init(zag_accumulator *state, size_t k, size_t budget,
 
 static int valid_term(const zag_term *term, size_t rows)
 {
+    if (term->stride == -2) {
+        for (size_t r = 0; r < rows; ++r)
+            for (size_t c = 0; c < term->width; ++c)
+                if (!isfinite(term->block[r + c * term->nrows])) return 0;
+        return 1;
+    }
     for (size_t r = 0; r < rows; ++r) {
-        if (term->stride < 0) {
+        if (term->stride == -1) {
             if (!isfinite(term->linear[r])) return 0;
         } else if (term->stride == 0) {
             if ((size_t)term->left[r] > term->width) return 0;
@@ -46,10 +52,12 @@ static int valid_term(const zag_term *term, size_t rows)
     return 1;
 }
 
-/* Local non-reference index plus the term offset, or SIZE_MAX for the base. */
+/* Local non-reference index plus the term offset, or SIZE_MAX for the base.
+ * Block terms (-2) have no single active column and return SIZE_MAX. */
 static size_t column_index(const zag_term *t, size_t row)
 {
-    if (t->stride < 0) return t->offset;
+    if (t->stride == -2) return SIZE_MAX;
+    if (t->stride == -1) return t->offset;
     int left = t->left[row];
     if (left == 0) return SIZE_MAX;
     if (t->stride == 0) return t->offset + (size_t)(left - 1);
@@ -58,23 +66,61 @@ static size_t column_index(const zag_term *t, size_t row)
     return t->offset + (size_t)(left - 1) * (size_t)t->stride + (size_t)(right - 1);
 }
 
+static double term_value(const zag_term *t, size_t row)
+{
+    return t->linear ? t->linear[row] : 1.0;
+}
+
 static size_t triangle_start(size_t column)
 {
     return column * (column + 1) / 2;
 }
 
 /* The inner loop streams rows for a fixed term or term pair. No row-sized
- * scratch is needed, including for sparse factor-by-factor crosses. */
+ * scratch is needed, including for sparse factor-by-factor crosses. Block
+ * terms (-2) contribute all their columns per row. */
 static void add_rows(double *block, size_t packed, const zag_term *terms,
                      size_t nterms, const double *w, const double *z,
                      size_t start, size_t end)
 {
     for (size_t j = 0; j < nterms; ++j) {
         const zag_term *b = &terms[j];
+        if (b->stride == -2) {
+            for (size_t cb = 0; cb < b->width; ++cb) {
+                size_t col = b->offset + cb;
+                for (size_t r = start; r < end; ++r) {
+                    double vb = b->block[r + cb * b->nrows];
+                    if (vb == 0) continue;
+                    double wx = w[r] * vb;
+                    block[packed + col] += wx * z[r];
+                    block[triangle_start(col) + col] += wx * vb;
+                    for (size_t ca = 0; ca < cb; ++ca) {
+                        double va = b->block[r + ca * b->nrows];
+                        if (va != 0)
+                            block[triangle_start(col) + b->offset + ca] += wx * va;
+                    }
+                    for (size_t i = 0; i < j; ++i) {
+                        const zag_term *a = &terms[i];
+                        if (a->stride == -2) {
+                            for (size_t ca = 0; ca < a->width; ++ca) {
+                                double va = a->block[r + ca * a->nrows];
+                                if (va != 0)
+                                    block[triangle_start(col) + a->offset + ca] += wx * va;
+                            }
+                        } else {
+                            size_t row = column_index(a, r);
+                            if (row != SIZE_MAX)
+                                block[triangle_start(col) + row] += wx * term_value(a, r);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
         for (size_t r = start; r < end; ++r) {
             size_t col = column_index(b, r);
             if (col == SIZE_MAX) continue;
-            double value = b->linear ? b->linear[r] : 1;
+            double value = term_value(b, r);
             double wx = w[r] * value;
             block[packed + col] += wx * z[r];
             block[triangle_start(col) + col] += wx * value;
@@ -82,11 +128,19 @@ static void add_rows(double *block, size_t packed, const zag_term *terms,
         for (size_t i = 0; i < j; ++i) {
             const zag_term *a = &terms[i];
             for (size_t r = start; r < end; ++r) {
-                size_t col = column_index(b, r), row = column_index(a, r);
-                if (col == SIZE_MAX || row == SIZE_MAX) continue;
-                double va = a->linear ? a->linear[r] : 1;
-                double vb = b->linear ? b->linear[r] : 1;
-                block[triangle_start(col) + row] += (w[r] * va) * vb;
+                size_t col = column_index(b, r);
+                if (col == SIZE_MAX) continue;
+                if (a->stride == -2) {
+                    for (size_t ca = 0; ca < a->width; ++ca) {
+                        double va = a->block[r + ca * a->nrows];
+                        if (va != 0)
+                            block[triangle_start(col) + a->offset + ca] += (w[r] * va) * term_value(b, r);
+                    }
+                } else {
+                    size_t row = column_index(a, r);
+                    if (row == SIZE_MAX) continue;
+                    block[triangle_start(col) + row] += (w[r] * term_value(a, r)) * term_value(b, r);
+                }
             }
         }
     }

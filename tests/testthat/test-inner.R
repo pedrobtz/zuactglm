@@ -19,7 +19,7 @@ test_that("the inner solver equals the brute-force oracle on small problems", {
     p <- length(c$g)
     X <- matrix(rnorm(30 * p), 30, p)
     H <- crossprod(X) + diag(p) * 0.1
-    out <- .Call(zuactglm:::C_zag_inner, H, c$g, c$la, c$ri, c$lo, c$hi, 10000L, 1e-13)
+    out <- .Call(zuactglm:::C_zag_inner, H, c$g, NULL, c$la, c$ri, c$lo, c$hi, 10000L, 1e-13)
     ora <- inner_oracle(H, c$g, c$la, c$ri, c$lo, c$hi)
     expect_equal(out$beta, ora$beta, tolerance = 1e-9,
                  info = sprintf("case %d", i))

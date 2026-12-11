@@ -2,10 +2,13 @@
 
 S3method(predict,act_fit)
 export(act_fit)
+export(act_groups)
 export(act_tweedie)
 export(t_fixed)
+export(t_fused)
 export(t_inter)
 export(t_linear)
 export(t_nominal)
+export(t_spline)
 export(zuactglm_info)
 useDynLib(zuactglm, .registration = TRUE, .fixes = "C_")

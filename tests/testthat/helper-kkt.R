@@ -3,13 +3,17 @@
 # subdifferential plus the bound's normal cone, per coordinate.
 expect_kkt <- function(fit, tol = 1e-8) {
   beta <- fit$coefficients
-  s <- as.vector(fit$hessian %*% beta - fit$rhs) # smooth gradient
+  # The stored system is in solver space; coefficients are in level space.
+  c <- if (is.null(fit$map)) beta else as.vector(solve(fit$map, beta))
+  H <- fit$hessian
+  if (!is.null(fit$quad)) H <- H + fit$quad
+  s <- as.vector(H %*% c - fit$rhs) # smooth gradient
   la <- fit$lasso; ri <- fit$ridge
   lo <- fit$lower; hi <- fit$upper
-  viol <- numeric(length(beta))
-  for (j in seq_along(beta)) {
-    sj <- s[j] + ri[j] * beta[j]
-    b <- beta[j]
+  viol <- numeric(length(c))
+  for (j in seq_along(c)) {
+    sj <- s[j] + ri[j] * c[j]
+    b <- c[j]
     if (b > lo[j] && b < hi[j]) {
       viol[j] <- if (b == 0) max(0, abs(sj) - la[j]) else abs(sj + la[j] * sign(b))
     } else if (b >= hi[j]) {

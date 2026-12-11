@@ -50,7 +50,7 @@ are dropped and counted in the fit.}
 An \code{act_fit} object.
 }
 \description{
-Unpenalised IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}},
-\code{\link[=t_inter]{t_inter()}} and \code{\link[=t_fixed]{t_fixed()}}, matching \code{stats::glm()} for the
-corresponding \code{stats} families.
+IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},
+\code{\link[=t_fixed]{t_fixed()}}, \code{\link[=t_fused]{t_fused()}} and \code{\link[=t_spline]{t_spline()}}, matching \code{stats::glm()} for
+the corresponding \code{stats} families when \code{lambda = 0}.
 }

@@ -9,13 +9,16 @@ typedef enum { ZAG_OK, ZAG_SIZE, ZAG_MEMORY, ZAG_DATA } zag_status;
 
 /* Each term covers disjoint consecutive columns starting at offset.
  * stride -1: one numeric column; 0: one factor; positive: the number of
- * non-reference right levels of an interaction. Integer code 0 is the base.
- * Pointers are borrowed from the current batch only. */
+ * non-reference right levels of an interaction; -2: a dense row-major
+ * block of `width` columns (block[r * width + c]). Integer code 0 is the
+ * base. Pointers are borrowed from the current batch only. */
 typedef struct {
     size_t offset, width;
     int stride;
     const double *linear;
     const int *left, *right;
+    const double *block; /* column-major rows x width when stride == -2 */
+    size_t nrows;
 } zag_term;
 
 typedef double *(*zag_alloc)(size_t count, void *owner);
