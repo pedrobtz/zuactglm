@@ -1,0 +1,155 @@
+#define R_NO_REMAP
+#include <Rinternals.h>
+#include <R_ext/Arith.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include "core/zag_accumulate.h"
+
+/* The workspace is R_alloc memory: it lives on R's heap, is reachable across
+ * any allocation the call makes, and is released when the .Call returns.
+ * No C heap memory is held across an R allocation. */
+static double *zag_ralloc(size_t count, void *owner)
+{
+    (void)owner;
+    return (double *)R_alloc(count, sizeof(double));
+}
+
+/* Signal the package's condition class through the R helpers, so the class
+ * stack (zuactglm_error_size/data/..., zuactglm_error) is built by the same
+ * code the pure-R paths use. */
+static void zag_abort(const char *helper, const char *message)
+{
+    SEXP ns = PROTECT(R_FindNamespace(Rf_mkString("zuactglm")));
+    SEXP fun = PROTECT(Rf_findFun(Rf_install(helper), ns));
+    SEXP call = PROTECT(Rf_lang2(fun, Rf_mkString(message)));
+    Rf_eval(call, ns);
+    UNPROTECT(3); /* not reached: the helpers signal */
+}
+
+static size_t zag_budget(SEXP budget)
+{
+    if (Rf_xlength(budget) != 1) zag_abort("abort_data", "budget must be one number");
+    double value = 0;
+    if (Rf_isReal(budget)) {
+        value = REAL(budget)[0];
+    } else if (Rf_isInteger(budget)) {
+        int raw = INTEGER(budget)[0];
+        if (raw == NA_INTEGER) zag_abort("abort_data", "budget must not be NA");
+        value = (double)raw;
+    } else {
+        zag_abort("abort_data", "budget must be a number");
+    }
+    if (R_IsNA(value) || R_IsNaN(value) || value < 0)
+        zag_abort("abort_data", "budget must not be NA, NaN or negative");
+    if (isinf(value) || value > (double)SIZE_MAX) return SIZE_MAX;
+    return (size_t)value;
+}
+
+/* Build the term table for one batch; pointers borrow the batch's vectors,
+ * which stay protected as elements of the batches argument. */
+static const zag_term *zag_batch_terms(SEXP batch, const int *widths,
+                                       const int *strides, const size_t *offsets,
+                                       R_xlen_t nterms, R_xlen_t *rows_out)
+{
+    if (Rf_xlength(batch) != 3)
+        zag_abort("abort_data", "each batch is a list of terms, weights and responses");
+    SEXP terms = VECTOR_ELT(batch, 0), w = VECTOR_ELT(batch, 1), z = VECTOR_ELT(batch, 2);
+    if (!Rf_isVectorList(terms) || Rf_xlength(terms) != nterms)
+        zag_abort("abort_data", "each batch has one term entry per term");
+    if (!Rf_isReal(w) || !Rf_isReal(z) || Rf_xlength(w) != Rf_xlength(z))
+        zag_abort("abort_data", "batch weights and responses must be real vectors of equal length");
+    R_xlen_t rows = Rf_xlength(w);
+    zag_term *table = (zag_term *)R_alloc(nterms, sizeof(zag_term));
+    for (R_xlen_t t = 0; t < nterms; ++t) {
+        SEXP value = VECTOR_ELT(terms, t);
+        zag_term *term = &table[t];
+        term->offset = offsets[t];
+        term->width = (size_t)widths[t];
+        term->stride = strides[t];
+        term->linear = NULL;
+        term->left = term->right = NULL;
+        if (term->stride < 0) {
+            if (!Rf_isReal(value) || Rf_xlength(value) != rows)
+                zag_abort("abort_data", "a linear term is one real vector per batch row");
+            term->linear = REAL(value);
+        } else if (term->stride == 0) {
+            if (!Rf_isInteger(value) || Rf_xlength(value) != rows)
+                zag_abort("abort_data", "a factor term is one integer level code per batch row");
+            term->left = INTEGER(value);
+        } else {
+            if (!Rf_isVectorList(value) || Rf_xlength(value) != 2 ||
+                !Rf_isInteger(VECTOR_ELT(value, 0)) || !Rf_isInteger(VECTOR_ELT(value, 1)) ||
+                Rf_xlength(VECTOR_ELT(value, 0)) != rows ||
+                Rf_xlength(VECTOR_ELT(value, 1)) != rows)
+                zag_abort("abort_data", "an interaction term is a pair of integer level codes per batch row");
+            term->left = INTEGER(VECTOR_ELT(value, 0));
+            term->right = INTEGER(VECTOR_ELT(value, 1));
+        }
+    }
+    *rows_out = rows;
+    return table;
+}
+
+SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget)
+{
+    if (!Rf_isInteger(widths) || !Rf_isInteger(strides) ||
+        Rf_xlength(widths) < 1 || Rf_xlength(strides) != Rf_xlength(widths))
+        zag_abort("abort_data", "widths and strides must be integer vectors of equal, non-zero length");
+    if (!Rf_isVectorList(batches))
+        zag_abort("abort_data", "batches must be a list");
+
+    R_xlen_t nterms = Rf_xlength(widths);
+    const int *w = INTEGER(widths), *s = INTEGER(strides);
+    size_t k = 0;
+    size_t *offsets = (size_t *)R_alloc(nterms, sizeof(size_t));
+    for (R_xlen_t t = 0; t < nterms; ++t) {
+        if (w[t] == NA_INTEGER || s[t] == NA_INTEGER || w[t] < 1 || s[t] < -1)
+            zag_abort("abort_data", "widths are positive counts, strides are -1, 0 or positive");
+        if (s[t] < 0 && w[t] != 1)
+            zag_abort("abort_data", "a linear term has exactly one column");
+        if (s[t] > 0 && (size_t)w[t] % (size_t)s[t] != 0)
+            zag_abort("abort_data", "an interaction width is a multiple of its stride");
+        if ((size_t)w[t] > SIZE_MAX - k)
+            zag_abort("abort_size", "the model has too many columns");
+        offsets[t] = k;
+        k += (size_t)w[t];
+    }
+    if (k > 1000000u)
+        zag_abort("abort_size", "the model has too many columns");
+
+    size_t limit = zag_budget(budget);
+    zag_accumulator state;
+    zag_status status = zag_init(&state, k, limit, zag_ralloc, NULL);
+    if (status == ZAG_SIZE) {
+        char message[160];
+        snprintf(message, sizeof message,
+                 "the dense workspace for %zu columns needs more than the %zu-byte budget",
+                 k, limit);
+        zag_abort("abort_size", message);
+    }
+    if (status != ZAG_OK) zag_abort("abort_data", "workspace allocation failed");
+
+    R_xlen_t nbatches = Rf_xlength(batches);
+    for (R_xlen_t b = 0; b < nbatches; ++b) {
+        R_xlen_t rows;
+        SEXP batch = VECTOR_ELT(batches, b);
+        const zag_term *terms = zag_batch_terms(batch, w, s, offsets, nterms, &rows);
+        if (zag_add(&state, terms, (size_t)nterms, REAL(VECTOR_ELT(batch, 1)),
+                    REAL(VECTOR_ELT(batch, 2)), (size_t)rows) != ZAG_OK)
+            zag_abort("abort_data", "a batch holds a non-finite weight or response, or a level code outside its term");
+    }
+
+    SEXP hessian = PROTECT(Rf_allocMatrix(REALSXP, (int)k, (int)k));
+    SEXP rhs = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)k));
+    zag_finish(&state, REAL(hessian), REAL(rhs));
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SET_VECTOR_ELT(out, 0, hessian);
+    SET_VECTOR_ELT(out, 1, rhs);
+    SEXP names = PROTECT(Rf_allocVector(STRSXP, 2));
+    SET_STRING_ELT(names, 0, Rf_mkChar("hessian"));
+    SET_STRING_ELT(names, 1, Rf_mkChar("rhs"));
+    Rf_setAttrib(out, R_NamesSymbol, names);
+    UNPROTECT(4);
+    return out;
+}

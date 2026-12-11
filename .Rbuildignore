@@ -11,6 +11,7 @@
 ^\.superpowers$
 ^\.worktrees$
 ^src/.*\.(o|so|dll|dylib)$
+^ctest$
 ^\.github$
 ^_pkgdown\.yml$
 ^docs$

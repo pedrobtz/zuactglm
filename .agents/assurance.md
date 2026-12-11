@@ -11,13 +11,13 @@ stage issue that supplies its test or workflow.
 
 | Check | Status | Where |
 | --- | --- | --- |
-| sanitizers | gap #3 | Stage 1, native-checks.yaml |
-| valgrind | gap #3 | Stage 1, native-checks.yaml |
-| rchk | gap #3 | Stage 1, native-checks.yaml |
-| gctorture | gap #3 | Stage 1, gctorture.yaml |
-| analyzers | gap #3 | Stage 1, native-checks.yaml |
-| alloc-failure | gap #3 | Stage 1, alloc-failure.yaml |
-| mutation | gap #3 | Stage 1, mutation.yaml |
+| sanitizers | done | native-checks.yaml |
+| valgrind | done | native-checks.yaml |
+| rchk | done | native-checks.yaml |
+| gctorture | done | gctorture.yaml |
+| analyzers | done | native-checks.yaml |
+| alloc-failure | done | alloc-failure.yaml (weekly sweep over `ctest/zag_ctest`, build shared with the baseline) |
+| mutation | done | mutation.yaml (weekly Mull over `src/core/` against `ctest/zag_ctest`; survivors recorded in the stage pull request) |
 | fuzz | n/a: parses no bytes it did not produce | n/a: no input parser |
 | fuzz-reach | n/a: parses no bytes it did not produce | n/a: no input parser |
 
@@ -25,7 +25,7 @@ stage issue that supplies its test or workflow.
 
 | Boundary | Oracle | Carried by |
 | --- | --- | --- |
-| C block accumulation | Weighted cross-products of an R model matrix | gap #3 (Stage 1) |
+| C block accumulation | Weighted cross-products of an R model matrix | tests/testthat/test-accumulate.R; ctest/test_accumulate.c |
 | GLM coefficients and deviances | stats::glm and statmod's Tweedie family | gap #4 (Stage 2) |
 | Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | gap #5 (Stage 3) |
 | Ordered factor fusion | smurf's groups at matched penalty | gap #6 (Stage 4) |
@@ -38,6 +38,6 @@ stage issue that supplies its test or workflow.
 
 | Limit | Unit | Straddled by |
 | --- | --- | --- |
-| Dense Hessian workspace budget | bytes | gap #3 (Stage 1) |
+| Dense Hessian workspace budget | bytes | tests/testthat/test-accumulate.R (budget straddled one below/at/above); ctest/test_accumulate.c (SIZE_MAX edges) |
 | Maximum fitted coefficient count | coefficients after removing empty levels and fixed terms | gap #4 (Stage 2) |
 | Worker count | threads | gap #8 (Stage 6) |

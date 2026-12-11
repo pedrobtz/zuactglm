@@ -8,8 +8,11 @@ static SEXP zag_build_flags(void)
     return Rf_mkString(ZAG_BUILD_FLAGS);
 }
 
+SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget);
+
 static const R_CallMethodDef call_methods[] = {
     {"zag_build_flags", (DL_FUNC) &zag_build_flags, 0},
+    {"zag_accumulate", (DL_FUNC) &zag_accumulate, 4},
     {NULL, NULL, 0}
 };
 
