@@ -391,7 +391,9 @@ and results are bit-identical across thread counts and between the two.
 
 - Batch source in `act_fit(data = <function>)`; in-memory data run as
   slices through the same path (D6, [§4.3](design.md#43-streaming)).
-- `zuarrow` record batches in `Suggests`, guarded.
+- `zuarrow` record batches in `Suggests`, guarded. While zuarrow has no
+  CRAN release, `Remotes: pedrobtz/zuarrow` points CI's installers at GitHub
+  (removed at v0.1.0 readiness, which checks zuarrow as released).
 - OpenMP threads with the macOS `configure` probe (D14), blocks summed in
   block order, never a `reduction(+:)` or atomics (D7, [§4.4](design.md#44-determinism));
   `threads =` argument and option, `OMP_THREAD_LIMIT` respected, at most 2
