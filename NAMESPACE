@@ -2,7 +2,10 @@
 
 S3method(predict,act_fit)
 export(act_fit)
+export(act_folds)
 export(act_groups)
+export(act_path)
+export(act_refit)
 export(act_tweedie)
 export(t_fixed)
 export(t_fused)

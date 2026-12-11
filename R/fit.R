@@ -238,30 +238,6 @@ act_coef_names <- function(enc) {
 
 act_structure <- function(enc) enc$structure
 
-# Intercept-only IRLS: returns the null fit's IRLS weights, the exposure
-# shares π of §6.4. Uses no response beyond the null fit itself.
-act_null_weights <- function(family, yk, wk, ok) {
-  init_env <- new.env(parent = baseenv())
-  init_env$y <- yk; init_env$weights <- wk; init_env$nobs <- length(yk)
-  init_env$etastart <- NULL; init_env$mustart <- NULL; init_env$start <- NULL
-  init_env$family <- family
-  eval(family$initialize, init_env)
-  eta <- family$linkfun(init_env$mustart)
-  w <- wk
-  for (it in seq_len(50L)) {
-    mu <- family$linkinv(eta)
-    mu_eta <- family$mu.eta(eta)
-    w <- wk * mu_eta^2 / family$variance(mu)
-    z <- eta + (yk - mu) / mu_eta - ok
-    alpha <- sum(w * z) / sum(w)
-    eta_new <- alpha + ok
-    if (max(abs(eta_new - eta)) < 1e-10 * (0.1 + max(abs(eta)))) { eta <- eta_new; break }
-    eta <- eta_new
-  }
-  mu <- family$linkinv(eta)
-  wk * family$mu.eta(eta)^2 / family$variance(mu)
-}
-
 # §6.4 (D10) unit penalty weights per coefficient, in level/basis space.
 # π_j is level j's share of the null-fit IRLS weight. Linear and spline
 # columns are standardised (weighted sd). Returns a list with the per-spec
@@ -386,25 +362,40 @@ act_groups <- function(fit) {
 #' @param formula terms of `t_*()` constructors, e.g.
 #'   `y ~ t_linear(x) + t_nominal(f)`.
 #' @param family a `stats` family (`poisson()`, `gaussian()`, `binomial()`,
-#'   `Gamma()`) or [act_tweedie()].
+#'   `Gamma()`) or [act_tweedie()]. A Tweedie power of `NULL` is chosen by
+#'   profile likelihood over a grid on (1, 2) (D9).
 #' @param data data frame the terms and offset are evaluated in.
 #' @param offset offset on the link scale, e.g. `log(exposure)`.
 #' @param weights prior weights. Rows with zero weight or a non-finite offset
 #'   are dropped and counted in the fit.
 #' @param max_coef maximum number of coefficients, refused with
 #'   `zuactglm_error_size` before any allocation.
-#' @param lambda penalty level; 0 (default) is the unpenalised fit.
+#' @param lambda penalty level; 0 (default) is the unpenalised fit,
+#'   `"path"` fits the whole λ path, `"cv"` selects λ by grouped
+#'   cross-validation (needs `group`).
 #' @param maxit maximum IRLS iterations; non-convergence is
 #'   `zuactglm_error_converge`.
 #' @param tol relative deviance change for convergence.
 #' @param inner_maxit maximum coordinate-descent sweeps per inner step.
 #' @param inner_tol coordinate-descent step tolerance.
-#' @return An `act_fit` object.
+#' @param nlambda number of λ values on the path.
+#' @param lambda.min.ratio smallest λ as a fraction of λ_max on the path.
+#' @param group group key for `lambda = "cv"`; all rows of a group land in
+#'   one fold ([act_folds()]).
+#' @param k number of folds for `lambda = "cv"`.
+#' @param rule `"min"` (default) picks the λ with minimum out-of-fold
+#'   deviance, `"1se"` the largest within one standard error.
+#' @param start optional starting coefficient vector (warm start).
+#' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
+#'   the path and CV results (see [act_path()]).
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
                     max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
-                    inner_maxit = 1000L, inner_tol = 1e-12) {
+                    inner_maxit = 1000L, inner_tol = 1e-12,
+                    nlambda = 100L, lambda.min.ratio = 0.01,
+                    group = NULL, k = 10L, rule = c("min", "1se"), start = NULL) {
   family <- act_family(family)
+  rule <- match.arg(rule)
   if (!is.data.frame(data)) abort_data("data must be a data frame")
   env <- parent.frame()
   terms <- act_parse_terms(formula, env)
@@ -433,152 +424,41 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
     if (!is.numeric(weights) || length(weights) != n || anyNA(weights))
       abort_data("weights must be numeric, one per row")
   }
-
-  enc <- act_encode(terms, NULL, data, env, offset, weights)
-  if (enc$k > max_coef)
-    abort_size(sprintf("%d coefficients exceed max_coef = %d", enc$k, max_coef))
-  if (enc$k == 0L) abort_data("the formula has no estimable columns")
-  if (!is.numeric(lambda) || length(lambda) != 1 || !is.finite(lambda) || lambda < 0)
-    abort_data("lambda must be one non-negative number")
-
-  keep <- enc$keep
-  yk <- y[keep]; wk <- weights[keep]; ok <- offset[keep]
-  init_env <- new.env(parent = baseenv())
-  init_env$y <- yk; init_env$weights <- wk; init_env$nobs <- length(yk)
-  init_env$etastart <- NULL; init_env$mustart <- NULL; init_env$start <- NULL
-  init_env$family <- family
-  eval(family$initialize, init_env)
-
-  # §6.4 (D10) standardisation: unit penalty weights from the null fit's
-  # IRLS weights, computed once on the full data. Spline basis columns are
-  # standardised by their weighted sd, stored in the structure so predict()
-  # rebuilds the same basis.
-  needs_scale <- any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), TRUE))
-  scale <- if (needs_scale) act_scale_weights(enc, act_null_weights(family, yk, wk, ok), terms)
-            else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])),
-                      col_sd = NULL)
-  if (needs_scale) {
-    for (j in which(vapply(enc$specs, function(s) s$kind == "spline", TRUE))) {
-      sd_j <- scale$col_sd[[j]]
-      enc$specs[[j]]$block <- enc$specs[[j]]$block %*% diag(1 / sd_j, nrow = length(sd_j))
-      sidx <- which(vapply(terms, function(t) t$kind == "spline", TRUE))
-      tidx <- which(vapply(enc$specs, function(s) s$kind == "spline", TRUE))
-      enc$structure[[sidx[match(j, tidx)]]]$col_sd <- sd_j
-    }
+  group_call <- substitute(group)
+  group_vec <- if (is.null(group_call)) NULL else {
+    g <- eval(group_call, data, env)
+    if (length(g) != n) abort_data("group must be one key per row")
+    g
   }
-  unit_w <- unlist(scale$unit, use.names = FALSE)
+  lambda_scalar <- is.numeric(lambda) && length(lambda) == 1L
+  if (!lambda_scalar && !lambda %in% c("path", "cv"))
+    abort_data("lambda must be a non-negative number, \"path\" or \"cv\"")
+  if (lambda_scalar && (!is.finite(lambda) || lambda < 0))
+    abort_data("lambda must be a non-negative number, \"path\" or \"cv\"")
 
-  # Per-coefficient penalty vectors and box bounds, in the solver space.
-  # Fused terms and monotone splines are split-coded (D13): the solver works
-  # on δ (level j = base + δ₁ + … + δⱼ; spline first differences), so the
-  # Hessian is mapped once per outer step, at O(K²) cost.
-  mapped <- vapply(seq_along(enc$specs), function(j) {
-    s <- enc$specs[[j]]
-    if (s$kind == "fused") (lambda > 0 && !identical(s$penalty, "none")) || s$monotone != "none"
-    else if (s$kind == "spline") s$monotone != "none"
-    else FALSE
-  }, TRUE)
-  use_map <- any(mapped)
-  M <- if (use_map) act_map_matrix(enc, mapped) else NULL
+  # A Tweedie power of NULL is chosen by profile likelihood over a grid on
+  # (1, 2); the grid and the chosen value are stored in the fit (D9).
+  tweedie <- NULL
+  if (identical(family$family, "Tweedie") && is.null(family$power)) {
+    grid <- seq(1.1, 1.9, by = 0.1)
+    lls <- vapply(grid, function(p) {
+      f <- act_engine(terms, act_tweedie(p), y, data, offset, weights, env,
+                      lambda = 0, max_coef = max_coef, maxit = maxit, tol = tol,
+                      inner_maxit = inner_maxit, inner_tol = inner_tol)
+      mu <- f$family$linkinv(stats::predict(f, data, type = "link") + offset)
+      act_tweedie_profile_ll(y, mu, p, weights)
+    }, numeric(1))
+    best <- grid[which.max(lls)]
+    tweedie <- list(power = best, grid = grid, loglik = lls)
+    family <- act_tweedie(best)
+  }
 
-  lasso <- rep(0, enc$k); ridge <- rep(0, enc$k)
-  lo <- rep(-Inf, enc$k); hi <- rep(Inf, enc$k)
-  quad <- NULL
-  if (any(vapply(enc$specs, function(s) s$kind == "spline" && !identical(s$penalty, "none"), TRUE)) && lambda > 0) {
-    quad <- matrix(0, enc$k, enc$k)
-    for (j in which(vapply(enc$specs, function(s) s$kind == "spline", TRUE))) {
-      s <- enc$specs[[j]]
-      if (identical(s$penalty, "none")) next
-      w <- enc$widths[j]
-      D <- diff(diag(w), differences = 2L)
-      L <- if (mapped[j]) matrix(as.integer(lower.tri(diag(w), diag = TRUE)), w, w) else diag(w)
-      Q <- lambda * s$weight * crossprod(D %*% L)
-      cols <- (enc$offsets[j] + 1L):(enc$offsets[j] + w)
-      quad[cols, cols] <- quad[cols, cols] + Q
-    }
-  }
-  for (j in seq_along(enc$specs)) {
-    s <- enc$specs[[j]]
-    cols <- enc$offsets[j] + seq_len(enc$widths[j])
-    u <- unit_w[cols]
-    if (identical(s$penalty, "lasso")) lasso[cols] <- lambda * s$weight * u
-    if (identical(s$penalty, "ridge") && s$kind != "spline") ridge[cols] <- lambda * s$weight / u^2
-    if (identical(s$bound, "positive")) lo[cols] <- 0
-    if (identical(s$bound, "negative")) hi[cols] <- 0
-    if (s$kind == "fused" && s$monotone == "increasing") lo[cols] <- 0
-    if (s$kind == "fused" && s$monotone == "decreasing") hi[cols] <- 0
-    if (s$kind == "spline" && s$monotone == "increasing") lo[cols] <- 0
-    if (s$kind == "spline" && s$monotone == "decreasing") hi[cols] <- 0
-  }
-  pen_dev <- function(c, base_dev) {
-    p <- base_dev + sum(lasso * abs(c)) + 0.5 * sum(ridge * c^2)
-    if (!is.null(quad)) p <- p + 0.5 * sum(c * (quad %*% c))
-    p
-  }
-  beta_of <- function(c) if (use_map) as.vector(M %*% c) else c
-
-  beta <- rep(0, enc$k)
-  # Start from the family's mustart, as glm.fit does; the offset enters the
-  # working response through `- ok`, not through the starting eta.
-  eta0 <- family$linkfun(init_env$mustart)
-  mu0 <- family$linkinv(eta0)
-  bad <- !is.finite(mu0) | mu0 <= 0
-  if (any(bad)) eta0[bad] <- family$linkfun(pmax(init_env$mustart, .Machine$double.eps))[bad]
-  dev <- pen_dev(beta, sum(family$dev.resids(yk, family$linkinv(eta0), wk)))
-  last_acc <- NULL
-  converged <- FALSE
-  it <- 0L
-  repeat {
-    it <- it + 1L
-    eta <- if (it == 1L) eta0 else act_eta(enc, beta_of(beta), ok)
-    mu <- family$linkinv(eta)
-    mu_eta <- family$mu.eta(eta)
-    w <- wk * mu_eta^2 / family$variance(mu)
-    # The offset is not a coefficient: the right-hand side works on z - offset.
-    z <- eta + (yk - mu) / mu_eta - ok
-    acc <- accumulate_blocks(enc$widths, enc$strides, list(act_batch(enc, w, z)))
-    last_acc <- acc
-    H <- if (use_map) unname(t(M) %*% acc$hessian %*% M) else acc$hessian
-    g <- if (use_map) as.vector(t(M) %*% acc$rhs) else acc$rhs
-    if (!use_map && lambda == 0 && all(is.infinite(lo)) && all(is.infinite(hi))) {
-      beta_new <- .Call(C_zag_solve, H, g)
-      kkt <- 0
-    } else {
-      inner <- .Call(C_zag_inner, H, g, quad, lasso, ridge, lo, hi,
-                     inner_maxit, inner_tol)
-      beta_new <- inner$beta
-      kkt <- inner$kkt
-    }
-    # Line search on the penalised deviance; never accept an increase. The
-    # first step comes from the family's mustart, which can sit below every
-    # model point (saturated), so it is taken in full. The search runs in the
-    # solver space; eta maps back through M.
-    t <- 1
-    repeat {
-      beta_try <- beta + t * (beta_new - beta)
-      dev_try <- pen_dev(beta_try, sum(family$dev.resids(yk, family$linkinv(act_eta(enc, beta_of(beta_try), ok)), wk)))
-      if (it == 1L || dev_try <= dev) break
-      if (t < 2^-30) { beta_try <- beta; dev_try <- dev; break }
-      t <- t / 2
-    }
-    if (abs(dev_try - dev) < tol * (0.1 + abs(dev))) {
-      beta <- beta_try; dev <- dev_try; converged <- TRUE; break
-    }
-    beta <- beta_try; dev <- dev_try
-    if (it >= maxit) break
-  }
-  if (!converged) abort_converge(sprintf("IRLS did not converge in %d iterations", maxit))
-
-  beta <- beta_of(beta)
-  names(beta) <- act_coef_names(enc)
-  structure(list(coefficients = beta, deviance = dev, family = family,
-                 terms = terms, structure = enc$structure,
-                 widths = enc$widths, strides = enc$strides, offsets = enc$offsets,
-                 dropped = enc$dropped, n_iter = it, kkt = kkt, lambda = lambda,
-                 hessian = if (use_map) H else last_acc$hessian,
-                 rhs = if (use_map) g else last_acc$rhs,
-                 quad = quad, map = M, scale_weights = unit_w,
-                 lasso = lasso, ridge = ridge, lower = lo, upper = hi,
-                 call = match.call()),
-            class = "act_fit")
+  fit <- act_engine(terms, family, y, data, offset, weights, env,
+                    lambda = lambda, max_coef = max_coef, maxit = maxit, tol = tol,
+                    inner_maxit = inner_maxit, inner_tol = inner_tol,
+                    nlambda = nlambda, lambda.min.ratio = lambda.min.ratio,
+                    group = group_vec, k = k, rule = rule, start = start,
+                    call = match.call(), call_env = env)
+  fit$tweedie <- tweedie
+  fit
 }

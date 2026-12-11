@@ -15,7 +15,13 @@ act_fit(
   maxit = 50,
   tol = 1e-12,
   inner_maxit = 1000L,
-  inner_tol = 1e-12
+  inner_tol = 1e-12,
+  nlambda = 100L,
+  lambda.min.ratio = 0.01,
+  group = NULL,
+  k = 10L,
+  rule = c("min", "1se"),
+  start = NULL
 )
 }
 \arguments{
@@ -23,7 +29,8 @@ act_fit(
 \code{y ~ t_linear(x) + t_nominal(f)}.}
 
 \item{family}{a \code{stats} family (\code{poisson()}, \code{gaussian()}, \code{binomial()},
-\code{Gamma()}) or \code{\link[=act_tweedie]{act_tweedie()}}.}
+\code{Gamma()}) or \code{\link[=act_tweedie]{act_tweedie()}}. A Tweedie power of \code{NULL} is chosen by
+profile likelihood over a grid on (1, 2) (D9).}
 
 \item{data}{data frame the terms and offset are evaluated in.}
 
@@ -35,7 +42,9 @@ are dropped and counted in the fit.}
 \item{max_coef}{maximum number of coefficients, refused with
 \code{zuactglm_error_size} before any allocation.}
 
-\item{lambda}{penalty level; 0 (default) is the unpenalised fit.}
+\item{lambda}{penalty level; 0 (default) is the unpenalised fit,
+\code{"path"} fits the whole λ path, \code{"cv"} selects λ by grouped
+cross-validation (needs \code{group}).}
 
 \item{maxit}{maximum IRLS iterations; non-convergence is
 \code{zuactglm_error_converge}.}
@@ -45,9 +54,24 @@ are dropped and counted in the fit.}
 \item{inner_maxit}{maximum coordinate-descent sweeps per inner step.}
 
 \item{inner_tol}{coordinate-descent step tolerance.}
+
+\item{nlambda}{number of λ values on the path.}
+
+\item{lambda.min.ratio}{smallest λ as a fraction of λ_max on the path.}
+
+\item{group}{group key for \code{lambda = "cv"}; all rows of a group land in
+one fold (\code{\link[=act_folds]{act_folds()}}).}
+
+\item{k}{number of folds for \code{lambda = "cv"}.}
+
+\item{rule}{\code{"min"} (default) picks the λ with minimum out-of-fold
+deviance, \code{"1se"} the largest within one standard error.}
+
+\item{start}{optional starting coefficient vector (warm start).}
 }
 \value{
-An \code{act_fit} object.
+An \code{act_fit} object; with \code{lambda = "path"} or \code{"cv"} it carries
+the path and CV results (see \code{\link[=act_path]{act_path()}}).
 }
 \description{
 IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},

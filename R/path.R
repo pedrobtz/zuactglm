@@ -1,0 +1,157 @@
+# Stage 5: folds, λ path accessor, refit, and the Tweedie profile likelihood.
+
+# Folds by group: a pure function of the key, so all rows of a policy land in
+# one fold and the assignment does not depend on row order or a seed (§6.5).
+# The hash is a polynomial mod 2^31 - 1 over the key's bytes, exact in
+# doubles and stable across sessions.
+act_key_hash <- function(key) {
+  p <- 2147483647
+  h <- 0
+  for (b in charToRaw(key)) h <- (h * 31 + as.numeric(b)) %% p
+  h
+}
+
+#' Cross-validation folds by group
+#'
+#' @param group a vector of group keys, one per row.
+#' @param k number of folds (>= 2).
+#' @return Integer fold ids in `1..k`; a pure function of the key.
+#' @export
+act_folds <- function(group, k = 10L) {
+  if (!is.numeric(k) || length(k) != 1 || !is.finite(k) || k < 2 || k != trunc(k))
+    abort_data("k must be one integer >= 2")
+  k <- as.integer(k)
+  if (length(group) == 0L) abort_data("group must not be empty")
+  unname(vapply(as.character(group), function(s) as.integer(act_key_hash(s) %% k + 1), integer(1)))
+}
+
+#' The λ path of a fit
+#'
+#' @param fit an `act_fit` object fitted with `lambda = "path"` or `"cv"`.
+#' @return A list with `lambda`, `deviance` and the coefficient matrix
+#'   (rows = coefficients, columns = λ), class `act_path`.
+#' @export
+act_path <- function(fit) {
+  if (!inherits(fit, "act_fit")) abort_data("act_path() needs an act_fit object")
+  if (is.null(fit$path)) abort_data("the fit has no path; use lambda = \"path\" or \"cv\"")
+  structure(list(lambda = fit$path$lambda, deviance = fit$path$deviance,
+                 coefficients = fit$path$coefficients),
+            class = "act_path")
+}
+
+# Full Tweedie log-likelihood via the compound Poisson-gamma mixture, with
+# the dispersion profiled by Pearson's chi-square. Chooses the power when
+# act_tweedie(power = NULL) (D9). y, mu, weights are aligned kept rows.
+act_tweedie_profile_ll <- function(y, mu, p, weights) {
+  w <- if (is.null(weights)) rep(1, length(y)) else weights
+  keep <- is.finite(w) & w > 0
+  y <- y[keep]; mu <- mu[keep]; w <- w[keep]
+  phi <- sum(w * (y - mu)^2 / mu^p) / (length(y) - 1L) # df per fitted mean approx
+  a <- 1 / (2 - p)
+  s <- phi * (2 - p)
+  lam <- mu^(2 - p) / (phi * (2 - p))
+  ll <- numeric(length(y))
+  zero <- y == 0
+  ll[zero] <- -lam[zero]
+  if (any(!zero)) {
+    yp <- y[!zero]; lamv <- lam[!zero]
+    J <- 200L
+    js <- seq_len(J)
+    lpois <- outer(js, lamv, function(j, l) j * log(l) - l - lgamma(j + 1))
+    for (i in seq_along(yp)) {
+      lgam <- (js * a - 1) * log(yp[i]) - yp[i] / s - js * a * log(s) - lgamma(js * a)
+      ll[!zero][i] <- log(sum(exp(lpois[, i] + lgam)))
+    }
+  }
+  sum(w * ll)
+}
+
+# Coefficient names of one term of a fit (mirrors act_coef_names for a term).
+act_term_coef_names <- function(fit, i) {
+  tm <- fit$terms[[i]]
+  st <- fit$structure[[i]]
+  if (tm$kind == "linear") deparse(tm$x)
+  else if (tm$kind %in% c("nominal", "fused"))
+    paste0(deparse(tm$f), " ", setdiff(st$levels, st$base))
+  else if (tm$kind == "spline") paste0(deparse(tm$x), "[", seq_len(st$df), "]")
+  else if (tm$kind == "inter") paste0(
+    deparse(tm$f), ":", deparse(tm$g), " ",
+    rep(setdiff(st$levels_f, st$base_f), each = length(st$levels_g) - 1L), ":",
+    rep(setdiff(st$levels_g, st$base_g), times = length(st$levels_f) - 1L))
+  else character(0)
+}
+
+#' Refit on the selected structure
+#'
+#' Fixes the structure of a penalised fit — levels merged by the lasso or
+#' tied by a constraint are collapsed, terms whose coefficients are all zero
+#' are dropped — and refits without penalty, so the published relativities are
+#' unshrunk maximum-likelihood estimates on the chosen grouping (D5).
+#' Standard errors are Wald from the refit's Hessian (Pearson dispersion for
+#' gaussian, gamma and Tweedie).
+#'
+#' @param fit an `act_fit` object with `lambda > 0`.
+#' @param data optional data frame; defaults to the fit's training data.
+#' @return An `act_refit` object: `coefficients`, `se`, `vcov`, the underlying
+#'   `fit`, and the `groups` the structure was fixed from.
+#' @export
+act_refit <- function(fit, data = NULL) {
+  if (!inherits(fit, "act_fit")) abort_data("act_refit() needs an act_fit object")
+  env <- if (is.null(fit$call_env)) environment() else fit$call_env
+  if (is.null(data)) {
+    if (is.null(fit$call_env)) abort_data("the fit carries no training data; pass data =")
+    data <- eval(fit$call$data, envir = env)
+  }
+  y <- eval(fit$call$formula[[2]], data, env)
+  offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
+  weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
+
+  groups <- act_groups(fit)
+  coef <- fit$coefficients
+  terms2 <- fit$terms
+  data2 <- data
+  for (i in seq_along(fit$terms)) {
+    tm <- fit$terms[[i]]
+    st <- fit$structure[[i]]
+    nms <- act_term_coef_names(fit, i)
+    if (tm$kind == "fused") {
+      g <- NULL
+      for (gg in groups) if (length(gg) && all(gg$term == deparse(tm$f))) g <- gg
+      if (is.null(g)) next
+      f <- act_factor(eval(tm$f, data, env), "a fused term")
+      grp_of <- stats::setNames(g$group, g$level)
+      collapsed <- factor(grp_of[as.character(f)], levels = sort(unique(g$group)))
+      if (nlevels(collapsed) <= 1L) { terms2[[i]] <- NULL; next } # fully fused: drop
+      data2[[deparse(tm$f)]] <- collapsed
+      base_grp <- as.character(g$group[g$level == st$base])
+      terms2[[i]] <- structure(list(kind = "nominal", f = as.name(deparse(tm$f)),
+                                    penalty = "none", weight = 1, base = base_grp),
+                               class = "act_term")
+    } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
+      terms2[[i]] <- NULL # lasso dropped the whole term
+    }
+  }
+  terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
+  if (!length(terms2)) abort_data("the refit has no surviving terms")
+  fit2 <- act_engine(terms2, fit$family, y, data2, offset, weights, env,
+                      lambda = 0, max_coef = 4000, maxit = 50, tol = 1e-12,
+                      inner_maxit = 1000L, inner_tol = 1e-12,
+                      call = fit$call, call_env = env)
+  # Wald standard errors from the refit Hessian, with Pearson dispersion for
+  # the families that estimate one (§6.5).
+  enc2 <- act_encode(terms2, fit2$structure, data2, env, offset, weights)
+  eta <- act_eta(enc2, fit2$coefficients, offset, include_fixed = TRUE)
+  mu <- fit2$family$linkinv(eta)
+  keep <- enc2$keep
+  disp <- 1
+  if (fit2$family$family %in% c("gaussian", "Gamma", "Tweedie")) {
+    df <- sum(keep) - length(fit2$coefficients)
+    disp <- sum(weights[keep] * (y[keep] - mu[keep])^2 / fit2$family$variance(mu[keep])) / df
+  }
+  vcov <- disp * solve(fit2$hessian)
+  se <- sqrt(diag(vcov))
+  names(se) <- names(fit2$coefficients)
+  structure(list(coefficients = fit2$coefficients, se = se, vcov = vcov,
+                 fit = fit2, groups = groups),
+            class = "act_refit")
+}

@@ -4,10 +4,10 @@
 \alias{act_tweedie}
 \title{The Tweedie family}
 \usage{
-act_tweedie(power)
+act_tweedie(power = NULL)
 }
 \arguments{
-\item{power}{Tweedie power p in (1, 2).}
+\item{power}{Tweedie power p in (1, 2), or \code{NULL} to estimate it.}
 }
 \value{
 A family object in \code{stats::family} shape.
@@ -15,5 +15,5 @@ A family object in \code{stats::family} shape.
 \description{
 A Tweedie exponential dispersion model with fixed power \code{power} in
 (1, 2) and log link, as in \code{statmod::tweedie}. A \code{power} left \code{NULL} is
-estimated by profile likelihood (stage 5).
+estimated by profile likelihood over a grid on (1, 2) (D9).
 }
