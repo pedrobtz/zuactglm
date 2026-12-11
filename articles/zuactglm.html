@@ -97,20 +97,20 @@ data. Exposure enters as an offset on the link scale, as in
 <div class="section level2">
 <h2 id="adjacent-levels-merge">Adjacent levels merge<a class="anchor" aria-label="anchor" href="#adjacent-levels-merge"></a>
 </h2>
-<p>An ordered factor in <code>t_fused()</code> is penalised on the
+<p>An ordered factor in <code><a href="../reference/t_fused.html">t_fused()</a></code> is penalised on the
 differences between neighbouring levels, so a level whose difference is
 zero merges with its neighbour. A monotone constraint keeps the
-relativities in order. <code>act_groups()</code> shows which levels were
+relativities in order. <code><a href="../reference/act_groups.html">act_groups()</a></code> shows which levels were
 merged, and which were held equal by the constraint.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
-<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu">t_fused</span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>           <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">policies</span></span>
 <span><span class="op">)</span></span>
-<span><span class="fu">act_groups</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/act_groups.html">act_groups</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="choose-the-penalty-publish-unshrunk-relativities">Choose the penalty, publish unshrunk relativities<a class="anchor" aria-label="anchor" href="#choose-the-penalty-publish-unshrunk-relativities"></a>
@@ -121,7 +121,7 @@ what it keeps, so <code>act_refit()</code> refits without it on the
 chosen grouping.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
-<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu">t_fused</span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>           <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>

@@ -35,3 +35,12 @@
   build-time C flags.
 - Data, size and convergence errors can be caught individually or
   through the shared `zuactglm_error` class.
+- `t_fused(f, monotone =)` fuses adjacent levels of an ordered factor by
+  split coding onto the inner solver; `t_spline(x, df =, monotone =)`
+  fits a cubic B-spline (quantile knots) with a second-difference ridge.
+  Penalty weights follow §6.4: √(π(1−π)) per nominal level,
+  √(π\_{j−1}+π_j) per fused step, weighted sd for linear and spline
+  columns, computed once from the null fit. `act_groups(fit)` reports
+  level merges, with lasso merges shown apart from constraint ties. The
+  C core accumulates dense block terms (spline bases) alongside the
+  sparse factor and linear encodings.

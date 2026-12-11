@@ -45,11 +45,14 @@ fit <- act_fit(
 
 ## Adjacent levels merge
 
-An ordered factor in `t_fused()` is penalised on the differences between
-neighbouring levels, so a level whose difference is zero merges with its
-neighbour. A monotone constraint keeps the relativities in order.
-`act_groups()` shows which levels were merged, and which were held equal
-by the constraint.
+An ordered factor in
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+is penalised on the differences between neighbouring levels, so a level
+whose difference is zero merges with its neighbour. A monotone
+constraint keeps the relativities in order.
+[`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md)
+shows which levels were merged, and which were held equal by the
+constraint.
 
 ``` r
 

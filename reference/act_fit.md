@@ -1,13 +1,15 @@
 # Fit a generalised linear model
 
-Unpenalised IRLS over terms built from
+IRLS over terms built from
 [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
 [`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md),
-[`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md)
-and
+[`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md),
 [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md),
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+and
+[`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md),
 matching [`stats::glm()`](https://rdrr.io/r/stats/glm.html) for the
-corresponding `stats` families.
+corresponding `stats` families when `lambda = 0`.
 
 ## Usage
 

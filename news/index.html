@@ -43,6 +43,8 @@
 <li>
 <code><a href="../reference/zuactglm_info.html">zuactglm_info()</a></code> reports the BLAS and LAPACK libraries used by R and the package’s build-time C flags.</li>
 <li>Data, size and convergence errors can be caught individually or through the shared <code>zuactglm_error</code> class.</li>
+<li>
+<code>t_fused(f, monotone =)</code> fuses adjacent levels of an ordered factor by split coding onto the inner solver; <code>t_spline(x, df =, monotone =)</code> fits a cubic B-spline (quantile knots) with a second-difference ridge. Penalty weights follow §6.4: √(π(1−π)) per nominal level, √(π_{j−1}+π_j) per fused step, weighted sd for linear and spline columns, computed once from the null fit. <code>act_groups(fit)</code> reports level merges, with lasso merges shown apart from constraint ties. The C core accumulates dense block terms (spline bases) alongside the sparse factor and linear encodings.</li>
 </ul></div>
   </main></div>
 
