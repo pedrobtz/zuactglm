@@ -1,3 +1,594 @@
-# zuactglm design
+# RFC 0088: `zuactglm`, penalised GLMs for insurance pricing
 
-What the package is for, its API, and the decisions behind it.
+Adopted from [RFC 0088](https://github.com/pedrobtz/packages/blob/a938b05c35a4518a23aa013da3fb7cd29325743f/rfcs/not-started/0088-zuactglm-penalised-glms-for-insurance-pricing.md)
+on 2026-12-11. This file is the single source of truth for the design; the RFC
+is now a pointer here.
+
+- **Status:** Proposed. Merging this file adopts the design as the starting
+  point for the package's own `.agents/design.md`; each decision in
+  section 13 stays the maintainer's until the package repository records
+  it. Nothing has been built: this is a plan drafted from published
+  sources, not from a prototype.
+- **Date:** 2026-12-10.
+- **Packages:** `zuactglm` (not yet created; CRAN and GitHub availability
+  of the name could not be checked from the session, Q1). No `Imports`.
+  `Suggests: testthat, zuarrow, zujson` (`zujson` reads the tariff JSON
+  back in tests; `zutable` and `zuqp` once released). One shared object
+  written in C, using R's own BLAS and LAPACK. No vendored code. MIT.
+- **Platforms:** Linux, macOS and Windows, as any CRAN package with C.
+- **Source:** the conversation of 2026-12-10. It asked which actuarial
+  packages are used and missing, then which new statistical package
+  would have the biggest impact, and settled on a penalised GLM engine
+  for pricing: the model most non-life actuaries fit, which R covers only
+  in pieces while Python has glum and the market is held by commercial
+  tools. Published material read the same day (§17).
+
+## 1. What zuactglm is
+
+`zuactglm` fits the generalised linear models that set insurance premiums:
+Poisson claim frequency, gamma severity and Tweedie pure premium, with
+exposure offsets and weights, on portfolios of tens of millions of
+policy-years. Its penalties do the work a pricing actuary does by hand:
+they merge neighbouring levels of a factor, smooth a curve over driver
+age, keep relativities monotone where the tariff must be, and drop terms
+that carry no signal. Its output is what a tariff needs: one relativity
+per level, a map of merged levels, and the evidence for each choice.
+
+The one-line statement that governs every decision below:
+
+> **Every penalty is a lasso or ridge on a reparametrised coefficient,
+> with box constraints, solved by one engine.**
+
+Section 4.2 explains why that one sentence covers fusion, smoothing and
+monotonicity, and why it keeps the package small.
+
+### 1.1 What zuactglm is not
+
+- **Not a boosting or machine-learning package.** Gradient-boosted trees
+  are `xgboost`'s and `lightgbm`'s. `zuactglm` produces a multiplicative
+  tariff that a regulator, an underwriter and a rating engine can read.
+- **Not a general GAM package.** `mgcv` fits far more model types. `zuactglm`
+  fits the term types a tariff uses (§5.1), faster and at larger scale.
+- **Not a rating engine.** It exports tariffs (§6.8); it does not serve
+  quotes.
+- **Not a credibility or mixed-model package** in v0.1.0. Random effects
+  for very high-cardinality factors (vehicle model, postcode) are §14.
+
+### 1.2 Where it sits among existing tools
+
+| Tool | Penalties | Fuses | Monotone | Data | Licence |
+| --- | --- | --- | --- | --- | --- |
+| `stats::glm()` | none | no | no | memory | GPL |
+| `glmnet` | lasso, ridge | no | bounds | memory | GPL |
+| `mgcv` | smoothing | no | `scam` | memory | GPL |
+| `smurf` | multi-type | yes | no | memory | GPL (Q2) |
+| glum (Python) | lasso, ridge | no | yes | memory | BSD |
+| Emblem, Akur8 | various | yes | yes | vendor | paid |
+| `zuactglm` | multi-type, box | yes | yes | streamed | MIT |
+
+Three facts from that table set the package's direction:
+
+1. **glum shows the engine is a solved problem in Python.** It was built
+   for many more rows than predictors apart from high-cardinality
+   categorical features, benchmarks Poisson, gamma and Tweedie on an
+   insurance dataset, and supports monotone constraints on splines and
+   ordered categoricals. R has no equivalent.
+2. **The fusion method exists in R as research code.** The multi-type
+   lasso (arXiv 1810.03136) merges consecutive levels with a fused
+   penalty and was demonstrated on insurance pricing. Its package is what a
+   reference implementation looks like, not a production engine: in memory,
+   no constraints, no streaming.
+3. **What Akur8 sells is automation of exactly this**: penalised GLMs
+   that group levels and smooth curves without manual banding. An open,
+   auditable engine that does the same removes the main reason a
+   pricing team runs R next to a commercial licence.
+
+## 2. Scope
+
+**In v0.1.0:**
+
+- Families: Poisson, gamma, Tweedie with power in (1, 2), binomial and
+  Gaussian. Log link for the first three, logit and identity for the
+  others.
+- Offsets and prior weights, both required by pricing (exposure as an
+  offset in frequency models, claim counts as weights in severity).
+- Term types (§5.1): linear, ordered factor with fusion, nominal factor,
+  P-spline, two-factor interaction, and fixed (externally set
+  relativities).
+- Monotone constraints on ordered factors and splines.
+- A regularisation path, cross-validation by group (policy, not row),
+  and a refit without penalty on the selected structure (§6.5).
+- Data in memory (data frame, matrix) or streamed in batches
+  (Arrow record batches through `zuarrow`), with one pass over the data
+  per outer iteration (§4.3).
+- Pricing outputs: relativity tables, merged-level maps, lift and Gini,
+  tariff export, and a comparison between two model versions.
+
+**After v0.1.0 (§14):** random effects, interaction search, double GLMs
+for dispersion, frequency and severity fitted jointly.
+
+## 3. Position in the `zu*` family
+
+| | zuactglm |
+| --- | --- |
+| Role | provider; R API |
+| R prefix | `act_` (sub-family); term constructors `t_*` |
+| Info function | `zuactglm_info()` (BLAS, threads, build flags) |
+| Root condition class | `zuactglm_error` |
+| Public C prefix | `zag_` |
+| From C | none in v0.1.0 |
+| Hides symbols | yes |
+| Vendored code | none |
+| `Depends: R` | 4.1 |
+| Language | en-GB |
+
+**Relationships:**
+
+- **`zuarrow`** (RFC 0041): the streaming input. A fit can take a
+  function that yields record batches, so data from Parquet (`qio`),
+  DuckDB or a Delta table (`zulake`, RFC 0081) reaches `zuactglm` without
+  being materialised. `zuactglm` itself depends on none of them.
+- **`zutable`** (RFC 0074): accepted as input after v0.1.0 (D18); its fixed
+  column types make the design matrix's construction checkable before the
+  first pass.
+- **`zurand`**: the counter-based generator would make fold assignment
+  reproducible across machines. Not a dependency: folds are derived from
+  a hash of the group key (§6.5), which needs no generator at all.
+- **`zuqp`** (RFC 0011): a test oracle. Each penalised subproblem is a
+  convex quadratic programme with bounds; `zuqp` solves the same problem
+  independently and the two answers are compared (§9).
+- **`zuxl`** (RFC 0087, proposed): a fitted model exported as R
+  functions could price from Excel cells. Nothing in v0.1.0 depends on
+  it.
+- **The rule of the family**: no dependency outside base R and `zu*`
+  packages in any field but `Suggests: testthat`. Comparisons with
+  `glmnet`, `glm2` and `smurf` therefore run as a CI script outside the
+  package (§9).
+
+## 4. Architecture
+
+### 4.1 Outer and inner loop
+
+The fit is iteratively reweighted least squares with a penalised inner
+problem, the structure glum and `glmnet` both use:
+
+1. **Outer step** (one pass over the data). At the current coefficients,
+   compute the working weights and working response, and accumulate the
+   gradient and the Hessian of the quadratic approximation, `X'WX` and
+   `X'Wz`, over all rows.
+2. **Inner step** (no data). Minimise the quadratic approximation plus
+   the penalty, under the box constraints, by coordinate descent on the
+   K coefficients.
+3. Line search on the true penalised deviance; stop when its relative
+   change falls below `tol`.
+
+Only the outer step touches rows. The inner step works on a K × K
+matrix, so its cost is independent of the portfolio size.
+
+### 4.2 One penalty engine
+
+Every term is rewritten so that its penalty is a weighted lasso and/or
+ridge on its own coefficients, and its constraint is a bound on them:
+
+| Term | Reparametrisation | Penalty | Monotone |
+| --- | --- | --- | --- |
+| linear | none | lasso / ridge | sign bound |
+| ordered, fused | level j = base + δ₁ + … + δⱼ | lasso on δ | δ ≥ 0 or ≤ 0 |
+| nominal | level j against base | lasso / ridge | n/a |
+| P-spline | B-spline coefficients | ridge on 2nd differences | 1st diffs ≥ 0 |
+| interaction | product levels against base | lasso / ridge | n/a |
+| fixed | none, enters as offset | none | n/a |
+
+The fused lasso on adjacent levels becomes a plain lasso on the
+differences δ, which is the known split-coding trick; monotonicity
+becomes non-negativity of the same δ. A level merge is a δ set exactly
+to zero. One coordinate-descent solver with per-coordinate penalties
+and bounds therefore covers fusion, smoothing, selection and
+monotonicity, and every new term type is a new reparametrisation, not a
+new solver (D4).
+
+Nominal factors have no natural order to fuse along. v0.1.0 offers
+lasso and ridge towards the base level. Fusion of nominal levels by the
+two-step R2VF method (rank the levels with a first fit, then fuse along
+that ranking) is a later addition, with the order stored in the model so
+the merge is reproducible (§14).
+
+### 4.3 Streaming
+
+The outer step is a sum over rows, so it is computed batch by batch and
+the partial sums are added. Memory is the K × K Hessian plus one batch,
+whatever the number of rows. The design matrix is never stored: each
+batch is encoded on the fly, with factor columns kept as level indices
+so that their block of `X'WX` is accumulated as a diagonal and never
+expanded into dummy columns. That holds in the level basis only: split
+coding (§4.2) makes a fused factor's block dense. The engine accumulates
+in the level basis and maps to the δ basis once per outer step with
+prefix sums, at O(K²) cost (D13). Accumulation loops over term pairs
+outside and rows inside, which measured 7× faster than row by row.
+
+For in-memory data, the same code runs over slices of the data frame.
+One implementation serves both, so the streamed fit is not a second
+code path to test (D6).
+
+### 4.4 Determinism
+
+A pricing model is audited, so the same data and settings must give the
+same coefficients to the last bit at any thread count and any batch
+size, on one platform build. Across platforms they agree to rounding
+only: `exp` and `log` differ between glibc, macOS and Windows, and
+compilers contract multiply-adds differently. Batches are split into
+fixed blocks of rows that follow the global row index, so batch
+boundaries never move a block; the block size is a compile-time
+constant. Each block is summed by one thread, and the block sums are
+added in block order, never by an OpenMP `reduction` or atomics. The
+number of threads changes speed, never results (D7).
+
+Threads are OpenMP (D14): `$(SHLIB_OPENMP_CFLAGS)`, plus a `configure`
+probe for `-Xclang -fopenmp -lomp` on macOS, as data.table and `zurand`
+do; without OpenMP the same source builds serial with identical results.
+`threads =` and an option set the count; `OMP_THREAD_LIMIT` is
+respected, at most 2 threads under `_R_CHECK_LIMIT_CORES_`, one in a
+forked child. No BLAS or LAPACK call runs inside the threaded outer
+step: a multi-threaded BLAS is not reproducible across its own thread
+counts, and LAPACK runs only on the main thread. A probe at K = 300 on 6
+cores ran an outer pass 2.5× faster than one thread, which alone misses
+§8.
+
+### 4.5 Size limits
+
+The dense K × K Hessian bounds K: 4 000 coefficients take 128 MB. That
+covers a personal-lines tariff (tens of factors, tens to hundreds of
+levels each). Factors with thousands of levels (vehicle model,
+postcode) are the job of random effects (§14); v0.1.0 refuses a model
+above `max_coef` with an error that says so rather than running out of
+memory (D8, Q4).
+
+The cap is a memory budget, `(threads + 1) · K(K+1)/2 · 8 + 8K²` bytes
+(one accumulator per thread, the running total, and the full matrix for
+coordinate descent), with `max_coef = 4000` as its default. K is counted
+after empty levels and `t_fixed()` terms are dropped, and the error names
+the largest terms. Since D7 makes results independent of the thread
+count, a large K runs on fewer threads before it is refused. The Hessian
+sits behind an internal accessor (column, diagonal, gradient update), so
+the §14 random-effects release can replace the store without touching
+the solver.
+
+## 5. Public R API (v0.1.0 shape)
+
+### 5.1 Terms
+
+```r
+fit <- act_fit(
+  claims ~ t_fused(driver_age_band, monotone = "decreasing") +
+           t_spline(vehicle_age, df = 12) +
+           t_nominal(region) +
+           t_linear(bonus_malus) +
+           t_inter(fuel, vehicle_power_band) +
+           t_fixed(ncd_class, relativities = ncd_table),
+  family  = poisson(),
+  offset  = log(exposure),
+  data    = policies,
+  lambda  = "cv",
+  folds   = act_folds(policies$policy_id, k = 5)
+)
+```
+
+| Constructor | Meaning |
+| --- | --- |
+| `t_linear(x)` | numeric, one coefficient |
+| `t_fused(f, monotone =)` | ordered factor, adjacent levels merge |
+| `t_nominal(f)` | unordered factor, shrunk towards the base level |
+| `t_spline(x, df =, monotone =)` | P-spline on a numeric variable |
+| `t_inter(f, g)` | interaction of two factors |
+| `t_fixed(f, relativities =)` | relativities set outside the model |
+
+Each constructor takes `penalty =` (`"lasso"`, `"ridge"`, a mix, or
+`"none"`) and `weight =` (its penalty's multiplier), so one variable can
+be left unpenalised while others are shrunk. `t_fixed()` covers filed
+or regulated factors that the model must respect but not estimate: it
+enters as an offset.
+
+### 5.2 Fitting and selection
+
+| Function | Purpose |
+| --- | --- |
+| `act_fit(formula, family, data, ...)` | fit one model or a path |
+| `act_tweedie(power)` | the Tweedie family |
+| `act_folds(group, k)` | folds by group, from a hash (§6.5) |
+| `act_path(fit)` | coefficients and deviance along λ |
+| `act_refit(fit)` | unpenalised refit on the selected structure |
+| `predict(fit, newdata, type =)` | link, response or relativity scale |
+
+### 5.3 Pricing outputs
+
+| Function | Purpose |
+| --- | --- |
+| `act_relativities(fit, term)` | relativity, group, s.e., interval per level |
+| `act_groups(fit)` | which levels were merged, per term |
+| `act_lift(fit, data)` | lift and double-lift tables |
+| `act_gini(fit, data)` | Gini index on held-out data |
+| `act_compare(old, new, data)` | changes between two model versions |
+| `act_tariff(fit, path)` | export relativities as CSV or JSON (§6.8) |
+| `zuactglm_info()` | build and runtime facts |
+
+## 6. Semantics
+
+### 6.1 Families
+
+Deviances, variance functions and links follow `stats::family`
+conventions, and a `stats` family object is accepted where its link is
+supported. `act_tweedie(power)` adds Tweedie. A power left as `NULL` is
+estimated by profile likelihood over a grid on (1, 2), with the grid and
+the chosen value stored in the fit (D9).
+
+### 6.2 Offsets and weights
+
+`offset` is on the link scale, so exposure enters as `log(exposure)`;
+`weights` are prior weights. Rows with zero exposure or zero weight are
+dropped and counted in the fit's summary, never silently.
+
+### 6.3 Base levels
+
+The base of a factor is its most-exposed level unless `base =` says
+otherwise, as pricing convention prefers, so relativities are read
+against the largest segment. Merging never moves the base: a level
+merged with the base gets relativity 1.
+
+### 6.4 Penalty scaling
+
+Lasso weights default to the weighted-lasso form of column
+standardisation, so that one λ means the same significance level on
+every coordinate and every term type (D10). Let π_j be level j's share
+of the null-fit IRLS weight (its exposure share for Poisson with a log
+link). A nominal or interaction coefficient gets w_j = √(π_j(1 − π_j)),
+which is what `glmnet`'s `standardize = TRUE` gives a 0/1 column. A fused
+step δ_j, between levels j − 1 and j, gets the pairwise weight
+w_j = √(π_{j−1} + π_j) of Bondell–Reich and Gertheiss–Tutz, as the
+multi-type lasso uses: a rare level next to a large one is absorbed into
+it. Linear and spline terms are standardised. λ_max = max |g_j| / w_j.
+The weights are computed once on the full data and held fixed across
+folds; they use no response, so nothing leaks. Unit weights
+(`scale = FALSE`) remain available.
+
+Unit weights already make thin levels the easiest to merge (shrinkage
+λ / (π_j h)); standardisation removes that bias rather than adding to it.
+A thin level still needs a larger effect to survive, since the threshold
+scales with its standard error. A null probe (shares .5/.3/.15/.04/.01)
+had the 1 % level enter first in 2 % of replicates with unit weights and
+28 % with these.
+
+### 6.5 Selection and refit
+
+- **λ path.** From the smallest λ at which every penalised coefficient
+  is zero, down a log grid. Warm starts along the path.
+- **Folds by group.** All rows of a policy land in one fold, so renewals
+  do not leak between training and validation. The fold is a hash of
+  the group key, so it does not depend on row order or on a seed.
+- **Selection.** `lambda = "cv"` picks the λ with minimum out-of-fold
+  deviance, or the largest within one standard error with
+  `rule = "1se"`.
+- **Refit.** The penalty shrinks the relativities it keeps.
+  `act_refit()` fixes the structure (which levels merged, which terms
+  survived, which constraints bind) and refits without penalty, so the
+  published relativities are unshrunk maximum-likelihood estimates on
+  the chosen grouping (D5). Standard errors come from the refit.
+- **Intervals.** `act_relativities(interval = "refit")`, the only value in
+  v0.1.0, gives Wald intervals from the refit, labelled as conditional on
+  the selected structure (D15). They ignore the selection step, as
+  Emblem-style tables and regulator guidance expect; a lasso bootstrap
+  has no coverage guarantee for fused levels under a CV-chosen λ, and 200
+  replicates at the streamed target would take days. Levels merged with
+  the base carry a flag, not a zero-width interval; the dispersion of
+  gamma and Tweedie is Pearson's. The fit stores the λ grid, rule, k and
+  group key so a later `interval = "bootstrap"` (group-hash Poisson
+  weights, no generator) adds a value, not a break.
+
+### 6.6 Constraints
+
+`monotone = "increasing"` or `"decreasing"` on `t_fused()` and
+`t_spline()`. A constraint that binds is reported by `act_groups()`:
+levels held equal by the constraint are shown differently from levels
+merged by the lasso, because the two mean different things to a
+reviewer.
+
+### 6.7 Missing values
+
+A missing value in a factor is its own level, `(missing)`, never a
+dropped row. A missing numeric value is an error unless the term says
+`na = "level"`, which adds an indicator. Pricing data has missing values
+by design, and dropping rows changes the exposure base.
+
+### 6.8 Tariff export
+
+`act_tariff()` writes one table per term (variable, level, merged group,
+relativity) and the base rate, as CSV, or as one JSON document that also
+records the package version, family, formula, λ, the data's row count
+and exposure, and a hash of the coefficient vector. A rating engine
+needs only the tables; a reviewer needs the rest.
+
+## 7. Errors and messages
+
+`zuactglm_error` with subclasses `zuactglm_error_data` (types, missing
+values, empty levels), `zuactglm_error_size` (§4.5) and
+`zuactglm_error_converge`. Non-convergence is an error, not a warning:
+pricing models are reused, and a warning in a log is easily missed.
+
+## 8. Performance targets
+
+On a laptop with 8 cores, for orientation until stage 1 has numbers:
+
+| Case | Target |
+| --- | --- |
+| freMTPL2freq (≈678 000 rows), Poisson, 10 terms, 50-λ path | < 10 s |
+| Same, 5-fold CV | < 60 s |
+| 50 million rows streamed from Parquet, Poisson, 30 terms, one λ | < 15 min |
+| Memory for the streamed case | < 1 GB |
+
+## 9. Testing
+
+Oracles, not coverage:
+
+- **Optimality.** Every fit checks its own Karush–Kuhn–Tucker
+  conditions: for each coordinate, the gradient of the deviance is
+  inside the subdifferential of the penalty, respecting bounds. This
+  oracle needs no other software and runs on every test fit.
+- **No penalty.** With every penalty off, coefficients match
+  `stats::glm()` to 1e-8 relative on Poisson, gamma and binomial, and
+  `glm()` with a Tweedie family from `statmod` on Tweedie (in the CI
+  script, as `statmod` is not a family package).
+- **Inner problem.** Small penalised quadratic subproblems with bounds
+  (K ≤ 8, one at K = 10) are solved again by a base-R brute-force helper
+  that tries every zero, bound and free-sign pattern, solves the free
+  block with `solve()`, and keeps the feasible, sign-consistent candidate
+  of least objective. Coefficients agree to 1e-9 and the zero and bound
+  pattern exactly (D16). It chooses by objective alone, so it shares
+  nothing with the KKT check. An objective tolerance alone is nearly
+  vacuous: L-BFGS-B met 1e-10 with coefficients off by 9e-8. `zuqp`
+  (RFC 0011) is added as a second oracle once it is released.
+- **Lasso path.** On Gaussian and Poisson with linear terms only, the
+  path matches `glmnet` (CI script).
+- **Fusion.** On the multi-type lasso paper's setting, merged groups
+  match `smurf` (CI script).
+- **Streaming.** A streamed fit and an in-memory fit of the same data
+  give bit-identical coefficients, at 1 and 8 threads (§4.4).
+- **Invariance.** Permuting rows, relabelling factor levels and
+  rescaling a linear variable change nothing that should not change.
+- **Data.** freMTPL2 for the realistic cases, in the CI script and the
+  README only, never shipped (D17, Q3). `freMTPL2freq.rda` and
+  `freMTPL2sev.rda` are downloaded from GitHub `dutangc/CASdatasets` at
+  commit `8a37c3c34990260d5ac374e3b0e0271b2f076413` (2024-09-17, 677 991
+  rows, claim counts matching the severity table) with base R
+  (`download.file()`, `tools::md5sum()`, `load()`; md5 freq
+  `b67f5cf5849b5744b2ce1bc945e4dcc6`, sev
+  `b1451983f587a51f612abf5e12863f06`), cached in CI by that SHA, credited
+  to Dutang and Charpentier (doi:10.57745/P0KHAG). CASdatasets is GPL
+  (>= 2) and the authors' deposit Etalab 2.0, so public CI and README
+  results are allowed, but shipping the 9.3 MB file or a subsample in an
+  MIT package is not. The published work and glum use the older 2017
+  version (OpenML 41214); the 2024 one is chosen because a pure-premium
+  case study needs counts that agree with amounts. CRAN-checked examples
+  and the vignette use a synthetic stand-in with known bands, built by a
+  base-R script, which also tests that a fit recovers its structure.
+
+## 10. Roadmap
+
+The stages, their order and exit criteria are in [roadmap.md](roadmap.md).
+
+## 11. Example: the case study in the README
+
+A frequency model on freMTPL2 with driver age fused and monotone above
+age 30, vehicle age as a spline, region as nominal, and bonus-malus
+linear; a gamma severity model on the claims; their product as the
+pure premium; relativity plots; and `act_compare()` against an
+unpenalised `glm()` with hand-made bands. The point it makes: same
+tariff shape, no manual banding, and the grouping comes with evidence.
+
+## 12. Acceptance criteria for v0.1.0
+
+- Every oracle in §9 passes in CI.
+- §8's first two targets met on the r-actions Linux runner (scaled to
+  its core count).
+- The README case study runs end to end.
+- `R CMD check --as-cran` clean on Linux, macOS and Windows; no
+  `Imports`.
+
+## 13. Decisions
+
+Marked **(M)** when the maintainer decided it in the conversation and
+**(C)** when this RFC decides it and the maintainer may overturn it.
+
+- **D1 (M).** Build a penalised GLM engine for insurance pricing as the
+  statistical package with the most actuarial impact.
+- **D2 (M).** Family rules: no dependency outside base R and `zu*`
+  packages; `Suggests: testthat` and `zu*` packages only.
+- **D3 (M).** Name `zuactglm`: `act` marks the actuarial sub-family, as
+  `pmx` marks pharmacometrics in `zupmxio`, `zupmxode` and `zupmxfit`.
+  Functions carry the sub-family prefix `act_`, as those carry `pmx_`;
+  term constructors stay `t_*`. Name availability is Q1.
+- **D4 (C).** One coordinate-descent solver with per-coordinate lasso,
+  ridge and bounds; every term type is a reparametrisation onto it.
+- **D5 (C).** Published relativities come from an unpenalised refit on
+  the selected structure, not from the penalised fit.
+- **D6 (C).** One code path for in-memory and streamed data.
+- **D7 (C).** Results are bit-identical across thread counts and between
+  streamed and in-memory fits.
+- **D8 (C).** Dense Hessian with a coefficient cap in v0.1.0;
+  high-cardinality factors wait for random effects.
+- **D9 (C).** Tweedie power estimated by profile likelihood when not
+  given, recorded in the fit.
+- **D10 (M, 2026-12-11).** Lasso weights standardised by default:
+  √(π(1 − π)) for nominal levels, √(π_{j−1} + π_j) for fused steps (§6.4).
+- **D11 (C).** The most-exposed level is the default base.
+- **D12 (C).** Non-convergence is an error.
+- **D13 (M, 2026-12-11).** Dense Hessian in the level basis, mapped to
+  the δ basis per outer step, behind an accessor; the cap a memory budget
+  (§4.3, §4.5). Blocked storage saved 2 % on a typical tariff.
+- **D14 (M, 2026-12-11).** OpenMP threads with a macOS `configure` probe;
+  D7 narrowed to one platform build (§4.4).
+- **D15 (M, 2026-12-11).** Refit Wald intervals only in v0.1.0, behind
+  `interval = "refit"` (§6.5).
+- **D16 (M, 2026-12-11).** The inner-problem oracle is a base-R
+  brute-force helper until `zuqp` is released (§9).
+- **D17 (M, 2026-12-11).** freMTPL2 downloaded at a pinned CASdatasets
+  commit (2024 version), never shipped; a synthetic stand-in for CRAN
+  (§9).
+- **D18 (M, 2026-12-11).** `zutable` input waits until after v0.1.0, as
+  `zutable` has no release yet (§2, §14).
+
+## 14. Later versions, in the order they are expected
+
+- **Fusion of nominal factors** by R2VF ranking then fusion, the order
+  stored in the model.
+- **Random effects** (credibility) for factors with thousands of levels,
+  with a sparse or block Hessian in place of the dense one.
+- **Interaction search**: rank candidate two-way interactions by score
+  test on the residuals of a main-effects fit.
+- **Double GLMs**: a second linear predictor for Tweedie dispersion.
+- **Joint frequency and severity**: shared terms, one tariff.
+- **`zutable` input** (§3), once `zutable` is released (D18).
+- **Excel**: price from cells through `zuxl` if RFC 0087 is adopted.
+
+## 15. What glum, smurf and the commercial tools contribute
+
+- **glum**: the IRLS-plus-coordinate-descent structure (§4.1), keeping
+  factor blocks diagonal instead of expanding dummies (§4.3), and
+  monotone constraints on splines and ordered factors (§6.6).
+- **smurf / the multi-type lasso**: a different penalty per term type,
+  and fusion of adjacent levels as the replacement for manual banding
+  (§4.2).
+- **R2VF** (Ben Dror, 2025): ordering nominal levels by a first fit so
+  they can be fused too (§14).
+- **Emblem and Akur8**, as far as their public descriptions go: the
+  outputs a pricing team expects (relativity tables, lift, version
+  comparison, tariff export) and the idea that grouping should be
+  automatic and explained. No method was taken from either.
+- **Not taken:** glum's dependency on a separate matrix library, and
+  `glmnet`'s in-memory design matrix.
+
+## 16. Open questions
+
+- **Q1.** Answered 2026-12-11: free on CRAN; the repository is
+  `pedrobtz/zuactglm`.
+- **Q2.** Answered 2026-12-11: `smurf` 1.1.8 is on CRAN, GPL (>= 2);
+  compared against only in the CI script.
+- **Q3.** Answered 2026-12-11 by D17 (§9 Data).
+- **Q4.** Answered 2026-12-11 by D13 (§4.5).
+- **Q5.** Answered 2026-12-11 by D15 (§6.5).
+- **Q6.** Answered 2026-12-11 by D10 (§6.4). glmnet's default is in fact
+  scaled; glum and `smurf` are the unscaled ones.
+
+## 17. Sources and verification
+
+Read on 2026-12-10: glum's benchmark documentation (design for many
+more rows than predictors apart from high-cardinality categoricals;
+insurance benchmarks with gamma, Poisson and Tweedie; monotone
+constraints on splines and ordered categoricals; comparison against
+sklearn, skglm, `glmnet`, h2o and celer); the multi-type lasso paper
+(arXiv 1810.03136) and its use with a fused penalty in a workers'
+compensation pricing study (arXiv 2206.15244); the PyPI description of
+`insurance-glm-cluster`, which implements R2VF (arXiv 2503.01521) with
+the split-coding trick; a survey of Tweedie and Poisson-gamma GLMs in
+pricing (European Actuarial Journal, 2021); and the `savvyGLM2`
+shrinkage paper and `MStweedie` paper as related work. Not verified:
+name availability, the `smurf` package details, `CASdatasets`'
+licence, and the commercial tools' internals (Q1–Q3).
