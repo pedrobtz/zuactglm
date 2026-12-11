@@ -108,7 +108,8 @@ t_spline <- function(x, df = 5, monotone = c("none", "increasing", "decreasing")
   monotone <- match.arg(monotone)
   penalty <- match.arg(penalty)
   na <- match.arg(na)
-  if (!is.numeric(df) || length(df) != 1 || df < 4 || df != trunc(df))
+  if (!is.numeric(df) || length(df) != 1 || !is.finite(df) || df < 4 ||
+      df != trunc(df) || df > .Machine$integer.max)
     abort_data("df must be one integer >= 4")
   structure(list(kind = "spline", x = substitute(x), df = as.integer(df),
                  monotone = monotone, penalty = penalty, weight = weight,

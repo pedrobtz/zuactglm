@@ -54,3 +54,14 @@ test_that("predict() rebuilds the stored basis on new data", {
   p <- predict(f, nd)
   expect_equal(unname(p), unname(predict(f, d)[1:20]), tolerance = 1e-10)
 })
+
+test_that("bad spline arguments are refused", {
+  d <- spline_fixture()
+  expect_error(act_fit(y ~ t_spline(x, df = 3), family = poisson(), data = d),
+               class = "zuactglm_error_data")
+  expect_error(act_fit(y ~ t_spline(x, df = .Machine$integer.max + 1),
+                       family = poisson(), data = d),
+               class = "zuactglm_error_data")
+  expect_error(act_fit(y ~ t_spline(x, df = Inf), family = poisson(), data = d),
+               class = "zuactglm_error_data")
+})
