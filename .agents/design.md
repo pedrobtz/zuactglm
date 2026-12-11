@@ -294,6 +294,11 @@ be left unpenalised while others are shrunk. `t_fixed()` covers filed
 or regulated factors that the model must respect but not estimate: it
 enters as an offset.
 
+`act_fit()` adds an implicit intercept column, as `glm()` does by default
+(decision 2026-12-11: the base rate lives in the intercept, and
+`predict.act_fit()` excludes the offset, giving rates per unit exposure,
+while `predict.glm()` re-evaluates the offset in `newdata`).
+
 ### 5.2 Fitting and selection
 
 | Function | Purpose |

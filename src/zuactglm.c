@@ -9,10 +9,12 @@ static SEXP zag_build_flags(void)
 }
 
 SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget);
+SEXP zag_solve(SEXP hessian, SEXP rhs);
 
 static const R_CallMethodDef call_methods[] = {
     {"zag_build_flags", (DL_FUNC) &zag_build_flags, 0},
     {"zag_accumulate", (DL_FUNC) &zag_accumulate, 4},
+    {"zag_solve", (DL_FUNC) &zag_solve, 2},
     {NULL, NULL, 0}
 };
 

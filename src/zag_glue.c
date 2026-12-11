@@ -1,6 +1,7 @@
 #define R_NO_REMAP
 #include <Rinternals.h>
 #include <R_ext/Arith.h>
+#include <R_ext/Lapack.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -152,4 +153,27 @@ SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget)
     Rf_setAttrib(out, R_NamesSymbol, names);
     UNPROTECT(4);
     return out;
+}
+
+/* Solve H beta = rhs for the SPD Hessian H, in place via LAPACK's Cholesky
+ * factorisation on the main thread (never inside the threaded outer step).
+ * Returns the solution vector; a non-positive-definite H signals
+ * zuactglm_error_converge. */
+SEXP zag_solve(SEXP hessian, SEXP rhs)
+{
+    if (!Rf_isMatrix(hessian) || !Rf_isReal(hessian) || !Rf_isReal(rhs))
+        zag_abort("abort_data", "zag_solve needs a real matrix and vector");
+    R_xlen_t k = Rf_xlength(rhs);
+    if (Rf_nrows(hessian) != (int)k || Rf_ncols(hessian) != (int)k)
+        zag_abort("abort_data", "zag_solve needs a square matrix matching the vector");
+    SEXP h = PROTECT(Rf_duplicate(hessian));
+    SEXP b = PROTECT(Rf_duplicate(rhs));
+    La_INT n = (La_INT)k, nrhs = 1, info = 0;
+    F77_CALL(dposv)("U", &n, &nrhs, REAL(h), &n, REAL(b), &n, &info, 1);
+    if (info != 0) {
+        UNPROTECT(2);
+        zag_abort("abort_converge", "the weighted Hessian is not positive definite");
+    }
+    UNPROTECT(2);
+    return b;
 }
