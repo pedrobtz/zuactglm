@@ -543,6 +543,19 @@ Marked **(M)** when the maintainer decided it in the conversation and
 - **D17 (M, 2026-12-11).** freMTPL2 downloaded at a pinned CASdatasets
   commit (2024 version), never shipped; a synthetic stand-in for CRAN
   (§9).
+- **D18 (M, 2026-12-11).** Stage 4 split coding (D13) is implemented as a
+  block-diagonal map M (lower-triangular ones per fused or monotone-spline
+  term); the inner solver works in δ space and coefficients map back once per
+  outer step. Spline terms accumulate a dense column-major block (stride -2);
+  the first B-spline column is dropped because the basis sums to one, which
+  keeps the unpenalised fit identified and makes monotone bounds on the kept
+  coefficients bounds on every first difference of the full vector (§4.2).
+- **D19 (M, 2026-12-11).** `act_groups()` reports a δ at zero as
+  `"constraint"` when the term is monotone and `"lasso"` otherwise; a
+  bound-tied pair shares a group (§6.6). The §6.4 weights are computed once
+  from an intercept-only IRLS (gaussian: the prior weights exactly) and
+  stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
+  penalty is on the standardised coefficient (§6.4, D10).
 - **D18 (M, 2026-12-11).** `zutable` input waits until after v0.1.0, as
   `zutable` has no release yet (§2, §14).
 

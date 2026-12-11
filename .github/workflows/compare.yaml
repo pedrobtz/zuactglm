@@ -38,7 +38,7 @@ jobs:
 
       - name: Install the package and the comparison dependencies
         run: |
-          Rscript -e 'install.packages(c("statmod", "glmnet"), repos = "https://cloud.r-project.org")'
+          Rscript -e 'install.packages(c("statmod", "glmnet", "smurf"), repos = "https://cloud.r-project.org")'
           Rscript -e 'install.packages(".", repos = NULL, type = "source")'
 
       - name: Run the comparisons

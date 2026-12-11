@@ -72,7 +72,14 @@ static const zag_term *zag_batch_terms(SEXP batch, const int *widths,
         term->stride = strides[t];
         term->linear = NULL;
         term->left = term->right = NULL;
-        if (term->stride < 0) {
+        term->block = NULL;
+        term->nrows = (size_t)rows;
+        if (term->stride == -2) {
+            if (!Rf_isMatrix(value) || !Rf_isReal(value) || Rf_nrows(value) != (int)rows ||
+                Rf_ncols(value) != (int)term->width)
+                zag_abort("abort_data", "a block term is a real matrix with one row per batch row and one column per term width");
+            term->block = REAL(value);
+        } else if (term->stride == -1) {
             if (!Rf_isReal(value) || Rf_xlength(value) != rows)
                 zag_abort("abort_data", "a linear term is one real vector per batch row");
             term->linear = REAL(value);
@@ -107,9 +114,9 @@ SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget)
     size_t k = 0;
     size_t *offsets = (size_t *)R_alloc(nterms, sizeof(size_t));
     for (R_xlen_t t = 0; t < nterms; ++t) {
-        if (w[t] == NA_INTEGER || s[t] == NA_INTEGER || w[t] < 1 || s[t] < -1)
-            zag_abort("abort_data", "widths are positive counts, strides are -1, 0 or positive");
-        if (s[t] < 0 && w[t] != 1)
+        if (w[t] == NA_INTEGER || s[t] == NA_INTEGER || w[t] < 1 || s[t] < -2)
+            zag_abort("abort_data", "widths are positive counts, strides are -2, -1, 0 or positive");
+        if (s[t] == -1 && w[t] != 1)
             zag_abort("abort_data", "a linear term has exactly one column");
         if (s[t] > 0 && (size_t)w[t] % (size_t)s[t] != 0)
             zag_abort("abort_data", "an interaction width is a multiple of its stride");
@@ -187,10 +194,11 @@ static double *zag_real_vector(SEXP x, R_xlen_t k, const char *what)
     return REAL(x);
 }
 
-/* One penalised inner step: coordinate descent on H beta = rhs with
- * per-coordinate lasso weights, ridge weights and box bounds. Returns
+/* One penalised inner step: coordinate descent on (H + Q) beta = rhs with
+ * per-coordinate lasso weights, ridge weights and box bounds. Q is an
+ * optional extra quadratic penalty matrix (NULL for none). Returns
  * list(beta =, kkt =). */
-SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
+SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
                SEXP maxit, SEXP tol)
 {
     if (!Rf_isMatrix(hessian) || !Rf_isReal(hessian) || !Rf_isReal(rhs))
@@ -198,6 +206,12 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
     R_xlen_t k = Rf_xlength(rhs);
     if (Rf_nrows(hessian) != (int)k || Rf_ncols(hessian) != (int)k)
         zag_abort("abort_data", "zag_inner needs a square matrix matching the vector");
+    double *quad_data = NULL;
+    if (!Rf_isNull(quad)) {
+        if (!Rf_isMatrix(quad) || !Rf_isReal(quad) || Rf_nrows(quad) != (int)k || Rf_ncols(quad) != (int)k)
+            zag_abort("abort_data", "quad must be NULL or a square real matrix matching the Hessian");
+        quad_data = REAL(quad);
+    }
     if (Rf_xlength(maxit) != 1 || !Rf_isInteger(maxit) || INTEGER(maxit)[0] < 1)
         zag_abort("abort_data", "maxit must be a positive integer");
     if (Rf_xlength(tol) != 1 || !Rf_isReal(tol) || !R_FINITE(REAL(tol)[0]) || REAL(tol)[0] <= 0)
@@ -211,10 +225,16 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
             R_IsNA(lob[j]) || R_IsNA(hib[j]) || lob[j] > hib[j])
             zag_abort("abort_data", "penalty weights are non-negative and bounds are ordered");
 
+    double *h = REAL(hessian);
+    if (quad_data) {
+        double *merged = (double *)R_alloc((size_t)k * (size_t)k, sizeof(double));
+        for (R_xlen_t j = 0; j < k * k; ++j) merged[j] = h[j] + quad_data[j];
+        h = merged;
+    }
     SEXP beta = PROTECT(Rf_allocVector(REALSXP, k));
     SEXP r = PROTECT(Rf_allocVector(REALSXP, k));
     memset(REAL(beta), 0, (size_t)k * sizeof(double));
-    double kkt = zag_cd((size_t)k, REAL(hessian), REAL(rhs), la, ri, lob, hib,
+    double kkt = zag_cd((size_t)k, h, REAL(rhs), la, ri, lob, hib,
                        REAL(beta), REAL(r), (size_t)INTEGER(maxit)[0], REAL(tol)[0]);
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
     SET_VECTOR_ELT(out, 0, beta);

@@ -61,3 +61,58 @@ t_fixed <- function(f, relativities) {
   structure(list(kind = "fixed", f = substitute(f), relativities = relativities),
             class = "act_term")
 }
+
+#' A fused (ordered) factor term
+#'
+#' Adjacent levels in level order are coded as cumulative differences δ,
+#' so a lasso penalty on δ merges adjacent levels (split coding, §4.2).
+#'
+#' @param f ordered factor, evaluated in `data`. Missing values become a
+#'   `(missing)` level.
+#' @param monotone `"none"` (default), `"increasing"` (δ >= 0) or
+#'   `"decreasing"` (δ <= 0).
+#' @param penalty `"lasso"` (default) or `"none"`.
+#' @param weight penalty multiplier for the term.
+#' @param base base level; the most-exposed level by default.
+#' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @export
+t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
+                    penalty = c("lasso", "none"), weight = 1, base = NULL) {
+  monotone <- match.arg(monotone)
+  penalty <- match.arg(penalty)
+  structure(list(kind = "fused", f = substitute(f), monotone = monotone,
+                 penalty = penalty, weight = weight, base = base),
+            class = "act_term")
+}
+
+#' A P-spline term on a numeric variable
+#'
+#' A cubic B-spline basis (default knots at quantiles) with a
+#' second-difference ridge penalty.
+#'
+#' @param x numeric variable, evaluated in `data`.
+#' @param df number of B-spline basis columns (>= 4).
+#' @param monotone `"none"` (default), `"increasing"` or `"decreasing"` on
+#'   the fitted curve (first differences of the coefficients bounded).
+#' @param penalty `"ridge"` (default) or `"none"`.
+#' @param weight penalty multiplier for the term.
+#' @param knots optional full knot vector passed to
+#'   `splines::splineDesign()`; default places interior knots at quantiles.
+#' @param na `"error"` (default) refuses missing values; `"level"` adds an
+#'   indicator column for them.
+#' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @export
+t_spline <- function(x, df = 5, monotone = c("none", "increasing", "decreasing"),
+                     penalty = c("ridge", "none"), weight = 1, knots = NULL,
+                     na = c("error", "level")) {
+  monotone <- match.arg(monotone)
+  penalty <- match.arg(penalty)
+  na <- match.arg(na)
+  if (!is.numeric(df) || length(df) != 1 || !is.finite(df) || df < 4 ||
+      df != trunc(df) || df > .Machine$integer.max)
+    abort_data("df must be one integer >= 4")
+  structure(list(kind = "spline", x = substitute(x), df = as.integer(df),
+                 monotone = monotone, penalty = penalty, weight = weight,
+                 knots = knots, na = na),
+            class = "act_term")
+}
