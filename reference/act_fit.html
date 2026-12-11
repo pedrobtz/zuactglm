@@ -53,8 +53,11 @@ corresponding <code>stats</code> families.</p>
 <span>  offset <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_coef <span class="op">=</span> <span class="fl">4000</span>,</span>
+<span>  lambda <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  maxit <span class="op">=</span> <span class="fl">50</span>,</span>
-<span>  tol <span class="op">=</span> <span class="fl">1e-12</span></span>
+<span>  tol <span class="op">=</span> <span class="fl">1e-12</span>,</span>
+<span>  inner_maxit <span class="op">=</span> <span class="fl">1000L</span>,</span>
+<span>  inner_tol <span class="op">=</span> <span class="fl">1e-12</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -90,6 +93,10 @@ are dropped and counted in the fit.</p></dd>
 <code>zuactglm_error_size</code> before any allocation.</p></dd>
 
 
+<dt id="arg-lambda">lambda<a class="anchor" aria-label="anchor" href="#arg-lambda"></a></dt>
+<dd><p>penalty level; 0 (default) is the unpenalised fit.</p></dd>
+
+
 <dt id="arg-maxit">maxit<a class="anchor" aria-label="anchor" href="#arg-maxit"></a></dt>
 <dd><p>maximum IRLS iterations; non-convergence is
 <code>zuactglm_error_converge</code>.</p></dd>
@@ -97,6 +104,14 @@ are dropped and counted in the fit.</p></dd>
 
 <dt id="arg-tol">tol<a class="anchor" aria-label="anchor" href="#arg-tol"></a></dt>
 <dd><p>relative deviance change for convergence.</p></dd>
+
+
+<dt id="arg-inner-maxit">inner_maxit<a class="anchor" aria-label="anchor" href="#arg-inner-maxit"></a></dt>
+<dd><p>maximum coordinate-descent sweeps per inner step.</p></dd>
+
+
+<dt id="arg-inner-tol">inner_tol<a class="anchor" aria-label="anchor" href="#arg-inner-tol"></a></dt>
+<dd><p>coordinate-descent step tolerance.</p></dd>
 
 </dl></div>
     <div class="section level2">

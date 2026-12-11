@@ -19,8 +19,11 @@ act_fit(
   offset = NULL,
   weights = NULL,
   max_coef = 4000,
+  lambda = 0,
   maxit = 50,
-  tol = 1e-12
+  tol = 1e-12,
+  inner_maxit = 1000L,
+  inner_tol = 1e-12
 )
 ```
 
@@ -56,6 +59,10 @@ act_fit(
   maximum number of coefficients, refused with `zuactglm_error_size`
   before any allocation.
 
+- lambda:
+
+  penalty level; 0 (default) is the unpenalised fit.
+
 - maxit:
 
   maximum IRLS iterations; non-convergence is `zuactglm_error_converge`.
@@ -63,6 +70,14 @@ act_fit(
 - tol:
 
   relative deviance change for convergence.
+
+- inner_maxit:
+
+  maximum coordinate-descent sweeps per inner step.
+
+- inner_tol:
+
+  coordinate-descent step tolerance.
 
 ## Value
 

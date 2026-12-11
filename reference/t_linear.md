@@ -5,7 +5,13 @@ A linear term
 ## Usage
 
 ``` r
-t_linear(x, penalty = "none", weight = 1, na = c("error", "level"))
+t_linear(
+  x,
+  penalty = "none",
+  weight = 1,
+  na = c("error", "level"),
+  bound = c("none", "positive", "negative")
+)
 ```
 
 ## Arguments
@@ -16,8 +22,7 @@ t_linear(x, penalty = "none", weight = 1, na = c("error", "level"))
 
 - penalty:
 
-  `"none"` in v0.1.0's unpenalised path; lasso/ridge arrive with the
-  penalised solver.
+  `"none"`, `"lasso"` or `"ridge"`.
 
 - weight:
 
@@ -27,6 +32,11 @@ t_linear(x, penalty = "none", weight = 1, na = c("error", "level"))
 
   `"error"` (default) refuses missing values; `"level"` adds an
   indicator column for them.
+
+- bound:
+
+  `"none"` (default), `"positive"` (coefficient \>= 0) or `"negative"`
+  (coefficient \<= 0).
 
 ## Value
 

@@ -19,6 +19,14 @@
   missing value is an error unless the term says `na = "level"`, and
   `max_coef` is refused with `zuactglm_error_size` before any
   allocation.
+- [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+  takes `lambda =` and per-term `penalty = "lasso" | "ridge" | "none"`,
+  `weight =` and sign `bound =` on
+  [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md):
+  the inner step is bounded coordinate descent in C on the K x K system,
+  and every fit stores its KKT residual (`fit$kkt`), checked in the
+  tests against a brute-force oracle. `lambda = 0` reproduces
+  [`stats::glm()`](https://rdrr.io/r/stats/glm.html).
 - The C accumulation core (`src/core/zag_*.c`) computes X’WX and X’Wz in
   fixed row blocks added in block order, with factor columns kept as
   level indices, and builds and runs without R through `ctest/`.
