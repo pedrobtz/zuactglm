@@ -228,7 +228,13 @@ act_coef_hash <- function(coef) {
     for (b in bytes) h <- (h * 16777619 + as.numeric(as.integer(b))) %% 4294967296
     h
   }
-  sprintf("%08x%08x", lane(raw), lane(rev(raw)))
+  act_hex8 <- function(h) { # exact for 0 <= h < 2^32; %x rejects doubles in R >= 4.3
+    d <- "0123456789abcdef"
+    out <- character(8L)
+    for (i in 8:1) { out[i] <- substr(d, h %% 16 + 1, h %% 16 + 1); h <- h %/% 16 }
+    paste0(out, collapse = "")
+  }
+  paste0(act_hex8(lane(raw)), act_hex8(lane(rev(raw))))
 }
 
 # Minimal JSON serializer for the tariff document: named lists are objects,
