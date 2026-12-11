@@ -63,7 +63,8 @@ the corresponding <code>stats</code> families when <code>lambda = 0</code>.</p>
 <span>  group <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  k <span class="op">=</span> <span class="fl">10L</span>,</span>
 <span>  rule <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"min"</span>, <span class="st">"1se"</span><span class="op">)</span>,</span>
-<span>  start <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  start <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  threads <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -147,6 +148,13 @@ deviance, <code>"1se"</code> the largest within one standard error.</p></dd>
 
 <dt id="arg-start">start<a class="anchor" aria-label="anchor" href="#arg-start"></a></dt>
 <dd><p>optional starting coefficient vector (warm start).</p></dd>
+
+
+<dt id="arg-threads">threads<a class="anchor" aria-label="anchor" href="#arg-threads"></a></dt>
+<dd><p>worker threads for the C accumulation (D14); defaults to
+the option <code>zuactglm.threads</code>, else the OpenMP maximum capped by
+<code>OMP_THREAD_LIMIT</code>, <code>_R_CHECK_LIMIT_CORES_</code> and forked children. Results
+are bit-identical at any thread count.</p></dd>
 
 </dl></div>
     <div class="section level2">

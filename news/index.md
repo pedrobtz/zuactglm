@@ -44,6 +44,17 @@
   without penalty on the selected structure (merged levels collapsed,
   zero terms dropped) with Wald standard errors. `act_tweedie(NULL)`
   chooses the power by profile likelihood over a grid on (1, 2).
+- [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+  accepts `data` as a function called once to yield a list of batches
+  (data frames, or zuarrow stream handles when zuarrow is installed);
+  batches are assembled and fitted through the same engine,
+  bit-identically to in-memory data. Accumulation runs in row blocks on
+  `threads` worker threads (OpenMP when available, serial otherwise)
+  with results bit-identical across thread counts and
+  `options(zuactglm.batch_size =)`; the resolved thread count respects
+  `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children, and
+  is stored in `fit$threads` and reported by
+  [`zuactglm_info()`](https://pedrobtz.github.io/zuactglm/reference/zuactglm_info.md).
 - `t_fused(f, monotone =)` fuses adjacent levels of an ordered factor by
   split coding onto the inner solver; `t_spline(x, df =, monotone =)`
   fits a cubic B-spline (quantile knots) with a second-difference ridge.

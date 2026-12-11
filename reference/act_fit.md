@@ -31,7 +31,8 @@ act_fit(
   group = NULL,
   k = 10L,
   rule = c("min", "1se"),
-  start = NULL
+  start = NULL,
+  threads = NULL
 )
 ```
 
@@ -116,6 +117,13 @@ act_fit(
 - start:
 
   optional starting coefficient vector (warm start).
+
+- threads:
+
+  worker threads for the C accumulation (D14); defaults to the option
+  `zuactglm.threads`, else the OpenMP maximum capped by
+  `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children.
+  Results are bit-identical at any thread count.
 
 ## Value
 

@@ -12,7 +12,9 @@ zuactglm_info()
 
 ## Value
 
-A named list of character scalars. `blas` is the BLAS reported by
+A named list: `blas`, `lapack` and `build_flags` as character scalars,
+plus `openmp`, `omp_max_threads` and `threads` for the worker threads
+(D14).
 [`base::extSoftVersion()`](https://rdrr.io/r/base/extSoftVersion.html),
 and `lapack` is the library reported by
 [`base::La_library()`](https://rdrr.io/r/base/La_library.html). The
@@ -30,6 +32,15 @@ zuactglm_info()
 #> [1] "/usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so"
 #> 
 #> $build_flags
-#> [1] "-fvisibility=hidden"
+#> [1] "-fvisibility=hidden -fopenmp"
+#> 
+#> $openmp
+#> [1] TRUE
+#> 
+#> $omp_max_threads
+#> [1] 4
+#> 
+#> $threads
+#> [1] 1
 #> 
 ```
