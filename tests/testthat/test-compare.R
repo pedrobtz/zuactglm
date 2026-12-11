@@ -1,0 +1,52 @@
+# Stage 7: act_compare() — changes between two model versions (§5.3).
+
+test_that("identical models report no change", {
+  d <- pricing_fixture()
+  fit1 <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                  weights = exposure, data = d, lambda = 0.05)
+  fit2 <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                  weights = exposure, data = d, lambda = 0.05)
+  cmp <- act_compare(fit1, fit2, d)
+  expect_true(all(cmp$changes$status == "unchanged"))
+  expect_gt(nrow(cmp$changes), 0L)
+  expect_equal(unname(cmp$gini), rep(cmp$gini[[1]], 2))
+  expect_setequal(cmp$changes$variable, c("a", "b"))
+})
+
+test_that("a moved level is reported with its old and new relativity", {
+  d <- fused_pricing_fixture()
+  old <- act_fit(fused_pricing_form, family = poisson(), offset = log(exposure),
+                 data = d, lambda = 1) # no merge
+  new <- act_fit(fused_pricing_form, family = poisson(), offset = log(exposure),
+                 data = d, lambda = 60) # merges levels into the base
+  cmp <- act_compare(old, new, d)
+  moved <- cmp$changes[cmp$changes$status == "moved" & cmp$changes$variable == "f", ]
+  expect_gt(nrow(moved), 0L) # the merged levels moved to relativity 1
+  rel_old <- act_relativities(old, "f")
+  rel_new <- act_relativities(new, "f")
+  for (i in seq_len(nrow(moved))) {
+    lv <- moved$level[i]
+    expect_equal(moved$old[i], rel_old$relativity[rel_old$level == lv])
+    expect_equal(moved$new[i], rel_new$relativity[rel_new$level == lv])
+    expect_equal(moved$ratio[i], moved$new[i] / moved$old[i])
+  }
+  # unchanged levels agree with both relativity tables
+  unch <- cmp$changes[cmp$changes$status == "unchanged", ]
+  for (i in seq_len(nrow(unch))) {
+    lv <- unch$level[i]; v <- unch$variable[i]
+    r1 <- act_relativities(old, v); r2 <- act_relativities(new, v)
+    expect_equal(unch$old[i], r1$relativity[r1$level == lv])
+    expect_equal(unch$new[i], r2$relativity[r2$level == lv])
+  }
+})
+
+test_that("act_compare refuses non-fits and reports Gini on the given data", {
+  d <- pricing_fixture()
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                 weights = exposure, data = d, lambda = 0.05)
+  expect_error(act_compare(fit, list(), d), class = "zuactglm_error_data")
+  expect_error(act_compare(list(), fit, d), class = "zuactglm_error_data")
+  cmp <- act_compare(fit, fit, d)
+  expect_equal(unname(cmp$gini[1]), act_gini(fit, d))
+  expect_equal(unname(cmp$gini[2]), act_gini(fit, d))
+})

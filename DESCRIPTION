@@ -16,7 +16,8 @@ Suggests:
     rmarkdown,
     testthat (>= 3.3.0),
     withr,
-    zuarrow
+    zuarrow,
+    zujson
 Remotes: pedrobtz/zuarrow
 VignetteBuilder: knitr
 Encoding: UTF-8
