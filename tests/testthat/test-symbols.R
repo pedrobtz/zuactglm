@@ -17,6 +17,7 @@ test_that("the shared library exports only R_init_zuactglm", {
     rows <- tail(lines, -start)
     blank <- match("", trimws(rows), nomatch = length(rows) + 1L)
     rows <- head(rows, blank - 1L)
+    rows <- rows[trimws(rows) != "Name"] # column header above the entries
     symbols <- sub("^.*[[:space:]]", "", trimws(rows))
   } else {
     darwin <- Sys.info()[["sysname"]] == "Darwin"
