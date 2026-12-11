@@ -15,7 +15,7 @@ with one sub-issue per stage.
 | 2 | [Families and unpenalised IRLS](#stage-2--families-and-unpenalised-irls) | quick | [#4](https://github.com/pedrobtz/zuactglm/issues/4) | [#18](https://github.com/pedrobtz/zuactglm/pull/18) | 2026-12-11 |
 | 3 | [Penalised inner solver](#stage-3--penalised-inner-solver) | quick | [#5](https://github.com/pedrobtz/zuactglm/issues/5) | [#19](https://github.com/pedrobtz/zuactglm/pull/19) | 2026-12-11 |
 | 4 | [Fused and spline terms](#stage-4--fused-and-spline-terms) | quick | [#6](https://github.com/pedrobtz/zuactglm/issues/6) | 2026-12-11 |[#20](https://github.com/pedrobtz/zuactglm/pull/20) |
-| 5 | [Path, grouped CV and refit](#stage-5--path-grouped-cv-and-refit) | quick | [#7](https://github.com/pedrobtz/zuactglm/issues/7) | 2026-12-11 | |
+| 5 | [Path, grouped CV and refit](#stage-5--path-grouped-cv-and-refit) | quick | [#7](https://github.com/pedrobtz/zuactglm/issues/7) | 2026-12-11 |[#21](https://github.com/pedrobtz/zuactglm/pull/21) |
 | 6 | [Streaming and threads](#stage-6--streaming-and-threads) | full | [#8](https://github.com/pedrobtz/zuactglm/issues/8) | | |
 | 7 | [Pricing outputs and tariff export](#stage-7--pricing-outputs-and-tariff-export) | quick | [#9](https://github.com/pedrobtz/zuactglm/issues/9) | | |
 | 8 | [Case study, benchmarks and vignette](#stage-8--case-study-benchmarks-and-vignette) | quick | [#10](https://github.com/pedrobtz/zuactglm/issues/10) | | |
