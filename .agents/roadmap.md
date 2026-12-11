@@ -10,7 +10,7 @@ with one sub-issue per stage.
 
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
-| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuactglm/issues/2) | | 2026-12-11 |
+| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuactglm/issues/2) | [#16](https://github.com/pedrobtz/zuactglm/pull/16) | 2026-12-11 |
 | 1 | [C accumulation core](#stage-1--c-accumulation-core) | full | [#3](https://github.com/pedrobtz/zuactglm/issues/3) | | |
 | 2 | [Families and unpenalised IRLS](#stage-2--families-and-unpenalised-irls) | quick | [#4](https://github.com/pedrobtz/zuactglm/issues/4) | | |
 | 3 | [Penalised inner solver](#stage-3--penalised-inner-solver) | quick | [#5](https://github.com/pedrobtz/zuactglm/issues/5) | | |
