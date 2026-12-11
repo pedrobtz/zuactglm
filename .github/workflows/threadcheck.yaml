@@ -1,0 +1,24 @@
+on:
+  # No `push:`. A pull request already checks its merge with main, so the
+  # push after merge would check the same tree again, in every package at
+  # once. Main is checked by the schedule below, which skips a commit it has
+  # already checked (README, "Pushes to main").
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  # The full set runs weekly and on demand:
+  # `gh workflow run threadcheck.yaml --ref main`.
+  schedule:
+    - cron: "47 4 * * 1"
+  workflow_dispatch:
+
+name: threadcheck
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# The workflow resolves `profile` from the pull request's labels itself, so
+# a `quick` stage pays nothing here and a `full-ci` pull request runs the job.
+jobs:
+  threadcheck:
+    uses: pedrobtz/r-actions/.github/workflows/threadcheck.yml@v1

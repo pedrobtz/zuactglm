@@ -1,0 +1,4 @@
+#!/bin/sh
+# Remove the configure-generated src/Makevars (gitignored; src/Makevars.in
+# is the template).
+rm -f src/Makevars

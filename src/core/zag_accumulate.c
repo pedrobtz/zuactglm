@@ -3,6 +3,37 @@
 #include <stdint.h>
 #include <string.h>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+static unsigned zag_nthreads = 1;
+
+void zag_set_threads(unsigned n)
+{
+    zag_nthreads = n < 1 ? 1 : (n > ZAG_MAX_THREADS ? ZAG_MAX_THREADS : n);
+}
+
+unsigned zag_get_threads(void) { return zag_nthreads; }
+
+int zag_openmp_available(void)
+{
+#ifdef _OPENMP
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+unsigned zag_omp_max_threads(void)
+{
+#ifdef _OPENMP
+    return (unsigned)omp_get_max_threads();
+#else
+    return 1u;
+#endif
+}
+
 zag_status zag_hessian_bytes(size_t k, size_t *bytes)
 {
     const size_t cells = SIZE_MAX / sizeof(double);
@@ -22,11 +53,17 @@ zag_status zag_init(zag_accumulator *state, size_t k, size_t budget,
     if (zag_hessian_bytes(k, &bytes) != ZAG_OK || bytes > budget)
         return ZAG_SIZE;
     size_t packed = k * (k + 1) / 2;
-    size_t cells = 2 * (packed + k);
+    size_t cells0 = packed + k; /* one block buffer: total + packed triangle + rhs */
+    /* Workspace: the running total, one block buffer per thread, and one
+     * partial block. The thread count is capped by the memory budget (D13). */
+    unsigned nt = zag_nthreads;
+    while (nt > 1 && cells0 * ((size_t)nt + 2) > budget / sizeof(double)) nt--;
+    zag_nthreads = nt;
+    size_t cells = cells0 * ((size_t)nt + 2);
     double *workspace = allocate(cells, owner);
     if (!workspace) return ZAG_MEMORY;
     memset(workspace, 0, cells * sizeof(double));
-    *state = (zag_accumulator){k, packed, 0, workspace};
+    *state = (zag_accumulator){k, packed, 0, 0, nt, workspace};
     return ZAG_OK;
 }
 
@@ -155,26 +192,53 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
         if (!valid_term(&terms[t], rows)) return ZAG_DATA;
 
     size_t cells = state->packed + state->k;
-    double *total = state->workspace, *block = total + cells;
-    for (size_t start = 0; start < rows;) {
-        size_t room = ZAG_BLOCK_ROWS - state->used;
-        size_t count = rows - start < room ? rows - start : room;
-        add_rows(block, state->packed, terms, nterms, w, z, start, start + count);
-        state->used += count;
-        start += count;
-        if (state->used == ZAG_BLOCK_ROWS) {
-            for (size_t i = 0; i < cells; ++i) total[i] += block[i];
-            memset(block, 0, cells * sizeof(double));
-            state->used = 0;
+    double *total = state->workspace;
+    double *bufs = total + cells; /* state->nthreads block buffers */
+    double *partial = bufs + (size_t)state->nthreads * cells;
+
+    /* Blocks follow the global row index across calls, so batch boundaries
+     * never move a block. Complete blocks are summed one per thread and the
+     * block sums are added to the total in block order: the result is
+     * bit-identical at any thread count (D7). */
+    size_t start = 0;
+    size_t first_room = ZAG_BLOCK_ROWS - state->used;
+    if (rows > first_room) {
+        add_rows(partial, state->packed, terms, nterms, w, z, 0, first_room);
+        for (size_t i = 0; i < cells; ++i) total[i] += partial[i];
+        memset(partial, 0, cells * sizeof(double));
+        state->used = 0;
+        start = first_room;
+        size_t nfull = (rows - start) / ZAG_BLOCK_ROWS;
+        unsigned nt = state->nthreads;
+        for (size_t chunk = 0; chunk < nfull; chunk += nt) {
+            size_t cb = nfull - chunk < nt ? nfull - chunk : nt;
+#ifdef _OPENMP
+#pragma omp parallel for num_threads((int)nt) schedule(static)
+#endif
+            for (size_t t = 0; t < cb; ++t) {
+                double *buf = bufs + t * cells;
+                memset(buf, 0, cells * sizeof(double));
+                add_rows(buf, state->packed, terms, nterms, w, z,
+                         start + t * ZAG_BLOCK_ROWS, start + (t + 1) * ZAG_BLOCK_ROWS);
+            }
+            for (size_t t = 0; t < cb; ++t)
+                for (size_t i = 0; i < cells; ++i) total[i] += bufs[t * cells + i];
+            start += cb * ZAG_BLOCK_ROWS;
         }
     }
+    if (start < rows) {
+        add_rows(partial, state->packed, terms, nterms, w, z, start, rows);
+        state->used += rows - start;
+    }
+    state->rows_total += rows;
     return ZAG_OK;
 }
 
 void zag_finish(const zag_accumulator *state, double *dense, double *rhs)
 {
+    size_t cells = state->packed + state->k;
     const double *total = state->workspace;
-    const double *block = total + state->packed + state->k;
+    const double *block = total + cells * (1 + state->nthreads);
     for (size_t j = 0; j < state->k; ++j) {
         size_t pos = triangle_start(j);
         for (size_t i = 0; i <= j; ++i) {
