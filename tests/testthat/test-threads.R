@@ -20,6 +20,26 @@ test_that("the threads argument is validated and capped by the OpenMP maximum", 
   expect_error(act_fit(thread_form, poisson(), offset = log(exposure), data = d,
                        lambda = 0.01, threads = c(1L, 2L)),
                class = "zuactglm_error_data")
+  expect_error(act_fit(thread_form, poisson(), offset = log(exposure), data = d,
+                       lambda = 0.01, threads = Inf),
+               class = "zuactglm_error_data")
+  expect_error(act_fit(thread_form, poisson(), offset = log(exposure), data = d,
+                       lambda = 0.01, threads = .Machine$integer.max + 1),
+               class = "zuactglm_error_data")
+})
+
+test_that("the C thread limit straddles ZAG_MAX_THREADS = 64 and zero is refused", {
+  fx <- accumulation_fixture(64L)
+  ref <- accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
+                          threads = 1L)
+  for (th in c(63L, 64L, 65L, 1000L)) {
+    acc <- accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
+                             threads = th)
+    expect_identical(acc, ref) # capped at 64, never an error above it
+  }
+  expect_error(accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
+                                 threads = 0L),
+               class = "zuactglm_error_data")
 })
 
 test_that("the zuactglm.threads option sets the default thread count", {

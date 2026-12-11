@@ -18,7 +18,7 @@ act_resolve_threads <- function(threads) {
   if (is.null(threads)) threads <- getOption("zuactglm.threads")
   if (is.null(threads)) return(max(1L, cap))
   if (!is.numeric(threads) || length(threads) != 1 || !is.finite(threads) ||
-      threads < 1 || threads != trunc(threads))
+      threads < 1 || threads != trunc(threads) || threads > .Machine$integer.max)
     abort_data("threads must be one positive integer")
   max(1L, min(as.integer(threads), cap))
 }
