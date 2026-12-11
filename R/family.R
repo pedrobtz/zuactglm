@@ -2,17 +2,19 @@
 #'
 #' A Tweedie exponential dispersion model with fixed power `power` in
 #' (1, 2) and log link, as in `statmod::tweedie`. A `power` left `NULL` is
-#' estimated by profile likelihood (stage 5).
+#' estimated by profile likelihood over a grid on (1, 2) (D9).
 #'
-#' @param power Tweedie power p in (1, 2).
+#' @param power Tweedie power p in (1, 2), or `NULL` to estimate it.
 #' @return A family object in `stats::family` shape.
 #' @export
-act_tweedie <- function(power) {
-  if (length(power) != 1 || !is.finite(power) || power <= 1 || power >= 2)
+act_tweedie <- function(power = NULL) {
+  if (!is.null(power) &&
+      (length(power) != 1 || !is.finite(power) || power <= 1 || power >= 2))
     abort_data("act_tweedie() needs one power in (1, 2)")
   p <- power
   structure(list(
     family = "Tweedie",
+    power = power,
     link = "log",
     linkfun = function(mu) log(mu),
     linkinv = function(eta) exp(eta),

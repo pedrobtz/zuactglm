@@ -556,6 +556,7 @@ Marked **(M)** when the maintainer decided it in the conversation and
   from an intercept-only IRLS (gaussian: the prior weights exactly) and
   stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
   penalty is on the standardised coefficient (§6.4, D10).
+- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9).
 - **D18 (M, 2026-12-11).** `zutable` input waits until after v0.1.0, as
   `zutable` has no release yet (§2, §14).
 

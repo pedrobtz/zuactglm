@@ -29,7 +29,7 @@ stage issue that supplies its test or workflow.
 | GLM coefficients and deviances | stats::glm and statmod's Tweedie family | tests/testthat/test-fit-glm.R, test-missing.R, test-predict.R; tools/compare/glm.R |
 | Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | tests/testthat/test-inner.R with helper-inner-oracle.R; test-kkt.R with helper-kkt.R |
 | Ordered factor fusion | smurf's merge path along the λ grid, identical grouping sequence | tools/compare/smurf.R; tests/testthat/test-fused.R (split coding vs glm, monotone KKT, act_groups tie types); test-scaling.R (§6.4 weights) |
-| Lasso path | glmnet on the same linear design and penalty path | gap #7 (Stage 5) |
+| Lasso path | glmnet on the same design, whole path at matched λ | tools/compare/glmnet.R; tests/testthat/test-path.R (λ_max vs independent null-fit gradient), test-cv.R (stored CV recomputed from per-fold fits), test-folds.R, test-refit.R |
 | Streamed fits | In-memory coefficients at different batch sizes and thread counts | gap #8 (Stage 6) |
 | CSV tariff | utils::read.csv and response predictions from the exported rates | gap #9 (Stage 7) |
 | JSON tariff | zujson reads the tables and provenance, with a coefficient hash recomputed independently | gap #9 (Stage 7) |

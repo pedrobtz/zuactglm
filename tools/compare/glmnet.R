@@ -37,4 +37,30 @@ cat(sprintf("glmnet lambda %.3g: max relative coefficient difference %.3g\n",
             lambda_g, rel))
 if (rel > 1e-6)
   stop(sprintf("penalised fit differs from glmnet by %.3g", rel))
+
+# The whole λ path: with §6.4 weights divided out and the same grid shape,
+# coefficients along the path equal glmnet's (λ_ours = n * λ_glmnet).
+path <- act_fit(y ~ t_linear(x1, penalty = "lasso", weight = 1 / sd_x[1]) +
+                   t_linear(x2, penalty = "lasso", weight = 1 / sd_x[2]) +
+                   t_linear(x3, penalty = "lasso", weight = 1 / sd_x[3]),
+                 family = poisson(), offset = log(exposure), data = d,
+                 lambda = "path", nlambda = 50L, lambda.min.ratio = 0.01)
+pth <- act_path(path)
+# glmnet on our λ grid (λ_ours = n * λ_glmnet), so the paths are compared at
+# matched λ rather than at each package's own λ_max.
+ref_path <- glmnet::glmnet(X, d$y, family = "poisson", offset = log(d$exposure),
+                           lambda = pth$lambda / n,
+                           standardize = FALSE, intercept = TRUE,
+                           maxit = 10000, thresh = 1e-12)
+lam_g <- as.vector(ref_path$lambda)          # descending
+lam_o <- pth$lambda                          # descending
+coef_g <- as.matrix(coef(ref_path))[-1, , drop = FALSE] # drop intercept
+if (length(lam_o) != length(lam_g))
+  stop("path lengths differ from glmnet's")
+rel_path <- max(abs(pth$coefficients[-1, , drop = FALSE] - coef_g) /
+                  pmax(1, abs(coef_g)))
+cat(sprintf("path over %d lambdas: max relative coefficient difference %.3g\n",
+            length(lam_g), rel_path))
+if (rel_path > 1e-6)
+  stop(sprintf("path differs from glmnet by %.3g", rel_path))
 cat("tools/compare/glmnet.R: OK\n")
