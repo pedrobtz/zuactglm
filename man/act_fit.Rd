@@ -11,8 +11,11 @@ act_fit(
   offset = NULL,
   weights = NULL,
   max_coef = 4000,
+  lambda = 0,
   maxit = 50,
-  tol = 1e-12
+  tol = 1e-12,
+  inner_maxit = 1000L,
+  inner_tol = 1e-12
 )
 }
 \arguments{
@@ -32,10 +35,16 @@ are dropped and counted in the fit.}
 \item{max_coef}{maximum number of coefficients, refused with
 \code{zuactglm_error_size} before any allocation.}
 
+\item{lambda}{penalty level; 0 (default) is the unpenalised fit.}
+
 \item{maxit}{maximum IRLS iterations; non-convergence is
 \code{zuactglm_error_converge}.}
 
 \item{tol}{relative deviance change for convergence.}
+
+\item{inner_maxit}{maximum coordinate-descent sweeps per inner step.}
+
+\item{inner_tol}{coordinate-descent step tolerance.}
 }
 \value{
 An \code{act_fit} object.

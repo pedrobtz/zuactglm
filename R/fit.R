@@ -58,13 +58,14 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
   dropped <- sum(!keep)
 
   specs <- list(list(kind = "linear", name = "(Intercept)",
-                     values = rep(1, sum(keep))))
+                     values = rep(1, sum(keep)), penalty = "none", weight = 1,
+                     bound = "none"))
   struct <- vector("list", length(terms))
   fixed_offset <- rep(0, sum(keep))
   for (i in seq_along(terms)) {
     tm <- terms[[i]]
-    if (!identical(tm$penalty, "none"))
-      abort_data("penalties other than \"none\" arrive with the penalised solver")
+    if (!tm$penalty %in% c("none", "lasso", "ridge"))
+      abort_data("penalty must be \"none\", \"lasso\" or \"ridge\"")
     st <- if (is.null(structure)) NULL else structure[[i]]
     if (tm$kind == "linear") {
       x <- eval(tm$x, data, env)
@@ -76,10 +77,11 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
         x[miss] <- 0
         specs[[length(specs) + 1L]] <- list(
           kind = "linear", name = paste0(deparse(tm$x), "(missing)"),
-          values = as.numeric(miss)[keep])
+          values = as.numeric(miss)[keep], penalty = "none", weight = 1, bound = "none")
       }
       specs[[length(specs) + 1L]] <- list(
-        kind = "linear", name = deparse(tm$x), values = x[keep])
+        kind = "linear", name = deparse(tm$x), values = x[keep],
+        penalty = tm$penalty, weight = tm$weight, bound = tm$bound)
     } else if (tm$kind == "nominal") {
       f <- act_factor(eval(tm$f, data, env), "a nominal term")
       levels <- if (is.null(st)) levels(f) else st$levels
@@ -89,7 +91,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       struct[[i]] <- list(kind = "nominal", levels = levels, base = base)
       specs[[length(specs) + 1L]] <- list(
         kind = "nominal", name = deparse(tm$f), levels = levels, base = base,
-        codes = act_codes(f[keep], levels, base))
+        codes = act_codes(f[keep], levels, base), penalty = tm$penalty, weight = tm$weight)
     } else if (tm$kind == "inter") {
       f <- act_factor(eval(tm$f, data, env), "an interaction term")
       g <- act_factor(eval(tm$g, data, env), "an interaction term")
@@ -105,7 +107,8 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       specs[[length(specs) + 1L]] <- list(
         kind = "inter", name = paste(deparse(tm$f), deparse(tm$g), sep = ":"),
         levels_f = lf, levels_g = lg, base_f = bf, base_g = bg,
-        left = act_codes(f[keep], lf, bf), right = act_codes(g[keep], lg, bg))
+        left = act_codes(f[keep], lf, bf), right = act_codes(g[keep], lg, bg),
+        penalty = tm$penalty, weight = tm$weight)
     } else if (tm$kind == "fixed") {
       f <- act_factor(eval(tm$f, data, env), "a fixed term")
       rel <- tm$relativities
@@ -193,13 +196,17 @@ act_structure <- function(enc) enc$structure
 #'   are dropped and counted in the fit.
 #' @param max_coef maximum number of coefficients, refused with
 #'   `zuactglm_error_size` before any allocation.
+#' @param lambda penalty level; 0 (default) is the unpenalised fit.
 #' @param maxit maximum IRLS iterations; non-convergence is
 #'   `zuactglm_error_converge`.
 #' @param tol relative deviance change for convergence.
+#' @param inner_maxit maximum coordinate-descent sweeps per inner step.
+#' @param inner_tol coordinate-descent step tolerance.
 #' @return An `act_fit` object.
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
-                    max_coef = 4000, maxit = 50, tol = 1e-12) {
+                    max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
+                    inner_maxit = 1000L, inner_tol = 1e-12) {
   family <- act_family(family)
   if (!is.data.frame(data)) abort_data("data must be a data frame")
   env <- parent.frame()
@@ -234,6 +241,25 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   if (enc$k > max_coef)
     abort_size(sprintf("%d coefficients exceed max_coef = %d", enc$k, max_coef))
   if (enc$k == 0L) abort_data("the formula has no estimable columns")
+  if (!is.numeric(lambda) || length(lambda) != 1 || !is.finite(lambda) || lambda < 0)
+    abort_data("lambda must be one non-negative number")
+
+  # Per-coefficient penalty vectors and box bounds from the term specs.
+  lasso <- rep(0, enc$k); ridge <- rep(0, enc$k)
+  lo <- rep(-Inf, enc$k); hi <- rep(Inf, enc$k)
+  for (j in seq_along(enc$specs)) {
+    s <- enc$specs[[j]]
+    width <- if (s$kind == "linear") 1L else if (s$kind == "nominal") length(s$levels) - 1L
+      else (length(s$levels_f) - 1L) * (length(s$levels_g) - 1L)
+    cols <- enc$offsets[j] + seq_len(width)
+    if (identical(s$penalty, "lasso")) lasso[cols] <- lambda * s$weight
+    if (identical(s$penalty, "ridge")) ridge[cols] <- lambda * s$weight
+    if (identical(s$bound, "positive")) lo[cols] <- 0
+    if (identical(s$bound, "negative")) hi[cols] <- 0
+  }
+  pen_dev <- function(beta, base_dev) {
+    base_dev + sum(lasso * abs(beta)) + 0.5 * sum(ridge * beta^2)
+  }
 
   keep <- enc$keep
   yk <- y[keep]; wk <- weights[keep]; ok <- offset[keep]
@@ -250,7 +276,8 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   mu0 <- family$linkinv(eta0)
   bad <- !is.finite(mu0) | mu0 <= 0
   if (any(bad)) eta0[bad] <- family$linkfun(pmax(init_env$mustart, .Machine$double.eps))[bad]
-  dev <- sum(family$dev.resids(yk, family$linkinv(eta0), wk))
+  dev <- pen_dev(beta, sum(family$dev.resids(yk, family$linkinv(eta0), wk)))
+  last_acc <- NULL
   converged <- FALSE
   it <- 0L
   repeat {
@@ -262,14 +289,23 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
     # The offset is not a coefficient: the right-hand side works on z - offset.
     z <- eta + (yk - mu) / mu_eta - ok
     acc <- accumulate_blocks(enc$widths, enc$strides, list(act_batch(enc, w, z)))
-    beta_new <- .Call(C_zag_solve, acc$hessian, acc$rhs)
-    # Line search on the deviance; never accept an increase. The first step
-    # comes from the family's mustart, which can sit below every model point
-    # (saturated), so it is taken in full.
-    t <- if (it == 1L) 1 else 1
+    last_acc <- acc
+    if (lambda == 0 && all(is.infinite(lo)) && all(is.infinite(hi))) {
+      beta_new <- .Call(C_zag_solve, acc$hessian, acc$rhs)
+      kkt <- 0
+    } else {
+      inner <- .Call(C_zag_inner, acc$hessian, acc$rhs, lasso, ridge, lo, hi,
+                     inner_maxit, inner_tol)
+      beta_new <- inner$beta
+      kkt <- inner$kkt
+    }
+    # Line search on the penalised deviance; never accept an increase. The
+    # first step comes from the family's mustart, which can sit below every
+    # model point (saturated), so it is taken in full.
+    t <- 1
     repeat {
       beta_try <- beta + t * (beta_new - beta)
-      dev_try <- sum(family$dev.resids(yk, family$linkinv(act_eta(enc, beta_try, ok)), wk))
+      dev_try <- pen_dev(beta_try, sum(family$dev.resids(yk, family$linkinv(act_eta(enc, beta_try, ok)), wk)))
       if (it == 1L || dev_try <= dev) break
       if (t < 2^-30) { beta_try <- beta; dev_try <- dev; break }
       t <- t / 2
@@ -286,6 +322,9 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   structure(list(coefficients = beta, deviance = dev, family = family,
                  terms = terms, structure = enc$structure,
                  widths = enc$widths, strides = enc$strides, offsets = enc$offsets,
-                 dropped = enc$dropped, n_iter = it, call = match.call()),
+                 dropped = enc$dropped, n_iter = it, kkt = kkt, lambda = lambda,
+                 hessian = last_acc$hessian, rhs = last_acc$rhs,
+                 lasso = lasso, ridge = ridge, lower = lo, upper = hi,
+                 call = match.call()),
             class = "act_fit")
 }

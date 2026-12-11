@@ -4,18 +4,26 @@
 \alias{t_linear}
 \title{A linear term}
 \usage{
-t_linear(x, penalty = "none", weight = 1, na = c("error", "level"))
+t_linear(
+  x,
+  penalty = "none",
+  weight = 1,
+  na = c("error", "level"),
+  bound = c("none", "positive", "negative")
+)
 }
 \arguments{
 \item{x}{numeric variable, evaluated in \code{data}.}
 
-\item{penalty}{\code{"none"} in v0.1.0's unpenalised path; lasso/ridge arrive
-with the penalised solver.}
+\item{penalty}{\code{"none"}, \code{"lasso"} or \code{"ridge"}.}
 
 \item{weight}{penalty multiplier for the term.}
 
 \item{na}{\code{"error"} (default) refuses missing values; \code{"level"} adds an
 indicator column for them.}
+
+\item{bound}{\code{"none"} (default), \code{"positive"} (coefficient >= 0) or
+\code{"negative"} (coefficient <= 0).}
 }
 \value{
 An \code{act_term} object for use inside \code{act_fit()} formulas.
