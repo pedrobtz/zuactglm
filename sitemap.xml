@@ -1,6 +1,5 @@
 <urlset xmlns = 'http://www.sitemaps.org/schemas/sitemap/0.9'>
 <url><loc>https://pedrobtz.github.io/zuactglm/404.html</loc></url>
-<url><loc>https://pedrobtz.github.io/zuactglm/CLAUDE.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zuactglm/LICENSE-text.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zuactglm/LICENSE.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zuactglm/articles/index.html</loc></url>
@@ -9,5 +8,7 @@
 <url><loc>https://pedrobtz.github.io/zuactglm/index.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zuactglm/news/index.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zuactglm/reference/index.html</loc></url>
+<url><loc>https://pedrobtz.github.io/zuactglm/reference/zuactglm-package.html</loc></url>
+<url><loc>https://pedrobtz.github.io/zuactglm/reference/zuactglm_info.html</loc></url>
 </urlset>
 
