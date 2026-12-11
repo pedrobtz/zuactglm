@@ -4,17 +4,20 @@
 #' A linear term
 #'
 #' @param x numeric variable, evaluated in `data`.
-#' @param penalty `"none"` in v0.1.0's unpenalised path; lasso/ridge arrive
-#'   with the penalised solver.
+#' @param penalty `"none"`, `"lasso"` or `"ridge"`.
 #' @param weight penalty multiplier for the term.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
 #'   indicator column for them.
+#' @param bound `"none"` (default), `"positive"` (coefficient >= 0) or
+#'   `"negative"` (coefficient <= 0).
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
-t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level")) {
+t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
+                       bound = c("none", "positive", "negative")) {
   na <- match.arg(na)
+  bound <- match.arg(bound)
   structure(list(kind = "linear", x = substitute(x), penalty = penalty,
-                 weight = weight, na = na),
+                 weight = weight, na = na, bound = bound),
             class = "act_term")
 }
 

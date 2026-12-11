@@ -27,7 +27,7 @@ stage issue that supplies its test or workflow.
 | --- | --- | --- |
 | C block accumulation | Weighted cross-products of an R model matrix | tests/testthat/test-accumulate.R; ctest/test_accumulate.c |
 | GLM coefficients and deviances | stats::glm and statmod's Tweedie family | tests/testthat/test-fit-glm.R, test-missing.R, test-predict.R; tools/compare/glm.R |
-| Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | gap #5 (Stage 3) |
+| Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | tests/testthat/test-inner.R with helper-inner-oracle.R; test-kkt.R with helper-kkt.R |
 | Ordered factor fusion | smurf's groups at matched penalty | gap #6 (Stage 4) |
 | Lasso path | glmnet on the same linear design and penalty path | gap #7 (Stage 5) |
 | Streamed fits | In-memory coefficients at different batch sizes and thread counts | gap #8 (Stage 6) |

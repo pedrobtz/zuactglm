@@ -5,7 +5,9 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "core/zag_accumulate.h"
+#include "core/zag_cd.h"
 
 /* The workspace is R_alloc memory: it lives on R's heap, is reachable across
  * any allocation the call makes, and is released when the .Call returns.
@@ -176,4 +178,51 @@ SEXP zag_solve(SEXP hessian, SEXP rhs)
     }
     UNPROTECT(2);
     return b;
+}
+
+static double *zag_real_vector(SEXP x, R_xlen_t k, const char *what)
+{
+    if (!Rf_isReal(x) || Rf_xlength(x) != k)
+        zag_abort("abort_data", what);
+    return REAL(x);
+}
+
+/* One penalised inner step: coordinate descent on H beta = rhs with
+ * per-coordinate lasso weights, ridge weights and box bounds. Returns
+ * list(beta =, kkt =). */
+SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
+               SEXP maxit, SEXP tol)
+{
+    if (!Rf_isMatrix(hessian) || !Rf_isReal(hessian) || !Rf_isReal(rhs))
+        zag_abort("abort_data", "zag_inner needs a real matrix and vector");
+    R_xlen_t k = Rf_xlength(rhs);
+    if (Rf_nrows(hessian) != (int)k || Rf_ncols(hessian) != (int)k)
+        zag_abort("abort_data", "zag_inner needs a square matrix matching the vector");
+    if (Rf_xlength(maxit) != 1 || !Rf_isInteger(maxit) || INTEGER(maxit)[0] < 1)
+        zag_abort("abort_data", "maxit must be a positive integer");
+    if (Rf_xlength(tol) != 1 || !Rf_isReal(tol) || !R_FINITE(REAL(tol)[0]) || REAL(tol)[0] <= 0)
+        zag_abort("abort_data", "tol must be a positive number");
+    double *la = zag_real_vector(lasso, k, "lasso weights must be one real per coefficient");
+    double *ri = zag_real_vector(ridge, k, "ridge weights must be one real per coefficient");
+    double *lob = zag_real_vector(lo, k, "lower bounds must be one real per coefficient");
+    double *hib = zag_real_vector(hi, k, "upper bounds must be one real per coefficient");
+    for (R_xlen_t j = 0; j < k; ++j)
+        if (!R_FINITE(la[j]) || !R_FINITE(ri[j]) || la[j] < 0 || ri[j] < 0 ||
+            R_IsNA(lob[j]) || R_IsNA(hib[j]) || lob[j] > hib[j])
+            zag_abort("abort_data", "penalty weights are non-negative and bounds are ordered");
+
+    SEXP beta = PROTECT(Rf_allocVector(REALSXP, k));
+    SEXP r = PROTECT(Rf_allocVector(REALSXP, k));
+    memset(REAL(beta), 0, (size_t)k * sizeof(double));
+    double kkt = zag_cd((size_t)k, REAL(hessian), REAL(rhs), la, ri, lob, hib,
+                       REAL(beta), REAL(r), (size_t)INTEGER(maxit)[0], REAL(tol)[0]);
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SET_VECTOR_ELT(out, 0, beta);
+    SET_VECTOR_ELT(out, 1, Rf_ScalarReal(kkt));
+    SEXP names = PROTECT(Rf_allocVector(STRSXP, 2));
+    SET_STRING_ELT(names, 0, Rf_mkChar("beta"));
+    SET_STRING_ELT(names, 1, Rf_mkChar("kkt"));
+    Rf_setAttrib(out, R_NamesSymbol, names);
+    UNPROTECT(4);
+    return out;
 }
