@@ -87,6 +87,11 @@ deploy the site. Write-token callers pin the commit for r-actions v1.56.0,
 as required by the shared CI rules. On Windows, the symbol test reads the
 PE export table with objdump; nm includes private symbols there.
 
+The initial quick profile on PR #16 needed no tuning. The clang23 check took
+4m22s, Ubuntu R-release 1m28s, native coverage 1m19s, R coverage 1m09s and
+pkgdown 1m27s. Assurance and the changes gate took 7s each. The full profile
+keeps all three compiler containers.
+
 **Design.** [§3](design.md#3-position-in-the-zu-family),
 [§7](design.md#7-errors-and-messages).
 
