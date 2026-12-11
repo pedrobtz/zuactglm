@@ -17,6 +17,8 @@ test_that("the shared library exports only R_init_zuactglm", {
     rows <- tail(lines, -start)
     blank <- match("", trimws(rows), nomatch = length(rows) + 1L)
     rows <- head(rows, blank - 1L)
+    # Entries carry an ordinal in brackets; the column header does not.
+    rows <- rows[grepl("]", rows, fixed = TRUE)]
     symbols <- sub("^.*[[:space:]]", "", trimws(rows))
   } else {
     darwin <- Sys.info()[["sysname"]] == "Darwin"
@@ -27,12 +29,13 @@ test_that("the shared library exports only R_init_zuactglm", {
     if (darwin) {
       symbols <- sub("^_", "", symbols)
     }
-    # An instrumented ELF links libgcov. Its own exported entry points
-    # vary by compiler. Keep the ordinary-build check exact.
+    # An instrumented ELF links libgcov or the sanitizer runtimes. Their
+    # own exported entry points vary by compiler. Keep the ordinary-build
+    # check exact.
     all_symbols <- system2(tool, path, stdout = TRUE)
     expect_null(attr(all_symbols, "status"))
-    if (any(grepl("__gcov_|__llvm_profile_", all_symbols))) {
-      compiler <- grepl("^(__gcov_|__llvm_)", symbols) |
+    if (any(grepl("__gcov_|__llvm_profile_|__asan_", all_symbols))) {
+      compiler <- grepl("^(__gcov_|__llvm_|__asan_|__start_asan|__stop_asan)", symbols) |
         symbols %in% c("mangle_path", "reset_fn_list", "writeout_fn_list")
       symbols <- symbols[!compiler]
     }

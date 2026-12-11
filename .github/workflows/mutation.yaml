@@ -1,0 +1,18 @@
+on:
+  schedule:
+    # Mull reruns the C tests per mutant, so this is a scheduled job rather
+    # than a per-push one.
+    - cron: "0 5 * * 2"
+  workflow_dispatch:
+
+name: mutation
+
+jobs:
+  mutation:
+    uses: pedrobtz/r-actions/.github/workflows/mutation.yml@v1
+    with:
+      # The Makefile compiles each source file with its own -c and links
+      # separately, as Mull re-parses every file from its recorded command
+      # line.
+      build: make -C ctest --no-print-directory zag_ctest CC="$MULL_CC"
+      tests: ctest/zag_ctest

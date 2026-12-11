@@ -1,0 +1,22 @@
+on:
+  schedule:
+    # The sweep restarts the process once per allocation, so this is a
+    # scheduled job rather than a per-push one.
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+
+name: alloc-failure
+
+jobs:
+  alloc-failure:
+    uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
+    with:
+      # The C driver owns its allocations: the build happens identically in
+      # the baseline, so the sweep starts above it and covers ctest/'s own
+      # malloc positions.
+      run: make -C ctest --no-print-directory check && ./ctest/zag_ctest --alloc
+      baseline-run: make -C ctest --no-print-directory zag_ctest >/dev/null && ./ctest/zag_ctest --baseline
+      expect-pattern: "check failed|ZAG_MEMORY"
+      target-pattern: "ZAG_MEMORY"
+      min-target-hits: 1
+      max-allocations: 300

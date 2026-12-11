@@ -1,3 +1,4 @@
+OBJECTS = zuactglm.o zag_glue.o core/zag_accumulate.o
 PKG_CFLAGS = $(C_VISIBILITY)
 PKG_CPPFLAGS = '-DZAG_BUILD_FLAGS="$(PKG_CFLAGS)"'
 PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
