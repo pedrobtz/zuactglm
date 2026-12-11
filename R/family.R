@@ -1,0 +1,48 @@
+#' The Tweedie family
+#'
+#' A Tweedie exponential dispersion model with fixed power `power` in
+#' (1, 2) and log link, as in `statmod::tweedie`. A `power` left `NULL` is
+#' estimated by profile likelihood (stage 5).
+#'
+#' @param power Tweedie power p in (1, 2).
+#' @return A family object in `stats::family` shape.
+#' @export
+act_tweedie <- function(power) {
+  if (length(power) != 1 || !is.finite(power) || power <= 1 || power >= 2)
+    abort_data("act_tweedie() needs one power in (1, 2)")
+  p <- power
+  structure(list(
+    family = "Tweedie",
+    link = "log",
+    linkfun = function(mu) log(mu),
+    linkinv = function(eta) exp(eta),
+    variance = function(mu) mu^p,
+    mu.eta = function(eta) exp(eta),
+    dev.resids = function(y, mu, wt) {
+      ifelse(y == 0,
+             2 * wt * mu^(2 - p) / (2 - p),
+             2 * wt * (y^(2 - p) / ((1 - p) * (2 - p)) -
+                         y * mu^(1 - p) / (1 - p) +
+                         mu^(2 - p) / (2 - p)))
+    },
+    validmu = function(mu) all(is.finite(mu) & mu > 0),
+    aic = function(y, n, mu, wt, dev) {
+      -2 * sum(wt * (y^(2 - p) / ((1 - p) * (2 - p)) -
+                     y * mu^(1 - p) / (1 - p) + mu^(2 - p) / (2 - p)))
+    },
+    initialize = quote({
+      # 1 < p < 2 has a point mass at zero; positive y start at y.
+      mustart <- ifelse(y > 0, y, 0.1)
+    })
+  ), class = "family")
+}
+
+# Accept a stats family object, requiring a link we implement.
+act_family <- function(family) {
+  if (!inherits(family, "family"))
+    abort_data("family must be a stats family or act_tweedie()")
+  supported <- c("log", "identity", "inverse", "1/mu^2", "logit")
+  if (!family$link %in% supported)
+    abort_data(sprintf("unsupported link '%s'", family$link))
+  family
+}

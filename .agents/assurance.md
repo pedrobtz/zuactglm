@@ -26,7 +26,7 @@ stage issue that supplies its test or workflow.
 | Boundary | Oracle | Carried by |
 | --- | --- | --- |
 | C block accumulation | Weighted cross-products of an R model matrix | tests/testthat/test-accumulate.R; ctest/test_accumulate.c |
-| GLM coefficients and deviances | stats::glm and statmod's Tweedie family | gap #4 (Stage 2) |
+| GLM coefficients and deviances | stats::glm and statmod's Tweedie family | tests/testthat/test-fit-glm.R, test-missing.R, test-predict.R; tools/compare/glm.R |
 | Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | gap #5 (Stage 3) |
 | Ordered factor fusion | smurf's groups at matched penalty | gap #6 (Stage 4) |
 | Lasso path | glmnet on the same linear design and penalty path | gap #7 (Stage 5) |
@@ -39,5 +39,5 @@ stage issue that supplies its test or workflow.
 | Limit | Unit | Straddled by |
 | --- | --- | --- |
 | Dense Hessian workspace budget | bytes | tests/testthat/test-accumulate.R (budget straddled one below/at/above); ctest/test_accumulate.c (SIZE_MAX edges) |
-| Maximum fitted coefficient count | coefficients after removing empty levels and fixed terms | gap #4 (Stage 2) |
+| Maximum fitted coefficient count | coefficients after removing empty levels and fixed terms | tests/testthat/test-limits.R (max_coef - 1 / + 1 straddled) |
 | Worker count | threads | gap #8 (Stage 6) |
