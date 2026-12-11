@@ -57,7 +57,13 @@ the corresponding <code>stats</code> families when <code>lambda = 0</code>.</p>
 <span>  maxit <span class="op">=</span> <span class="fl">50</span>,</span>
 <span>  tol <span class="op">=</span> <span class="fl">1e-12</span>,</span>
 <span>  inner_maxit <span class="op">=</span> <span class="fl">1000L</span>,</span>
-<span>  inner_tol <span class="op">=</span> <span class="fl">1e-12</span></span>
+<span>  inner_tol <span class="op">=</span> <span class="fl">1e-12</span>,</span>
+<span>  nlambda <span class="op">=</span> <span class="fl">100L</span>,</span>
+<span>  lambda.min.ratio <span class="op">=</span> <span class="fl">0.01</span>,</span>
+<span>  group <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  k <span class="op">=</span> <span class="fl">10L</span>,</span>
+<span>  rule <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"min"</span>, <span class="st">"1se"</span><span class="op">)</span>,</span>
+<span>  start <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -72,7 +78,8 @@ the corresponding <code>stats</code> families when <code>lambda = 0</code>.</p>
 
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
 <dd><p>a <code>stats</code> family (<code><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial()</a></code>,
-<code><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma()</a></code>) or <code><a href="act_tweedie.html">act_tweedie()</a></code>.</p></dd>
+<code><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma()</a></code>) or <code><a href="act_tweedie.html">act_tweedie()</a></code>. A Tweedie power of <code>NULL</code> is chosen by
+profile likelihood over a grid on (1, 2) (D9).</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
@@ -94,7 +101,9 @@ are dropped and counted in the fit.</p></dd>
 
 
 <dt id="arg-lambda">lambda<a class="anchor" aria-label="anchor" href="#arg-lambda"></a></dt>
-<dd><p>penalty level; 0 (default) is the unpenalised fit.</p></dd>
+<dd><p>penalty level; 0 (default) is the unpenalised fit,
+<code>"path"</code> fits the whole λ path, <code>"cv"</code> selects λ by grouped
+cross-validation (needs <code>group</code>).</p></dd>
 
 
 <dt id="arg-maxit">maxit<a class="anchor" aria-label="anchor" href="#arg-maxit"></a></dt>
@@ -113,10 +122,37 @@ are dropped and counted in the fit.</p></dd>
 <dt id="arg-inner-tol">inner_tol<a class="anchor" aria-label="anchor" href="#arg-inner-tol"></a></dt>
 <dd><p>coordinate-descent step tolerance.</p></dd>
 
+
+<dt id="arg-nlambda">nlambda<a class="anchor" aria-label="anchor" href="#arg-nlambda"></a></dt>
+<dd><p>number of λ values on the path.</p></dd>
+
+
+<dt id="arg-lambda-min-ratio">lambda.min.ratio<a class="anchor" aria-label="anchor" href="#arg-lambda-min-ratio"></a></dt>
+<dd><p>smallest λ as a fraction of λ_max on the path.</p></dd>
+
+
+<dt id="arg-group">group<a class="anchor" aria-label="anchor" href="#arg-group"></a></dt>
+<dd><p>group key for <code>lambda = "cv"</code>; all rows of a group land in
+one fold (<code><a href="act_folds.html">act_folds()</a></code>).</p></dd>
+
+
+<dt id="arg-k">k<a class="anchor" aria-label="anchor" href="#arg-k"></a></dt>
+<dd><p>number of folds for <code>lambda = "cv"</code>.</p></dd>
+
+
+<dt id="arg-rule">rule<a class="anchor" aria-label="anchor" href="#arg-rule"></a></dt>
+<dd><p><code>"min"</code> (default) picks the λ with minimum out-of-fold
+deviance, <code>"1se"</code> the largest within one standard error.</p></dd>
+
+
+<dt id="arg-start">start<a class="anchor" aria-label="anchor" href="#arg-start"></a></dt>
+<dd><p>optional starting coefficient vector (warm start).</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>An <code>act_fit</code> object.</p>
+    <p>An <code>act_fit</code> object; with <code>lambda = "path"</code> or <code>"cv"</code> it carries
+the path and CV results (see <code><a href="act_path.html">act_path()</a></code>).</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

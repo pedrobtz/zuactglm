@@ -25,7 +25,13 @@ act_fit(
   maxit = 50,
   tol = 1e-12,
   inner_maxit = 1000L,
-  inner_tol = 1e-12
+  inner_tol = 1e-12,
+  nlambda = 100L,
+  lambda.min.ratio = 0.01,
+  group = NULL,
+  k = 10L,
+  rule = c("min", "1se"),
+  start = NULL
 )
 ```
 
@@ -42,6 +48,8 @@ act_fit(
   [`binomial()`](https://rdrr.io/r/stats/family.html),
   [`Gamma()`](https://rdrr.io/r/stats/family.html)) or
   [`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md).
+  A Tweedie power of `NULL` is chosen by profile likelihood over a grid
+  on (1, 2) (D9).
 
 - data:
 
@@ -63,7 +71,9 @@ act_fit(
 
 - lambda:
 
-  penalty level; 0 (default) is the unpenalised fit.
+  penalty level; 0 (default) is the unpenalised fit, `"path"` fits the
+  whole λ path, `"cv"` selects λ by grouped cross-validation (needs
+  `group`).
 
 - maxit:
 
@@ -81,6 +91,34 @@ act_fit(
 
   coordinate-descent step tolerance.
 
+- nlambda:
+
+  number of λ values on the path.
+
+- lambda.min.ratio:
+
+  smallest λ as a fraction of λ_max on the path.
+
+- group:
+
+  group key for `lambda = "cv"`; all rows of a group land in one fold
+  ([`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md)).
+
+- k:
+
+  number of folds for `lambda = "cv"`.
+
+- rule:
+
+  `"min"` (default) picks the λ with minimum out-of-fold deviance,
+  `"1se"` the largest within one standard error.
+
+- start:
+
+  optional starting coefficient vector (warm start).
+
 ## Value
 
-An `act_fit` object.
+An `act_fit` object; with `lambda = "path"` or `"cv"` it carries the
+path and CV results (see
+[`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md)).

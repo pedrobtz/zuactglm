@@ -29,8 +29,14 @@ library(zuactglm)
 
 - [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
   : Fit a generalised linear model
+- [`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md)
+  : Cross-validation folds by group
 - [`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md)
   : Level groups of a fit
+- [`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md)
+  : The λ path of a fit
+- [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
+  : Refit on the selected structure
 - [`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md)
   : The Tweedie family
 - [`predict(`*`<act_fit>`*`)`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)

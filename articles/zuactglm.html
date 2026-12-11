@@ -117,7 +117,7 @@ merged, and which were held equal by the constraint.</p>
 </h2>
 <p>Cross-validation picks the penalty, with folds by policy so renewals
 do not leak between training and validation. The penalty also shrinks
-what it keeps, so <code>act_refit()</code> refits without it on the
+what it keeps, so <code><a href="../reference/act_refit.html">act_refit()</a></code> refits without it on the
 chosen grouping.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
@@ -127,9 +127,9 @@ chosen grouping.</p>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">policies</span>,</span>
 <span>  lambda <span class="op">=</span> <span class="st">"cv"</span>,</span>
-<span>  folds <span class="op">=</span> <span class="fu">act_folds</span><span class="op">(</span><span class="va">policies</span><span class="op">$</span><span class="va">policy_id</span>, k <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
+<span>  folds <span class="op">=</span> <span class="fu"><a href="../reference/act_folds.html">act_folds</a></span><span class="op">(</span><span class="va">policies</span><span class="op">$</span><span class="va">policy_id</span>, k <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="va">refit</span> <span class="op">&lt;-</span> <span class="fu">act_refit</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
+<span><span class="va">refit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="fu">act_relativities</span><span class="op">(</span><span class="va">refit</span>, <span class="st">"driver_age_band"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">

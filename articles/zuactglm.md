@@ -70,7 +70,9 @@ act_groups(fit)
 
 Cross-validation picks the penalty, with folds by policy so renewals do
 not leak between training and validation. The penalty also shrinks what
-it keeps, so `act_refit()` refits without it on the chosen grouping.
+it keeps, so
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
+refits without it on the chosen grouping.
 
 ``` r
 

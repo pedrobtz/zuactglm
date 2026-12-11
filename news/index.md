@@ -35,6 +35,15 @@
   build-time C flags.
 - Data, size and convergence errors can be caught individually or
   through the shared `zuactglm_error` class.
+- [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+  takes `lambda = "path"` or `"cv"`: a λ path from λ_max down a log grid
+  with warm starts, and grouped cross-validation with
+  [`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md)
+  (a pure hash of the group key) selecting λ by `rule = "min"` or
+  `"1se"`. `act_path(fit)` returns the path; `act_refit(fit)` refits
+  without penalty on the selected structure (merged levels collapsed,
+  zero terms dropped) with Wald standard errors. `act_tweedie(NULL)`
+  chooses the power by profile likelihood over a grid on (1, 2).
 - `t_fused(f, monotone =)` fuses adjacent levels of an ordered factor by
   split coding onto the inner solver; `t_spline(x, df =, monotone =)`
   fits a cubic B-spline (quantile knots) with a second-difference ridge.
