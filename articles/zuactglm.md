@@ -28,8 +28,9 @@ policies$claims <- rpois(n, 0.1 * policies$exposure)
 
 ## Fit a frequency model
 
-`act_fit()` takes a formula of terms, a family and the data. Exposure
-enters as an offset on the link scale, as in
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+takes a formula of terms, a family and the data. Exposure enters as an
+offset on the link scale, as in
 [`glm()`](https://rdrr.io/r/stats/glm.html).
 
 ``` r

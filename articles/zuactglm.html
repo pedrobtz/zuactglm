@@ -83,12 +83,12 @@ model to one small simulated portfolio:</p>
 <div class="section level2">
 <h2 id="fit-a-frequency-model">Fit a frequency model<a class="anchor" aria-label="anchor" href="#fit-a-frequency-model"></a>
 </h2>
-<p><code>act_fit()</code> takes a formula of terms, a family and the
+<p><code><a href="../reference/act_fit.html">act_fit()</a></code> takes a formula of terms, a family and the
 data. Exposure enters as an offset on the link scale, as in
 <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">act_fit</span><span class="op">(</span></span>
-<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu">t_nominal</span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu">t_linear</span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
+<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
+<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">policies</span></span>
@@ -103,9 +103,9 @@ zero merges with its neighbour. A monotone constraint keeps the
 relativities in order. <code>act_groups()</code> shows which levels were
 merged, and which were held equal by the constraint.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">act_fit</span><span class="op">(</span></span>
+<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
 <span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu">t_fused</span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>           <span class="fu">t_nominal</span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu">t_linear</span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
+<span>           <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">policies</span></span>
@@ -120,9 +120,9 @@ do not leak between training and validation. The penalty also shrinks
 what it keeps, so <code>act_refit()</code> refits without it on the
 chosen grouping.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">act_fit</span><span class="op">(</span></span>
+<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
 <span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu">t_fused</span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>           <span class="fu">t_nominal</span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu">t_linear</span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
+<span>           <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">policies</span>,</span>
