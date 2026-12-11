@@ -22,7 +22,13 @@ expect_kkt <- function(fit, tol = 1e-8) {
       viol[j] <- if (b == 0) max(0, -la[j] - sj) else max(0, -(sj + la[j] * sign(b)))
     }
   }
-  expect_true(max(viol) <= tol, label = "kkt recomputed in R")
+  # The recomputation in R uses a different BLAS than the C solver on some
+  # platforms (macOS Accelerate, clang containers), so its round-off scales
+  # with the gradient magnitude: compare a per-coordinate relative
+  # violation, not an absolute one. The stored C-side residual stays
+  # absolute, as the solver computed it.
+  scale <- 1 + abs(s) + la
+  expect_true(max(viol / scale) <= tol, label = "kkt recomputed in R")
   expect_true(fit$kkt <= tol, label = "kkt stored in fit")
   invisible(max(viol))
 }
