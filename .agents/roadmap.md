@@ -10,7 +10,7 @@ with one sub-issue per stage.
 
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
-| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuactglm/issues/2) | | |
+| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuactglm/issues/2) | | 2026-12-11 |
 | 1 | [C accumulation core](#stage-1--c-accumulation-core) | full | [#3](https://github.com/pedrobtz/zuactglm/issues/3) | | |
 | 2 | [Families and unpenalised IRLS](#stage-2--families-and-unpenalised-irls) | quick | [#4](https://github.com/pedrobtz/zuactglm/issues/4) | | |
 | 3 | [Penalised inner solver](#stage-3--penalised-inner-solver) | quick | [#5](https://github.com/pedrobtz/zuactglm/issues/5) | | |
@@ -80,6 +80,12 @@ it will be built under, before any engine code exists.
 - `assurance.yml` passes on the new `.agents/assurance.md`.
 - Every **Tests.** line exists and was seen to fail (`test-symbols.R`
   with a deliberately exported function).
+
+**Implementation notes (2026-12-11).** The current r-actions callers check
+pull requests, scheduled main builds and manual dispatches. Main pushes
+deploy the site. Write-token callers pin the commit for r-actions v1.56.0,
+as required by the shared CI rules. On Windows, the symbol test reads the
+PE export table with objdump; nm includes private symbols there.
 
 **Design.** [§3](design.md#3-position-in-the-zu-family),
 [§7](design.md#7-errors-and-messages).

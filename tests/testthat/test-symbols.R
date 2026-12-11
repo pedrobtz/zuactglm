@@ -1,0 +1,49 @@
+test_that("the shared library exports only R_init_zuactglm", {
+  dll <- getLoadedDLLs()[["zuactglm"]]
+  expect_false(is.null(dll))
+  path <- shQuote(dll[["path"]])
+  windows <- .Platform$OS.type == "windows"
+  tool <- if (windows) "objdump" else "nm"
+  skip_if_not(nzchar(Sys.which(tool)), paste(tool, "is unavailable"))
+
+  if (windows) {
+    # A PE symbol table (nm) includes private symbols. The export table is
+    # what a DLL consumer can resolve. Both binutils ordinal formats end
+    # each entry with its name.
+    lines <- system2(tool, c("-p", path), stdout = TRUE)
+    expect_null(attr(lines, "status"))
+    start <- grep("[Ordinal/Name Pointer] Table", lines, fixed = TRUE)
+    expect_length(start, 1L)
+    rows <- tail(lines, -start)
+    blank <- match("", trimws(rows), nomatch = length(rows) + 1L)
+    rows <- head(rows, blank - 1L)
+    symbols <- sub("^.*[[:space:]]", "", trimws(rows))
+  } else {
+    darwin <- Sys.info()[["sysname"]] == "Darwin"
+    flags <- if (darwin) "-gU" else c("-D", "--defined-only")
+    lines <- system2(tool, c(flags, path), stdout = TRUE)
+    expect_null(attr(lines, "status"))
+    symbols <- sub("^.*[[:space:]]", "", trimws(lines))
+    if (darwin) {
+      symbols <- sub("^_", "", symbols)
+    }
+    # An instrumented ELF links libgcov. Its own exported entry points
+    # vary by compiler. Keep the ordinary-build check exact.
+    all_symbols <- system2(tool, path, stdout = TRUE)
+    expect_null(attr(all_symbols, "status"))
+    if (any(grepl("__gcov_|__llvm_profile_", all_symbols))) {
+      compiler <- grepl("^(__gcov_|__llvm_)", symbols) |
+        symbols %in% c("mangle_path", "reset_fn_list", "writeout_fn_list")
+      symbols <- symbols[!compiler]
+    }
+  }
+  expect_identical(symbols, "R_init_zuactglm")
+})
+
+test_that("R resolves native routines only through their registered symbols", {
+  dll <- getLoadedDLLs()[["zuactglm"]]
+  expect_false(dll[["dynamicLookup"]])
+  routines <- getDLLRegisteredRoutines(dll)$.Call
+  expect_true("zag_build_flags" %in% names(routines))
+  expect_error(.Call("zag_build_flags", PACKAGE = "zuactglm"), class = "error")
+})

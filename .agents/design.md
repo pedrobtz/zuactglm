@@ -122,6 +122,12 @@ for dispersion, frequency and severity fitted jointly.
 | `Depends: R` | 4.1 |
 | Language | en-GB |
 
+`zuactglm_info()` returns character scalars `blas`, `lapack` and
+`build_flags`. The numerical libraries come from the running R session;
+`build_flags` records the package-specific C compiler flags (`PKG_CFLAGS`)
+in the installed binary so diagnostics describe its build (2026-12-11).
+Stage 6 adds thread information.
+
 **Relationships:**
 
 - **`zuarrow`** (RFC 0041): the streaming input. A fit can take a

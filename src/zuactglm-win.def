@@ -1,0 +1,3 @@
+LIBRARY zuactglm.dll
+EXPORTS
+  R_init_zuactglm

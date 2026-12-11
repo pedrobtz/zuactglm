@@ -1,9 +1,10 @@
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   # Weekly on main rather than on every push to it, and on demand; the
   # badge follows (README, "Pushes to main").
   schedule:
-    - cron: "29 2 * * 6"
+    - cron: "41 10 * * 6"
   workflow_dispatch:
 
 name: coverage
@@ -14,9 +15,17 @@ concurrency:
 
 jobs:
   coverage:
-    uses: pedrobtz/r-actions/.github/workflows/coverage.yml@v1
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:coverage'))
+    uses: pedrobtz/r-actions/.github/workflows/coverage.yml@45cfa07adfc8f1a981df10c8c7006e14fa931cf1 # v1.56.0
+    permissions:
+      contents: write
     with:
       badge-branch: gh-pages
       badge-path: badges/coverage.svg
-    permissions:
-      contents: write
+      native: true
+      native-run: Rscript tools/ci-run-tests.R
