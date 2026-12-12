@@ -4,7 +4,7 @@
 \alias{predict.act_fit}
 \title{Predict from an act_fit model}
 \usage{
-\method{predict}{act_fit}(object, newdata, type = c("link", "response"), ...)
+\method{predict}{act_fit}(object, newdata, type = c("link", "response", "relativity"), ...)
 }
 \arguments{
 \item{object}{an \code{act_fit} object.}
@@ -12,7 +12,10 @@
 \item{newdata}{data frame with the same variables as the fit. Factor
 levels unseen in the fit are refused with \code{zuactglm_error_data}.}
 
-\item{type}{\code{"link"} (default) or \code{"response"}.}
+\item{type}{\code{"link"} (default), \code{"response"} or \code{"relativity"}. The
+relativity scale is the response prediction divided by the base rate
+\code{linkinv(intercept)}, so a rate is the base rate times the product of the
+term relativities (§5.3).}
 
 \item{...}{unused.}
 }

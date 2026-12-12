@@ -3,11 +3,14 @@
 #' @param object an `act_fit` object.
 #' @param newdata data frame with the same variables as the fit. Factor
 #'   levels unseen in the fit are refused with `zuactglm_error_data`.
-#' @param type `"link"` (default) or `"response"`.
+#' @param type `"link"` (default), `"response"` or `"relativity"`. The
+#'   relativity scale is the response prediction divided by the base rate
+#'   `linkinv(intercept)`, so a rate is the base rate times the product of the
+#'   term relativities (§5.3).
 #' @param ... unused.
 #' @return Numeric vector of predictions, one per row of `newdata`.
 #' @export
-predict.act_fit <- function(object, newdata, type = c("link", "response"), ...) {
+predict.act_fit <- function(object, newdata, type = c("link", "response", "relativity"), ...) {
   type <- match.arg(type)
   if (!is.data.frame(newdata)) abort_data("newdata must be a data frame")
   n <- nrow(newdata)
@@ -16,5 +19,8 @@ predict.act_fit <- function(object, newdata, type = c("link", "response"), ...) 
   if (enc$k != length(object$coefficients))
     abort_data("newdata does not match the fit's terms")
   eta <- act_eta(enc, object$coefficients, rep(0, n), include_fixed = FALSE)
-  if (type == "response") object$family$linkinv(eta) else eta
+  if (type == "link") return(eta)
+  mu <- object$family$linkinv(eta)
+  if (type == "response") return(mu)
+  mu / object$family$linkinv(object$coefficients[["(Intercept)"]])
 }

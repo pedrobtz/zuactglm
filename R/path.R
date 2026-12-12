@@ -102,7 +102,9 @@ act_refit <- function(fit, data = NULL) {
     if (is.null(fit$call_env)) abort_data("the fit carries no training data; pass data =")
     data <- eval(fit$call$data, envir = env)
   }
-  y <- eval(fit$call$formula[[2]], data, env)
+  formula <- fit$call$formula
+  if (is.name(formula)) formula <- eval(formula, envir = env) # passed as a variable
+  y <- eval(formula[[2]], data, env)
   offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
   weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
 

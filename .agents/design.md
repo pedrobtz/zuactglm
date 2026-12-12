@@ -576,6 +576,21 @@ Marked **(M)** when the maintainer decided it in the conversation and
   dropped at v0.1.0 readiness (same rule as `zutable`, D18).
 - **D18 (M, 2026-12-11).** `zutable` input waits until after v0.1.0, as
   `zutable` has no release yet (§2, §14).
+- **D22 (M, 2026-12-11).** Stage 7: a relativity is on the response scale,
+  `linkinv(intercept + coef) / linkinv(intercept)` (= `exp(coef)` for a log
+  link), and `predict(type = "relativity")` is the response over the base rate
+  `linkinv(intercept)`; `act_tariff()` exports the refit's per-term tables
+  (D5) plus the base rate as CSVs (numbers at `%.17g`, so `read.csv` is
+  hex-exact) and one JSON document recording version, family, formula, λ,
+  kept row count, total exposure (sum of the fit's weights over kept rows)
+  and a two-lane FNV-1a-64 hash over the raw little-endian bytes of the
+  exported coefficient vector. `act_lift()` is the exposure-weighted lift over
+  near-equal groups of the predicted response (largest first), double-lift
+  crossing those groups with the first factor term's levels; `act_gini()` is
+  the weighted Gini of the predicted claim cost `mu * exposure`;
+  `act_compare()` reports per-level old/new relativity with status
+  unchanged/moved plus both Ginis. `zujson` joins `Suggests` as the JSON
+  reader for the round-trip test (on CRAN, no Remotes).
 
 ## 14. Later versions, in the order they are expected
 

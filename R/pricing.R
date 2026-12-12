@@ -1,0 +1,342 @@
+# Stage 7: pricing outputs (relativities, lift, Gini, compare) and tariff export
+# (§5.3, §6.8, D15).
+
+# The fit's training data, response offset and weights, as act_fit() saw them.
+act_fit_data <- function(fit) {
+  env <- if (is.null(fit$call_env)) environment() else fit$call_env
+  data <- eval(fit$call$data, envir = env)
+  offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
+  weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
+  keep <- is.finite(offset) & is.finite(weights) & weights > 0
+  formula <- fit$call$formula
+  if (is.name(formula)) formula <- eval(formula, envir = env) # passed as a variable
+  list(data = data, y = eval(formula[[2]], data, env),
+       weights = weights, keep = keep, env = env)
+}
+
+# Variable name of term i of a fit.
+act_term_var <- function(fit, i) {
+  tm <- fit$terms[[i]]
+  deparse(if (tm$kind %in% c("nominal", "fused", "inter")) tm$f else tm$x)
+}
+
+#' Relativities per level of a factor term
+#'
+#' The published relativities come from the unpenalised refit on the selected
+#' structure (D5), so `relativity` is `exp()` of the refit coefficient against
+#' the base level for a log link (on the response scale in general:
+#' `linkinv(intercept + coef) / linkinv(intercept)`). `interval = "refit"`, the
+#' only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
+#' errors, conditional on the selected structure. Levels merged with the
+#' base carry `merged_with_base = TRUE` and `NA` intervals — a flag, not a
+#' zero-width interval.
+#'
+#' @param fit an [act_fit()] object.
+#' @param term name (as deparsed in the formula) or index of a [t_nominal()]
+#'   or [t_fused()] term of the fit.
+#' @param interval `"refit"` only, in v0.1.0 (D15).
+#' @return A data frame with one row per level: `variable`, `level`,
+#'   `relativity`, `se`, `lower`, `upper`, `group`, `base`,
+#'   `merged_with_base`.
+#' @export
+act_relativities <- function(fit, term, interval = "refit") {
+  interval <- match.arg(interval)
+  if (!inherits(fit, "act_fit")) abort_data("act_relativities() needs an act_fit object")
+  vars <- vapply(seq_along(fit$terms), function(i) act_term_var(fit, i), character(1))
+  if (is.character(term) && length(term) == 1L) {
+    i <- match(term, vars)
+    if (is.na(i)) abort_data(sprintf("the fit has no term named \"%s\"", term))
+  } else if (is.numeric(term) && length(term) == 1L && term == trunc(term) &&
+             term >= 1 && term <= length(fit$terms)) {
+    i <- as.integer(term)
+  } else {
+    abort_data("term must be a term name or a term index")
+  }
+  tm <- fit$terms[[i]]
+  if (!tm$kind %in% c("nominal", "fused"))
+    abort_data("act_relativities() is per level of a t_nominal() or t_fused() term")
+  st <- fit$structure[[i]]
+  var <- act_term_var(fit, i)
+  rf <- act_refit(fit)
+  b0 <- rf$coefficients[["(Intercept)"]]
+  base_rate <- fit$family$linkinv(b0)
+  levels <- st$levels
+  base <- st$base
+  if (tm$kind == "fused") {
+    g <- NULL
+    for (gg in act_groups(fit)) if (length(gg) && all(gg$term == var)) g <- gg
+    grp_of <- if (!is.null(g)) stats::setNames(g$group, g$level) else stats::setNames(seq_along(levels), levels)
+    base_grp <- unname(grp_of[base])
+  } else {
+    grp_of <- stats::setNames(seq_along(levels), levels)
+    base_grp <- match(base, levels)
+  }
+  coef <- se <- numeric(length(levels))
+  for (j in seq_along(levels)) {
+    lv <- levels[j]
+    nm <- if (tm$kind == "fused") paste0(var, " ", grp_of[[lv]]) else paste0(var, " ", lv)
+    if (unname(grp_of[lv]) == base_grp || !nm %in% names(rf$coefficients)) {
+      coef[j] <- 0; se[j] <- 0 # base, merged with the base, or term dropped
+    } else {
+      coef[j] <- rf$coefficients[[nm]]; se[j] <- rf$se[[nm]]
+    }
+  }
+  eta_l <- b0 + coef
+  rel <- fit$family$linkinv(eta_l) / base_rate
+  se_rel <- fit$family$mu.eta(eta_l) * se / base_rate
+  z <- stats::qnorm(0.975)
+  lower <- fit$family$linkinv(b0 + coef - z * se) / base_rate
+  upper <- fit$family$linkinv(b0 + coef + z * se) / base_rate
+  merged_with_base <- unname(grp_of == base_grp) & levels != base
+  # the base and levels merged with it are flagged, not given [1, 1]
+  lower[levels == base | merged_with_base] <- NA_real_
+  upper[levels == base | merged_with_base] <- NA_real_
+  data.frame(variable = var, level = levels, relativity = rel, se = se_rel,
+             lower = lower, upper = upper, group = unname(grp_of),
+             base = levels == base, merged_with_base = merged_with_base,
+             stringsAsFactors = FALSE)
+}
+
+#' Lift and double-lift tables
+#'
+#' Rows of `data` are sorted by predicted response, largest first, and
+#' split into `g` near-equal groups. The lift of a group is its observed
+#' claim rate over its exposure, divided by the overall rate
+#' `(sum(y) / sum(exposure))`. The double lift crosses those groups with the
+#' levels of the first factor term of the fit.
+#'
+#' @param fit an [act_fit()] object.
+#' @param data data frame scored with [predict.act_fit()]; the response and
+#'   weights are taken from the fit's call.
+#' @param g number of groups (>= 2, <= nrow(data)).
+#' @return A list: `lift`, a data frame with `group`, `n`, `exposure`,
+#'   `observed`, `predicted` and `lift`; and `double_lift`, a `g` x levels
+#'   matrix of cell lifts (`NA` where a cell has no exposure).
+#' @export
+act_lift <- function(fit, data, g = 10L) {
+  if (!inherits(fit, "act_fit")) abort_data("act_lift() needs an act_fit object")
+  if (!is.data.frame(data)) abort_data("data must be a data frame")
+  n <- nrow(data)
+  if (!is.numeric(g) || length(g) != 1L || !is.finite(g) || g != trunc(g) ||
+      g < 2 || g > n) abort_data("g must be one integer in 2..nrow(data)")
+  g <- as.integer(g)
+  fd <- act_fit_data(fit)
+  mu <- stats::predict(fit, data, type = "response")
+  formula <- fit$call$formula
+  if (is.name(formula)) formula <- eval(formula, envir = fd$env) # passed as a variable
+  y <- eval(formula[[2]], data, fd$env)
+  w <- if (is.null(fit$call$weights)) rep(1, n) else eval(fit$call$weights, data, fd$env)
+  o <- order(mu, decreasing = TRUE)
+  grp <- integer(n)
+  grp[o] <- ceiling(seq_len(n) * g / n)
+  rate <- sum(y) / sum(w)
+  lift <- data.frame(group = seq_len(g),
+                     n = as.integer(tabulate(grp, nbins = g)),
+                     exposure = as.numeric(rowsum(w, grp)),
+                     observed = as.numeric(rowsum(y, grp)),
+                     predicted = as.numeric(rowsum(mu * w, grp)))
+  lift$lift <- (lift$observed / lift$exposure) / rate
+  # double lift: group x level of the first factor term
+  fterm <- NULL
+  for (i in seq_along(fit$terms)) {
+    if (fit$terms[[i]]$kind %in% c("nominal", "fused")) { fterm <- i; break }
+  }
+  double_lift <- NULL
+  if (!is.null(fterm)) {
+    f <- act_factor(eval(fit$terms[[fterm]]$f, data, fd$env), "a factor term")
+    levs <- fit$structure[[fterm]]$levels
+    double_lift <- matrix(NA_real_, g, length(levs),
+                          dimnames = list(NULL, levs))
+    for (i in seq_len(g)) for (lv in levs) {
+      idx <- which(grp == i & as.character(f) == lv)
+      e <- sum(w[idx])
+      if (e > 0) double_lift[i, lv] <- (sum(y[idx]) / e) / rate
+    }
+  }
+  list(lift = lift, double_lift = double_lift)
+}
+
+#' Gini index of the predictions on data
+#'
+#' The weighted Gini of the predicted claim cost `predict(type = "response")
+#' * exposure`, with the fit's weights as exposures — the concentration of the
+#' predicted loss distribution on held-out data.
+#'
+#' @param fit an [act_fit()] object.
+#' @param data data frame scored with [predict.act_fit()].
+#' @return The Gini index, a single number in [0, 1).
+#' @export
+act_gini <- function(fit, data) {
+  if (!inherits(fit, "act_fit")) abort_data("act_gini() needs an act_fit object")
+  if (!is.data.frame(data)) abort_data("data must be a data frame")
+  fd <- act_fit_data(fit)
+  mu <- stats::predict(fit, data, type = "response")
+  w <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, fd$env)
+  s <- mu * w
+  W <- sum(w)
+  sum(outer(s, s, function(a, b) abs(a - b)) * outer(w, w)) /
+    (2 * W^2 * (sum(w * s) / W))
+}
+
+#' Compare two model versions
+#'
+#' Per level of every factor term the two fits share, the relativity under
+#' each model (from [act_relativities()]) and a status: `"unchanged"` when
+#' they agree, `"moved"` otherwise. Identical models report no change.
+#'
+#' @param old,new [act_fit()] objects.
+#' @param data data frame both are scored on for the Gini comparison.
+#' @return A list: `changes`, a data frame with `variable`, `level`, `old`,
+#'   `new`, `ratio` and `status`; and `gini`, the named pair of [act_gini()]
+#'   values on `data`.
+#' @export
+act_compare <- function(old, new, data) {
+  if (!inherits(old, "act_fit")) abort_data("act_compare() needs act_fit objects")
+  if (!inherits(new, "act_fit")) abort_data("act_compare() needs act_fit objects")
+  if (!is.data.frame(data)) abort_data("data must be a data frame")
+  vars_old <- vapply(seq_along(old$terms), function(i) act_term_var(old, i), character(1))
+  vars_new <- vapply(seq_along(new$terms), function(i) act_term_var(new, i), character(1))
+  factor_old <- which(vapply(old$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
+  factor_new <- which(vapply(new$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
+  shared <- intersect(vars_old[factor_old], vars_new[factor_new])
+  rows <- list()
+  for (v in shared) {
+    r1 <- act_relativities(old, v)
+    r2 <- act_relativities(new, v)
+    lv <- intersect(r1$level, r2$level)
+    o <- r1$relativity[match(lv, r1$level)]
+    nw <- r2$relativity[match(lv, r2$level)]
+    status <- ifelse(abs(nw - o) <= 1e-8 * pmax(1, abs(o)), "unchanged", "moved")
+    rows[[v]] <- data.frame(variable = v, level = lv, old = o, new = nw,
+                            ratio = nw / o, status = status,
+                            stringsAsFactors = FALSE)
+  }
+  changes <- if (length(rows)) do.call(rbind, rows) else
+    data.frame(variable = character(0), level = character(0), old = numeric(0),
+               new = numeric(0), ratio = numeric(0), status = character(0))
+  list(changes = changes,
+       gini = c(old = act_gini(old, data), new = act_gini(new, data)))
+}
+
+# Two-lane FNV-1a (64-bit) over the raw little-endian bytes of a numeric
+# vector: lane 1 over the bytes, lane 2 over the reversed bytes. Deterministic
+# across sessions; the tariff's coefficient hash.
+act_coef_hash <- function(coef) {
+  raw <- writeBin(as.numeric(coef), raw(), size = 8L, endian = "little")
+  lane <- function(bytes) {
+    h <- 2166136261
+    for (b in bytes) h <- (h * 16777619 + as.numeric(as.integer(b))) %% 4294967296
+    h
+  }
+  act_hex8 <- function(h) { # exact for 0 <= h < 2^32; %x rejects doubles in R >= 4.3
+    d <- "0123456789abcdef"
+    out <- character(8L)
+    for (i in 8:1) { out[i] <- substr(d, h %% 16 + 1, h %% 16 + 1); h <- h %/% 16 }
+    paste0(out, collapse = "")
+  }
+  paste0(act_hex8(lane(raw)), act_hex8(lane(rev(raw))))
+}
+
+# Minimal JSON serializer for the tariff document: named lists are objects,
+# unnamed lists and data frames are arrays (a data frame as an array of row
+# objects), atomic vectors are scalars or arrays, NA/NULL become null.
+act_json_str <- function(s) paste0("\"", gsub("([\"\\\\])", "\\\\\\1", s), "\"")
+act_json_serialize <- function(x) {
+  if (is.null(x)) return("null")
+  if (is.data.frame(x)) {
+    # a data frame serializes as an array of row objects, one field per column
+    rows <- lapply(seq_len(nrow(x)), function(i) {
+      act_json_serialize(stats::setNames(lapply(names(x), function(nm) x[[nm]][i]), names(x)))
+    })
+    return(paste0("[", paste(rows, collapse = ","), "]"))
+  }
+  if (is.list(x)) {
+    if (length(x) && !is.null(names(x)) && all(nzchar(names(x))))
+      return(paste0("{", paste(paste0(act_json_str(names(x)), ":",
+                                      vapply(x, act_json_serialize, character(1))),
+                               collapse = ","), "}"))
+    return(paste0("[", paste(vapply(x, act_json_serialize, character(1)), collapse = ","), "]"))
+  }
+  if (length(x) == 0L) return("[]")
+  if (length(x) > 1L)
+    return(paste0("[", paste(vapply(x, function(e) act_json_serialize(e), character(1)), collapse = ","), "]"))
+  if (is.logical(x)) return(if (is.na(x)) "null" else if (x) "true" else "false")
+  if (is.numeric(x)) return(if (is.na(x)) "null" else sprintf("%.17g", x))
+  if (is.character(x)) return(if (is.na(x)) "null" else act_json_str(x))
+  stop("act_json_serialize: unsupported type")
+}
+
+# CSV writer with %.17g numbers, so utils::read.csv gives the doubles back
+# hex-exact.
+act_write_csv <- function(df, file) {
+  cols <- lapply(df, function(col) {
+    if (is.numeric(col)) {
+      out <- sprintf("%.17g", col); out[is.na(col)] <- "NA"; out
+    } else if (is.logical(col)) {
+      out <- ifelse(is.na(col), "NA", ifelse(col, "TRUE", "FALSE")); out
+    } else {
+      out <- as.character(col)
+      out[is.na(out)] <- "NA"
+      paste0("\"", gsub("\"", "\"\"", out), "\"")
+    }
+  })
+  writeLines(c(paste(names(df), collapse = ","),
+               do.call(paste, c(cols, sep = ","))), file)
+}
+
+#' Export a tariff
+#'
+#' Writes one CSV table per factor term of the fit (variable, level, merged
+#' group, relativity, s.e. and refit interval — exactly what
+#' [act_relativities()] returns), a `base_rate.csv`, and one JSON document
+#' `tariff.json` that also records the package version, family, formula, λ,
+#' the kept training rows' count and total exposure (the sum of the fit's
+#' weights), the base rate, the exported coefficients and a hash of the
+#' coefficient vector. The tables and base rate come from the unpenalised
+#' refit on the selected structure (D5), so a rating engine can reprice
+#' from the tables alone: rate = base rate x product of the term
+#' relativities.
+#'
+#' @param fit an [act_fit()] object.
+#' @param path directory to write into; created if missing.
+#' @return Invisibly, a list with the written `files` and the JSON `document`.
+#' @export
+act_tariff <- function(fit, path) {
+  if (!inherits(fit, "act_fit")) abort_data("act_tariff() needs an act_fit object")
+  if (!is.character(path) || length(path) != 1L || !nzchar(path))
+    abort_data("path must be one directory name")
+  if (!dir.exists(path) && !dir.create(path, recursive = TRUE))
+    abort_data(sprintf("cannot create directory %s", path))
+  rf <- act_refit(fit)
+  base_rate <- fit$family$linkinv(rf$coefficients[["(Intercept)"]])
+  factor_idx <- which(vapply(fit$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
+  tables <- lapply(factor_idx, function(i) act_relativities(fit, i))
+  names(tables) <- vapply(factor_idx, function(i) act_term_var(fit, i), character(1))
+  files <- character(0)
+  for (v in names(tables)) {
+    f <- file.path(path, paste0("tariff_", v, ".csv"))
+    act_write_csv(tables[[v]], f)
+    files <- c(files, f)
+  }
+  fb <- file.path(path, "base_rate.csv")
+  act_write_csv(data.frame(base_rate = base_rate), fb)
+  files <- c(files, fb)
+  fd <- act_fit_data(fit)
+  doc <- list(
+    package = "zuactglm",
+    version = as.character(utils::packageVersion("zuactglm")),
+    family = fit$family$family,
+    formula = paste(deparse(fit$call$formula), collapse = " "),
+    lambda = fit$lambda,
+    nrow = sum(fd$keep),
+    exposure = sum(fd$weights[fd$keep]),
+    base_rate = base_rate,
+    coefficient_hash = act_coef_hash(rf$coefficients),
+    coefficients = as.list(rf$coefficients),
+    tables = tables
+  )
+  fj <- file.path(path, "tariff.json")
+  writeLines(act_json_serialize(doc), fj)
+  files <- c(files, fj)
+  invisible(list(files = files, document = doc))
+}

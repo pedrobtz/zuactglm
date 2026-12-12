@@ -1,5 +1,14 @@
 # zuactglm 0.0.0.9000
 
+* Pricing outputs and tariff export: `act_relativities(fit, term, interval =
+  "refit")` gives per-level relativities, merged groups, standard errors and
+  refit Wald intervals (levels merged with the base are flagged, not given
+  zero-width intervals; D15), `predict(fit, newdata, type = "relativity")`
+  predicts on the relativity scale, and `act_lift()`, `act_gini()` and
+  `act_compare()` score a fit on data. `act_tariff(fit, path)` exports one CSV
+  table per factor term plus `base_rate.csv`, and one `tariff.json` document
+  with the package version, family, formula, λ, row count, exposure and a hash
+  of the coefficient vector; `zujson` (Suggests) reads it back in the tests.
 * `act_fit()` fits unpenalised GLMs from `t_linear()`, `t_nominal()`,
   `t_inter()` and `t_fixed()` terms on a data frame, for the `stats`
   families and `act_tweedie(power)`, matching `stats::glm()`. IRLS runs
