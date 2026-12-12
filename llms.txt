@@ -27,16 +27,26 @@ library(zuactglm)
 
 ## All functions
 
+- [`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md)
+  : Compare two model versions
 - [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
   : Fit a generalised linear model
 - [`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md)
   : Cross-validation folds by group
+- [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
+  : Gini index of the predictions on data
 - [`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md)
   : Level groups of a fit
+- [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md)
+  : Lift and double-lift tables
 - [`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md)
   : The λ path of a fit
 - [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
   : Refit on the selected structure
+- [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+  : Relativities per level of a factor term
+- [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  : Export a tariff
 - [`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md)
   : The Tweedie family
 - [`predict(`*`<act_fit>`*`)`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)

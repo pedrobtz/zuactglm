@@ -6,7 +6,7 @@ Predict from an act_fit model
 
 ``` r
 # S3 method for class 'act_fit'
-predict(object, newdata, type = c("link", "response"), ...)
+predict(object, newdata, type = c("link", "response", "relativity"), ...)
 ```
 
 ## Arguments
@@ -22,7 +22,10 @@ predict(object, newdata, type = c("link", "response"), ...)
 
 - type:
 
-  `"link"` (default) or `"response"`.
+  `"link"` (default), `"response"` or `"relativity"`. The relativity
+  scale is the response prediction divided by the base rate
+  `linkinv(intercept)`, so a rate is the base rate times the product of
+  the term relativities (§5.3).
 
 - ...:
 

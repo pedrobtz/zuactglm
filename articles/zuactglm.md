@@ -91,9 +91,10 @@ act_relativities(refit, "driver_age_band")
 
 ## Export the tariff
 
-`act_tariff()` writes one table per term and the base rate. The JSON
-form also records the formula, penalty, data size and a hash of the
-coefficients, for the reviewer.
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+writes one table per term and the base rate. The JSON form also records
+the formula, penalty, data size and a hash of the coefficients, for the
+reviewer.
 
 ``` r
 

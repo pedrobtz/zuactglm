@@ -130,16 +130,16 @@ chosen grouping.</p>
 <span>  folds <span class="op">=</span> <span class="fu"><a href="../reference/act_folds.html">act_folds</a></span><span class="op">(</span><span class="va">policies</span><span class="op">$</span><span class="va">policy_id</span>, k <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">refit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="fu">act_relativities</span><span class="op">(</span><span class="va">refit</span>, <span class="st">"driver_age_band"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">refit</span>, <span class="st">"driver_age_band"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="export-the-tariff">Export the tariff<a class="anchor" aria-label="anchor" href="#export-the-tariff"></a>
 </h2>
-<p><code>act_tariff()</code> writes one table per term and the base
+<p><code><a href="../reference/act_tariff.html">act_tariff()</a></code> writes one table per term and the base
 rate. The JSON form also records the formula, penalty, data size and a
 hash of the coefficients, for the reviewer.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">act_tariff</span><span class="op">(</span><span class="va">refit</span>, <span class="st">"tariff.json"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/act_tariff.html">act_tariff</a></span><span class="op">(</span><span class="va">refit</span>, <span class="st">"tariff.json"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>
