@@ -20,7 +20,10 @@ Initial release.
   base; `t_spline()` fits a cubic B-spline with a second-difference ridge,
   optionally monotone, held constant beyond its boundary knots. Each term takes a lasso, ridge or no penalty, with
   weights and sign bounds, and all are solved by one bounded coordinate
-  descent engine in C.
+  descent engine in C. The lasso and the ridge both act on standardised
+  coefficients, as `glmnet`'s `standardize = TRUE` does, so rescaling a
+  variable changes nothing and a thin level is not shrunk harder for being
+  thin.
 * `lambda` can be a single value, `"path"` (a warm-started path from the
   smallest λ that zeroes every penalised coefficient) or `"cv"` (grouped
   cross-validation with `act_folds()`, by the minimum or one-standard-error

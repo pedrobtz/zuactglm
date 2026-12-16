@@ -393,7 +393,11 @@ w_j = √(π_{j−1} + π_j) of Bondell–Reich and Gertheiss–Tutz, as the
 multi-type lasso uses: a rare level next to a large one is absorbed into
 it. Linear terms are standardised, and a spline term by one scale for
 the whole term, so that its bounds and its ridge stay on the B-spline
-coefficients (D30). λ_max = max |g_j| / (v_j w_j) over the lasso
+coefficients (D30). A ridge on a linear, nominal or interaction term has
+the multiplier λ · v · w_j², v the term's `weight =`: it penalises the
+standardised coefficient w_j β_j, as `glmnet`'s `standardize = TRUE` does,
+so rescaling a linear variable changes nothing and a thin level is not
+shrunk harder for being thin (D19, #121). λ_max = max |g_j| / (v_j w_j) over the lasso
 coordinates, v_j the `weight =` of the coordinate's term, so that every
 lasso coordinate is zero at λ_max whatever the term weights; a weight of 0
 leaves a term unpenalised and out of the maximum (2026-12-16, #77).
@@ -532,7 +536,8 @@ Oracles, not coverage:
   vacuous: L-BFGS-B met 1e-10 with coefficients off by 9e-8. `zuqp`
   (RFC 0011) is added as a second oracle once it is released.
 - **Lasso path.** On Gaussian and Poisson with linear terms only, the
-  path matches `glmnet` (CI script).
+  path matches `glmnet` (CI script), and so does a ridge (`alpha = 0`,
+  #121).
 - **Fusion.** On the multi-type lasso paper's setting, merged groups
   match `smurf` (CI script).
 - **Streaming.** A streamed fit and an in-memory fit of the same data
@@ -641,7 +646,20 @@ Marked **(M)** when the maintainer decided it in the conversation and
   bound-tied pair shares a group (§6.6). The §6.4 weights are computed once
   from an intercept-only IRLS (gaussian: the prior weights exactly) and
   stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
-  penalty is on the standardised coefficient (§6.4, D10).
+  penalty is on the standardised coefficient (§6.4, D10). Amended 2026-12-16
+  (#121): the ridge multiplier on a non-spline term is λ · weight · w_j², as
+  the stated reason requires and as `glmnet`'s `standardize = TRUE` has it,
+  the lasso's scaling squared; λw/w_j² penalised β/w_j, so a Gaussian ridge
+  slope moved from 0.774 to 0.885 when x was multiplied by 10 (§9's
+  invariance oracle) and a nominal level's multiplier grew as 1/(π(1 − π)),
+  the thin-level bias §6.4's scaling removes. A spline's ridge,
+  λ · weight · s² · ‖Dβ‖², already multiplied by its scale (D30) and is
+  unchanged. Oracles: the Gaussian closed form
+  (X′WX + λ · diag(weight · w²))⁻¹X′Wy, the rescaled-x fit, and `glmnet`
+  `alpha = 0` in tools/compare/glmnet.R, on Poisson without an offset and on
+  Gaussian, where the null fit's IRLS weights are constant and so w_j is
+  `glmnet`'s sd; `glmnet`'s gaussian family divides its ridge λ by the
+  response's sd, so that comparison scales the response to sd 1.
 - **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61). Amended 2026-12-16 (#77): λ_max divides by each coordinate's whole lasso multiplier, the term's weight times w_j (§6.4); w_j alone was right only at weight 1, and a weight of 0.25 left two coefficients non-zero at "λ_max".
 - **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
   (data frames rbind-ed, zuarrow stream handles converted with

@@ -284,7 +284,10 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     cols <- enc$offsets[j] + seq_len(enc$widths[j])
     u <- unit_w[cols]
     if (identical(s$penalty, "lasso")) { lasso_unit[cols] <- s$weight * u; lasso_mask[cols] <- TRUE }
-    if (identical(s$penalty, "ridge") && s$kind != "spline") ridge_unit[cols] <- s$weight / u^2
+    # A ridge penalises the standardised coefficient β·u, so its multiplier
+    # is weight·u², as glmnet's standardize = TRUE scales it (D19, #121); a
+    # spline's ridge is on its second differences, scaled by s² (D30).
+    if (identical(s$penalty, "ridge") && s$kind != "spline") ridge_unit[cols] <- s$weight * u^2
     if (identical(s$bound, "positive")) lo[cols] <- 0
     if (identical(s$bound, "negative")) hi[cols] <- 0
     if (s$kind == "fused" && s$monotone != "none") {

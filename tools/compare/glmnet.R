@@ -1,4 +1,4 @@
-# One lambda on penalised linear terms against glmnet, run by
+# Penalised linear terms against glmnet, lasso and ridge, run by
 # .github/workflows/compare.yaml (never by the package's tests).
 if (!requireNamespace("glmnet", quietly = TRUE))
   stop("glmnet is required for tools/compare/glmnet.R")
@@ -63,4 +63,36 @@ cat(sprintf("path over %d lambdas: max relative coefficient difference %.3g\n",
             length(lam_g), rel_path))
 if (rel_path > 1e-6)
   stop(sprintf("path differs from glmnet by %.3g", rel_path))
+
+# A ridge on every linear term against glmnet alpha = 0, standardize = TRUE
+# (#121): zuactglm's ridge multiplier is λ·weight·u², u the column's sd under
+# the null fit's IRLS weights (§6.4, D19), and glmnet's is n·λ_glmnet·sd², its
+# sd the population sd under the prior weights. The two sds are one where the
+# null fit's IRLS weights are constant: Poisson with no offset, and Gaussian.
+# glmnet's gaussian family also divides y by its sd before the fit, which
+# leaves the lasso's λ in y's units but divides the ridge's by sd(y), so the
+# Gaussian response is scaled to a population sd of 1 first. glmnet rescales
+# penalty.factor to sum to the number of columns, so x2's weight 2 is
+# penalty.factor c(1, 2, 1), whose rescaled values are 3/4 of the weights.
+d$z <- 1 + d$x1 - 0.2 * d$x2 + rnorm(n)
+d$z <- d$z / sqrt(mean((d$z - mean(d$z))^2))
+ridge_form <- function(resp) {
+  stats::as.formula(paste(resp, "~ t_linear(x1, penalty = \"ridge\") +",
+                          "t_linear(x2, penalty = \"ridge\", weight = 2) +",
+                          "t_linear(x3, penalty = \"ridge\")"))
+}
+for (case in list(list(family = "poisson", resp = "y"), list(family = "gaussian", resp = "z"))) {
+  fam <- get(case$family, mode = "function")()
+  fit_r <- act_fit(ridge_form(case$resp), family = fam, data = d,
+                   lambda = n * lambda_g * 3 / 4)
+  ref_r <- glmnet::glmnet(X, d[[case$resp]], family = case$family, alpha = 0,
+                          lambda = lambda_g, penalty.factor = c(1, 2, 1),
+                          standardize = TRUE, intercept = TRUE, maxit = 100000, thresh = 1e-14)
+  rel_r <- max(abs(coef(fit_r) - as.vector(coef(ref_r))) /
+                 pmax(1, abs(as.vector(coef(ref_r)))))
+  cat(sprintf("%s ridge, glmnet lambda %.3g: max relative coefficient difference %.3g\n",
+              case$family, lambda_g, rel_r))
+  if (rel_r > 1e-6)
+    stop(sprintf("%s ridge fit differs from glmnet by %.3g", case$family, rel_r))
+}
 cat("tools/compare/glmnet.R: OK\n")

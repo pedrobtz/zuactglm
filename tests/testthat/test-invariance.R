@@ -46,3 +46,29 @@ test_that("rescaling a covariate by 1e-10 rescales its coefficient by 1e10", {
   expect_equal(unname(coef(f2)["x2"]), unname(coef(f1)["x2"]), tolerance = 1e-8)
   expect_equal(unname(predict(f2, d2)), unname(predict(f1, d)), tolerance = 1e-8)
 })
+
+test_that("rescaling a ridge-penalised linear variable leaves the fitted values unchanged (#121)", {
+  # A ridge on the standardised coefficient β·u (§6.4, D19) is the same
+  # penalty whatever the variable's units: 10·x has u ten times larger and a
+  # coefficient ten times smaller.
+  d <- stream_fixture()
+  d2 <- d
+  d2$x1 <- 10 * d$x1
+  for (fam in list(poisson(), gaussian())) {
+    form <- y ~ t_nominal(g, penalty = "ridge") + t_linear(x1, penalty = "ridge", weight = 2) +
+      t_linear(x2, penalty = "lasso")
+    off <- if (fam$family == "poisson") log(d$exposure) else rep(0, nrow(d))
+    f1 <- act_fit(form, fam, offset = off, data = d, lambda = 30)
+    f2 <- act_fit(form, fam, offset = off, data = d2, lambda = 30)
+    expect_equal(unname(predict(f2, d2)), unname(predict(f1, d)), tolerance = 1e-8,
+                 label = fam$family)
+    expect_equal(unname(coef(f2)["x1"]), unname(coef(f1)["x1"]) / 10, tolerance = 1e-8,
+                 label = fam$family)
+    expect_equal(unname(coef(f2)[names(coef(f2)) != "x1"]),
+                 unname(coef(f1)[names(coef(f1)) != "x1"]), tolerance = 1e-8,
+                 label = fam$family)
+    # The ridge visibly shrinks x1, so the check is not vacuous.
+    g <- act_fit(form, fam, offset = off, data = d, lambda = 0)
+    expect_gt(abs(coef(g)[["x1"]] - coef(f1)[["x1"]]), 1e-3)
+  }
+})
