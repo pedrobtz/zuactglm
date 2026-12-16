@@ -437,6 +437,23 @@ On a laptop with 8 cores, for orientation until stage 1 has numbers:
 | 50 million rows streamed from Parquet, Poisson, 30 terms, one λ | < 15 min |
 | Memory for the streamed case | < 1 GB |
 
+Measured 2026-12-16 by the dispatch-only `bench` job of `compare.yaml`
+([run 49765980822](https://github.com/pedrobtz/zuactglm/actions/runs/49765980822),
+`tools/bench/fremtpl2.R`), on the r-actions Linux runner: 4 cores,
+OpenMP, 4 threads resolved by the fits, the case study's ten-term model
+(D24) with `inner_maxit = 10000L` (#37). Targets scaled by 8 / 4 (D24).
+
+| Case | Target on 4 cores | Measured | Peak memory |
+| --- | --- | --- | --- |
+| 50-λ path | < 20 s | 134.9 s | 695 MB |
+| 5-fold CV | < 120 s | 728.3 s | 826 MB |
+
+Both are missed, by 6.7× and 6.1×; the targets stand and
+[#39](https://github.com/pedrobtz/zuactglm/issues/39) tracks meeting
+them. The streamed 50-million-row case is not measured in v0.1.0: a batch
+source is still assembled in memory before the fit (D21), so it would
+measure the assembly, not streaming.
+
 ## 9. Testing
 
 Oracles, not coverage:
@@ -481,7 +498,8 @@ Oracles, not coverage:
   version (OpenML 41214); the 2024 one is chosen because a pure-premium
   case study needs counts that agree with amounts. CRAN-checked examples
   and the vignette use a synthetic stand-in with known bands, built by a
-  base-R script, which also tests that a fit recovers its structure.
+  base-R script, which also tests that a fit recovers its structure (the
+  data set `policies`, D24).
 
 ## 10. Roadmap
 
@@ -608,6 +626,25 @@ Marked **(M)** when the maintainer decided it in the conversation and
   time, so `predict()` on the refit's fit scores raw data and refuses a raw
   level the map lacks (#30). Reason: recoding a stream would need a second
   data path, and a recoded fit cannot price new rows.
+- **D24 (C, 2026-12-16).** Stage 8. The synthetic stand-in is the data set
+  `policies` (20 000 policy-years, Poisson claims with four driver-age
+  bands, two regional effects, a vehicle-age curve and a bonus-malus slope),
+  built by the base-R script `inst/scripts/policies.R`. The script is
+  installed, so `tests/testthat/test-policies.R` can check that the shipped
+  data is its output and that a cross-validated fit recovers the bands.
+  Shipping a data set rather than generating it in each vignette chunk lets
+  the examples and the vignette share one documented truth. The case study
+  caps exposure at one year, as the published work does. It writes §11's
+  "driver age fused and monotone above age 30" as two fused terms on
+  `pmin(age, 30)` and `pmax(age, 30)` with the shared base level 30, the
+  second monotone increasing: with bonus-malus in the model, frequency
+  rises with age after 30 (decreasing fused the term away entirely). The model has ten terms: those two, a
+  vehicle-age spline, bonus-malus and log density linear, region and brand
+  nominal with a lasso, area and power fused, and fuel nominal. §8's
+  targets are for 8 cores, so on a runner with c cores the target is
+  scaled to target × 8 / c. Reason: §12 asks for
+  the targets "scaled to its core count" without saying how, and threads
+  divide the accumulation's time by the core count at best.
 
 ## 14. Later versions, in the order they are expected
 

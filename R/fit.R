@@ -101,6 +101,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
     if (tm$kind == "linear") {
       x <- eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a linear term is one numeric column")
+      x <- as.double(x) # the C core reads doubles; an integer column is its double (#34)
       if (anyNA(x)) {
         if (tm$na == "error")
           abort_data("missing value in a numeric term without na = \"level\"")

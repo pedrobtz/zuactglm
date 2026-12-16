@@ -66,3 +66,24 @@ test_that("a bad formula or response is zuactglm_error_data", {
   d2 <- d; d2$y[1] <- NA
   expect_error(act_fit(y ~ t_linear(x), data = d2), class = "zuactglm_error_data")
 })
+
+test_that("an integer linear column fits as its double (#34)", {
+  withr::local_seed(34)
+  n <- 300L
+  d <- data.frame(xi = sample(50:150, n, TRUE), a = factor(sample(letters[1:3], n, TRUE)),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, d$exposure * exp(-3 + 0.01 * d$xi))
+  d$xd <- as.double(d$xi)
+  f_int <- act_fit(y ~ t_nominal(a) + t_linear(xi), family = poisson(),
+                   offset = log(exposure), data = d)
+  g <- glm(y ~ a + xi, family = poisson(), offset = log(exposure), data = d)
+  expect_equal(f_int$deviance, g$deviance, tolerance = 1e-8)
+  expect_equal(unname(f_int$coefficients[["xi"]]), unname(coef(g)[["xi"]]), tolerance = 1e-8)
+  # Penalised, and through predict(): the same fit as the double column.
+  f_i <- act_fit(y ~ t_nominal(a) + t_linear(xi, penalty = "lasso"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 0.5)
+  f_d <- act_fit(y ~ t_nominal(a) + t_linear(xd, penalty = "lasso"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 0.5)
+  expect_identical(unname(f_i$coefficients), unname(f_d$coefficients))
+  expect_identical(predict(f_i, d), predict(f_d, d))
+})

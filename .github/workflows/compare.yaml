@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "31 7 * * 3"
   workflow_dispatch:
+    inputs:
+      bench:
+        description: "Also run the §8 benchmarks (tools/bench/)"
+        type: boolean
+        default: false
 
 name: compare
 
@@ -15,8 +20,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# The comparisons against statmod, glmnet, smurf and freMTPL2 run here, in one
-# Linux job per script under tools/compare/, outside the package's tests.
+# The comparisons against statmod, glmnet, smurf and freMTPL2 run here, one
+# script per file under tools/compare/, outside the package's tests. The §8
+# benchmarks under tools/bench/ run only when dispatched with `bench`.
+# freMTPL2 is downloaded at the pinned CASdatasets commit (D17) and cached by
+# that SHA; tools/fremtpl2-data.R checks its md5 sums either way.
+env:
+  FREMTPL2_SHA: 8a37c3c34990260d5ac374e3b0e0271b2f076413
+
 jobs:
   changes:
     uses: pedrobtz/r-actions/.github/workflows/changes.yml@v1
@@ -41,9 +52,49 @@ jobs:
           Rscript -e 'install.packages(c("statmod", "glmnet", "smurf"), repos = "https://cloud.r-project.org")'
           Rscript -e 'install.packages(".", repos = NULL, type = "source")'
 
+      - name: Cache freMTPL2
+        uses: actions/cache@v6
+        with:
+          path: ~/fremtpl2
+          key: fremtpl2-${{ env.FREMTPL2_SHA }}
+
       - name: Run the comparisons
+        env:
+          FREMTPL2_DIR: ~/fremtpl2
         run: |
           for script in tools/compare/*.R; do
+            echo "== $script"
+            Rscript "$script"
+          done
+
+  # Dispatch only (`bench: true`), so it never runs on a pull request.
+  bench:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' && github.event_name == 'workflow_dispatch' && inputs.bench }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+
+      - name: Install the package
+        run: Rscript -e 'install.packages(".", repos = NULL, type = "source")'
+
+      - name: Cache freMTPL2
+        uses: actions/cache@v6
+        with:
+          path: ~/fremtpl2
+          key: fremtpl2-${{ env.FREMTPL2_SHA }}
+
+      - name: Run the benchmarks
+        env:
+          FREMTPL2_DIR: ~/fremtpl2
+        run: |
+          nproc
+          for script in tools/bench/*.R; do
             echo "== $script"
             Rscript "$script"
           done

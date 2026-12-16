@@ -1,5 +1,16 @@
 # zuactglm 0.0.0.9000
 
+* New data set `policies`: a simulated motor portfolio with known bands,
+  built by the base-R script `inst/scripts/policies.R`, for the examples and
+  the Get started vignette, which now runs on it (#10).
+* `lambda = "path"` and `lambda = "cv"` now fuse a `t_fused()` term on
+  adjacent differences, as a single λ does; they used to penalise each level
+  against the base. λ_max is taken in the same basis, so the path starts with
+  every penalised coefficient at zero (#35).
+* `act_refit()`, and so `act_relativities()`, `act_tariff()` and
+  `act_compare()`, refit the right terms when a term ahead of a merged one is
+  dropped; the later terms used to shift into the dropped term's place (#38).
+* `t_linear()` accepts an integer column (#34).
 * `act_refit()`, and so `act_relativities()` and `act_tariff()`, now work on
   a streamed fit: the batch source is called again and read through the same
   path as the fit, so the refit and the exported tariff are identical to the
