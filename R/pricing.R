@@ -334,8 +334,9 @@ act_json_serialize <- function(x) {
   stop("act_json_serialize: unsupported type")
 }
 
-# CSV writer with %.17g numbers, so utils::read.csv gives the doubles back
-# hex-exact.
+# CSV writer with %.17g numbers: a correctly rounded parser gives the doubles
+# back hex-exact. R's read.csv does so only where long double has a 64-bit
+# mantissa (#12, D22).
 act_write_csv <- function(df, file) {
   cols <- lapply(df, function(col) {
     if (is.numeric(col)) {
@@ -371,6 +372,11 @@ act_write_csv <- function(df, file) {
 #' another link, or with a surviving [t_linear()], [t_spline()], [t_inter()]
 #' or [t_fixed()] term, is refused. Files are UTF-8 whatever the session's locale; a level name
 #' with a control character is refused, as no CSV reader keeps it intact.
+#' Numbers are written with 17 significant digits, which any correctly
+#' rounded reader turns back into the same doubles; R's own
+#' [utils::read.csv()] does so only on builds whose long double has a 64-bit
+#' mantissa, and can be one unit in the last place off elsewhere (arm64
+#' macOS, builds without long double).
 #'
 #' @param fit an [act_fit()] object.
 #' @param path directory to write into; created if missing.

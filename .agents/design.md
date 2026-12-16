@@ -650,8 +650,13 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `linkinv(intercept + coef) / linkinv(intercept)` (= `exp(coef)` for a log
   link), and `predict(type = "relativity")` is the response over the base rate
   `linkinv(intercept)`; `act_tariff()` exports the refit's per-term tables
-  (D5) plus the base rate as CSVs (numbers at `%.17g`, so `read.csv` is
-  hex-exact) and one JSON document recording version, family, formula, λ,
+  (D5) plus the base rate as CSVs (numbers at `%.17g`: 17 significant
+  digits, which a correctly rounded parser turns back into the same double;
+  amended 2026-12-16, #12: R's `read.csv` is exact only where its long double
+  has a 64-bit mantissa, as `R_strtod` accumulates in it, and can be one ulp
+  off on builds without long double, on arm64 macOS and under valgrind; the
+  JSON's numbers are the same text, and `zujson` reads them exactly on every
+  platform, so no format change) and one JSON document recording version, family, formula, λ,
   kept row count, total exposure (`sum(exp(offset))` over kept rows,
   amended 2026-12-16, #29) and an FNV-1a-64 hash over the little-endian
   IEEE-754 bytes of the exported coefficient vector, computed exactly (#28).

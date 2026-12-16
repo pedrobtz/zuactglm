@@ -32,4 +32,9 @@ relativities. That holds for a log link and factor terms only: a fit with
 another link, or with a surviving \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_spline]{t_spline()}}, \code{\link[=t_inter]{t_inter()}}
 or \code{\link[=t_fixed]{t_fixed()}} term, is refused. Files are UTF-8 whatever the session's locale; a level name
 with a control character is refused, as no CSV reader keeps it intact.
+Numbers are written with 17 significant digits, which any correctly
+rounded reader turns back into the same doubles; R's own
+\code{\link[utils:read.csv]{utils::read.csv()}} does so only on builds whose long double has a 64-bit
+mantissa, and can be one unit in the last place off elsewhere (arm64
+macOS, builds without long double).
 }

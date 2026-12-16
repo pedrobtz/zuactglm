@@ -1,23 +1,68 @@
 # Stage 7: act_tariff() — CSV tables plus the JSON provenance document (§6.8).
 
-test_that("CSV tables round-trip hex-exact through utils::read.csv", {
+test_that("CSV tables hold the 17-significant-digit text of each double (#12)", {
   f <- tariff_fixture_fit()
   dir <- tempfile("tariff")
   act_tariff(f$fit, dir)
   csvs <- list.files(dir, pattern = "\\.csv$", full.names = TRUE)
   expect_setequal(basename(csvs), c("tariff_a.csv", "tariff_b.csv", "base_rate.csv"))
-  for (v in c("a", "b")) {
-    rel <- act_relativities(f$fit, v)
-    csv <- utils::read.csv(file.path(dir, paste0("tariff_", v, ".csv")))
-    expect_identical(csv$relativity, rel$relativity) # hex-exact doubles
-    expect_identical(csv$level, rel$level)
-    expect_identical(csv$variable, rel$variable)
-    expect_identical(csv$se, rel$se)
-    expect_identical(csv$merged_with_base, rel$merged_with_base)
+  tables <- tariff_fixture_tables(f$fit)
+  for (nm in names(tables)) {
+    want <- tables[[nm]]
+    txt <- utils::read.csv(file.path(dir, nm), colClasses = "character")
+    csv <- utils::read.csv(file.path(dir, nm))
+    for (col in intersect(c("relativity", "se", "base_rate"), names(want))) {
+      lab <- paste(nm, col)
+      expect_identical(txt[[col]], sprintf("%.17g", want[[col]]), label = lab)
+      # R's reader gives the doubles back exactly only where its long double
+      # has a 64-bit mantissa; elsewhere (no long double, arm64 macOS,
+      # valgrind) it can be one ulp off. The exact round trip on every
+      # platform is the next test's.
+      if (r_parses_17_digits_exactly())
+        expect_identical(csv[[col]], want[[col]], label = lab)
+      else
+        expect_equal(csv[[col]], want[[col]], tolerance = 2 * .Machine$double.eps,
+                     label = lab)
+    }
+    if (nm != "base_rate.csv") {
+      expect_identical(csv$level, want$level)
+      expect_identical(csv$variable, want$variable)
+      expect_identical(csv$merged_with_base, want$merged_with_base)
+    }
   }
-  rf <- act_refit(f$fit)
-  base <- utils::read.csv(file.path(dir, "base_rate.csv"))
-  expect_identical(base$base_rate, rf$fit$family$linkinv(rf$coefficients[["(Intercept)"]]))
+})
+
+test_that("CSV numbers parse back hex-exact with a correctly rounded reader (#12)", {
+  skip_if_not_installed("zujson")
+  f <- tariff_fixture_fit()
+  dir <- tempfile("tariff")
+  act_tariff(f$fit, dir)
+  tables <- tariff_fixture_tables(f$fit)
+  for (nm in names(tables)) {
+    want <- tables[[nm]]
+    txt <- utils::read.csv(file.path(dir, nm), colClasses = "character")
+    for (col in intersect(c("relativity", "se", "base_rate"), names(want)))
+      expect_identical(parse_dbl_exact(txt[[col]]), want[[col]], label = paste(nm, col))
+  }
+})
+
+test_that("the exact-parse helpers agree with the platform's parser (#12)", {
+  skip_if_not_installed("zujson")
+  withr::local_seed(12)
+  x <- c(runif(5000, 0.5, 2), exp(rnorm(5000, sd = 3)), 1, 0, -0.25)
+  txt <- sprintf("%.17g", x)
+  # The reference reader is exact for every double, whatever the platform.
+  expect_identical(parse_dbl_exact(txt), x)
+  # R's reader is exact where the helper says so, and where it says not, it
+  # does misread some of these: the helper does not turn an exact check into
+  # a tolerance on a platform that would pass it.
+  r <- as.numeric(txt)
+  if (r_parses_17_digits_exactly()) {
+    expect_identical(r, x)
+  } else {
+    expect_gt(sum(r != x), 0L)
+    expect_lte(max(abs(r - x) / abs(x), na.rm = TRUE), 2 * .Machine$double.eps)
+  }
 })
 
 test_that("JSON document round-trips via zujson; hash recomputed from coefficients", {
@@ -31,21 +76,21 @@ test_that("JSON document round-trips via zujson; hash recomputed from coefficien
   expect_equal(doc$version, as.character(utils::packageVersion("zuactglm")))
   expect_equal(doc$family, f$fit$family$family)
   expect_equal(doc$formula, paste(deparse(pricing_form), collapse = " "))
-  expect_equal(doc$lambda, f$fit$lambda)
+  expect_identical(doc$lambda, f$fit$lambda)
   expect_equal(doc$nrow, nrow(f$d))
   expect_equal(doc$exposure, sum(f$d$exposure))
-  expect_equal(doc$base_rate, rf$fit$family$linkinv(rf$coefficients[["(Intercept)"]]))
+  expect_identical(doc$base_rate, rf$fit$family$linkinv(rf$coefficients[["(Intercept)"]]))
   # the tables read back equal act_relativities()
   for (v in c("a", "b")) {
     rel <- act_relativities(f$fit, v)
     tab <- doc$tables[[v]]
     expect_equal(vapply(tab, function(r) r$level, character(1)), rel$level)
-    expect_equal(vapply(tab, function(r) r$relativity, numeric(1)), rel$relativity)
+    expect_identical(vapply(tab, function(r) r$relativity, numeric(1)), rel$relativity)
   }
   # the hash equals the hash recomputed from the exported coefficients
   expect_equal(doc$coefficient_hash, hash_coef_vec(rf$coefficients))
   coefs <- vapply(names(rf$coefficients), function(nm) doc$coefficients[[nm]], numeric(1))
-  expect_equal(unname(coefs), unname(rf$coefficients))
+  expect_identical(unname(coefs), unname(rf$coefficients))
   expect_equal(doc$coefficient_hash, hash_coef_vec(coefs))
 })
 
@@ -104,7 +149,12 @@ test_that("awkward level names round-trip through the JSON and the CSV (#27)", {
   }
   csv <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8")
   expect_identical(enc2utf8(csv$level), enc2utf8(rel$level))
-  expect_identical(csv$relativity, rel$relativity)
+  # The relativities sit in the right rows: exact through a correctly rounded
+  # reader, as R's own can be one ulp off on some platforms (#12).
+  txt <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8",
+                         colClasses = "character")
+  expect_identical(parse_dbl_exact(txt$relativity), rel$relativity)
+  expect_equal(csv$relativity, rel$relativity, tolerance = 2 * .Machine$double.eps)
 })
 
 test_that("the export is byte-identical in a hostile session (#27)", {
