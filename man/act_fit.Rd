@@ -42,7 +42,9 @@ rows each time.}
 \item{offset}{offset on the link scale, e.g. \code{log(exposure)}.}
 
 \item{weights}{prior weights. Rows with zero weight or a non-finite offset
-are dropped and counted in the fit.}
+are dropped and counted in the fit. For a binomial response
+\code{cbind(successes, failures)} the trials multiply the prior weights, as
+in \code{\link[stats:glm]{stats::glm()}}, so a row with no trials is dropped too.}
 
 \item{max_coef}{maximum number of coefficients, counted after empty
 levels are removed, refused with \code{zuactglm_error_size} before any

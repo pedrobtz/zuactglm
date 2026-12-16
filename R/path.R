@@ -140,9 +140,13 @@ act_refit <- function(fit, data = NULL) {
     if (!is.data.frame(data))
       abort_data("the fit's data is not a data frame or a batch source; pass data =")
   }
-  y <- eval(fit$formula[[2]], data, env)
   offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
   weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
+  # The response and weights as the fit read them: a cbind() response's
+  # trials in the weights (#59).
+  resp <- act_response(eval(fit$formula[[2]], data, env), weights, fit$family, quiet = TRUE)
+  y <- resp$y
+  weights <- resp$weights
   if (own && sum(is.finite(offset) & is.finite(weights) & weights > 0) != fit$nobs)
     abort_data("the fit's data no longer gives its kept rows; pass data =")
 

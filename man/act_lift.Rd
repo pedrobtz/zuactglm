@@ -34,5 +34,8 @@ Exposure is \code{exposure} when given. Otherwise it is \code{exp(offset)} for a
 log-link fit with an offset (the usual \code{offset = log(exposure)}), and 1
 per row for any other fit. The fit's weights are not exposure. The
 response is taken as each row's total (a claim count or amount), and
-\code{predicted} is the expected total, offset included.
+\code{predicted} is the expected total, offset included. For a binomial
+response \code{cbind(successes, failures)} that total is the successes and
+\code{predicted} the trials times the predicted probability; pass
+\code{exposure = successes + failures} for rates per trial.
 }

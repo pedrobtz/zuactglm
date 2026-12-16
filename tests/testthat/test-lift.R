@@ -145,3 +145,28 @@ test_that("act_gini() scales to a large holdout (#29)", {
   expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, d$y, d$exposure),
                tolerance = 1e-10)
 })
+
+test_that("act_lift() and act_gini() accept a cbind() fit (#59)", {
+  withr::local_seed(591)
+  n <- 400L
+  d <- data.frame(x = rnorm(n), a = factor(sample(letters[1:3], n, TRUE)))
+  m <- rpois(n, 4) + 1
+  d$s <- rbinom(n, m, plogis(-0.3 + 0.8 * d$x))
+  d$fl <- m - d$s
+  fit <- act_fit(cbind(s, fl) ~ t_nominal(a) + t_linear(x), family = binomial(), data = d)
+  p <- predict(fit, d, type = "response")
+  # A row's total is its successes, and its expected total the trials
+  # times the predicted probability; each row counts 1 unless exposure =.
+  L <- act_lift(fit, d, g = 5L)
+  ref <- direct_lift(p, d$s, rep(1, n), m * p, 5L)
+  for (col in c("n", "exposure", "observed", "predicted", "lift"))
+    expect_equal(L$lift[[col]], ref[[col]], tolerance = 1e-12, label = col)
+  # The logit score equations: the expected successes sum to the observed.
+  expect_equal(sum(L$lift$predicted), sum(d$s), tolerance = 1e-8)
+  expect_equal(act_gini(fit, d), direct_lorenz_gini(p, d$s, rep(1, n)), tolerance = 1e-12)
+  # Per trial, with the trials as exposure.
+  L_t <- act_lift(fit, d, g = 5L, exposure = s + fl)
+  expect_equal(L_t$lift$lift, direct_lift(p, d$s, m, m * p, 5L)$lift, tolerance = 1e-12)
+  expect_equal(act_gini(fit, d, exposure = s + fl), direct_lorenz_gini(p, d$s, m),
+               tolerance = 1e-12)
+})

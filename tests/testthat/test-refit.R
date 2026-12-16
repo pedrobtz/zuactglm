@@ -201,3 +201,30 @@ test_that("a dropped term does not shift the refit's later terms (#38)", {
                tolerance = 1e-8)
   expect_identical(vapply(rf$fit$terms, function(tm) deparse(tm$f), ""), c("b", "c"))
 })
+
+test_that("act_refit() of a penalised cbind() fit equals glm() on the collapsed design (#59)", {
+  withr::local_seed(59)
+  n <- 600L
+  x <- rnorm(n)
+  a <- factor(sample(letters[1:4], n, TRUE))
+  m <- rpois(n, 5) + 1
+  s <- rbinom(n, m, plogis(-0.5 + 0.7 * x + 0.5 * (a == "c")))
+  d <- data.frame(s, fl = m - s, x, a, pw = runif(n, 0.5, 2))
+  fit <- act_fit(cbind(s, fl) ~ t_linear(x) + t_nominal(a, penalty = "lasso"),
+                 family = binomial(), data = d, weights = pw, lambda = 20)
+  st <- fit$structure[[2]]
+  lv <- setdiff(st$levels, st$base)
+  zero <- lv[abs(fit$coefficients[paste("a", lv)]) <= 1e-8]
+  expect_length(zero, 1L) # one level merged with the base, two kept
+  r <- act_refit(fit)
+  # Oracle: glm() with the zero level merged with the base.
+  d$a2 <- relevel(factor(ifelse(d$a %in% zero, st$base, as.character(d$a))), st$base)
+  g <- glm(cbind(s, fl) ~ x + a2, family = binomial(), data = d, weights = pw,
+           control = glm.control(epsilon = 1e-14, maxit = 100))
+  expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8)
+  expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8)
+  expect_equal(r$fit$deviance, g$deviance, tolerance = 1e-8)
+  # The relativities, which go through the refit, read the same groups.
+  rel <- act_relativities(fit, "a")
+  expect_equal(rel$merged_with_base, rel$level %in% zero)
+})

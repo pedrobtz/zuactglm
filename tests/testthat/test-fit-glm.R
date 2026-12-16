@@ -87,3 +87,50 @@ test_that("an integer linear column fits as its double (#34)", {
   expect_identical(unname(f_i$coefficients), unname(f_d$coefficients))
   expect_identical(predict(f_i, d), predict(f_d, d))
 })
+
+test_that("a cbind() binomial response multiplies the prior weights by its trials (#59)", {
+  # The issue's reproduction, plus rows with no trials, which glm() gives
+  # weight 0 and the fit drops and counts.
+  withr::local_seed(6)
+  n <- 500L
+  x <- rnorm(n)
+  m <- rpois(n, 5) + 1
+  s <- rbinom(n, m, plogis(-0.5 + 0.7 * x))
+  d <- data.frame(s, fl = m - s, x, pw = runif(n, 0.5, 2))
+  d$s[1:3] <- 0
+  d$fl[1:3] <- 0
+  ctl <- glm.control(epsilon = 1e-14, maxit = 100)
+  # glm() warns of nothing here: the counts are integers.
+  f_w <- expect_no_warning(act_fit(cbind(s, fl) ~ t_linear(x), family = binomial(),
+                                   data = d, weights = pw))
+  g_w <- glm(cbind(s, fl) ~ x, family = binomial(), data = d, weights = pw, control = ctl)
+  f_1 <- expect_no_warning(act_fit(cbind(s, fl) ~ t_linear(x), family = binomial(), data = d))
+  g_1 <- glm(cbind(s, fl) ~ x, family = binomial(), data = d, control = ctl)
+  for (cs in list(list(f_w, g_w), list(f_1, g_1))) {
+    expect_equal(unname(coef(cs[[1]])), unname(coef(cs[[2]])), tolerance = 1e-8)
+    expect_equal(cs[[1]]$deviance, cs[[2]]$deviance, tolerance = 1e-8)
+    expect_identical(cs[[1]]$dropped, 3L)
+    expect_equal(cs[[1]]$weight_sum, sum(cs[[2]]$prior.weights), tolerance = 1e-12)
+  }
+  # quasibinomial() reads the response the same way.
+  f_q <- act_fit(cbind(s, fl) ~ t_linear(x), family = quasibinomial(), data = d, weights = pw)
+  expect_equal(unname(coef(f_q)), unname(coef(g_w)), tolerance = 1e-8)
+  # A proportion with fractional weights gets glm()'s warnings, once each,
+  # whatever the engine's own starts, and a path of cold starts adds none.
+  warnings_of <- function(expr) {
+    seen <- character(0)
+    withCallingHandlers(expr, warning = function(w) {
+      seen <<- c(seen, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+    seen
+  }
+  d$prop <- d$s / m
+  ref <- warnings_of(glm(prop ~ x, family = binomial(), data = d, weights = pw))
+  expect_length(ref, 1L)
+  expect_identical(warnings_of(act_fit(prop ~ t_linear(x), family = binomial(), data = d,
+                                       weights = pw)), ref)
+  expect_identical(warnings_of(act_fit(prop ~ t_linear(x, penalty = "lasso"),
+                                       family = binomial(), data = d, weights = pw,
+                                       lambda = "path", nlambda = 3L)), ref)
+})

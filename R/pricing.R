@@ -101,15 +101,19 @@ act_relativities <- function(fit, term, interval = "refit") {
 # exposure (predict(type = "response"), the offset left out), the expected
 # count with the fit's offset evaluated on data, the observed response and
 # the exposure. Exposure is the caller's, or exp(offset) for a log link with
-# an offset, or 1 per row; the fit's weights are never exposure.
+# an offset, or 1 per row; the fit's weights are never exposure. A row's
+# observed response is its total, the successes of a cbind() response,
+# whose expected total is the trials times the expected proportion (#59).
 act_holdout <- function(fit, data, exposure) {
   n <- nrow(data)
   env <- act_call_env(fit)
   eta <- stats::predict(fit, data, type = "link")
   off <- if (is.null(fit$call$offset)) rep(0, n) else
     rep_len(as.numeric(eval(fit$call$offset, data, env)), n)
-  y <- as.numeric(eval(fit$formula[[2]], data, env))
-  if (length(y) != n || any(!is.finite(y)))
+  resp <- act_response(eval(fit$formula[[2]], data, env), rep(1, n), fit$family,
+                       domain = FALSE)
+  y <- as.numeric(resp$total)
+  if (any(!is.finite(y)))
     abort_data("the response must be finite, one value per row of data")
   if (is.null(exposure)) {
     exposure <- if (identical(fit$family$link, "log") && !is.null(fit$call$offset))
@@ -118,7 +122,7 @@ act_holdout <- function(fit, data, exposure) {
   if (!is.numeric(exposure) || length(exposure) != n || any(!is.finite(exposure)) ||
       any(exposure < 0) || !(sum(exposure) > 0))
     abort_data("exposure must be finite, non-negative, one value per row, with a positive total")
-  list(rate = fit$family$linkinv(eta), expected = fit$family$linkinv(eta + off),
+  list(rate = fit$family$linkinv(eta), expected = resp$trials * fit$family$linkinv(eta + off),
        y = y, exposure = as.numeric(exposure))
 }
 
@@ -140,7 +144,10 @@ act_exposure_arg <- function(expr, data, env) {
 #' log-link fit with an offset (the usual `offset = log(exposure)`), and 1
 #' per row for any other fit. The fit's weights are not exposure. The
 #' response is taken as each row's total (a claim count or amount), and
-#' `predicted` is the expected total, offset included.
+#' `predicted` is the expected total, offset included. For a binomial
+#' response `cbind(successes, failures)` that total is the successes and
+#' `predicted` the trials times the predicted probability; pass
+#' `exposure = successes + failures` for rates per trial.
 #'
 #' @param fit an [act_fit()] object.
 #' @param data data frame scored with [predict.act_fit()]; the response and

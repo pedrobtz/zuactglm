@@ -47,6 +47,34 @@ act_collect_batches <- function(source) {
   do.call(rbind, batches)
 }
 
+# The response and prior weights the engine reads, from the response as
+# given and the prior weights, for act_fit(), act_refit() and the holdout
+# of act_lift() and act_gini() (#59). A two-column binomial response
+# cbind(successes, failures) is read as binomial()$initialize reads it: the
+# proportion of successes, its trials multiplied into the prior weights,
+# and a row with no trials at proportion 0 and weight 0, which the fit drops
+# and counts. total is each row's own total, the successes of a cbind()
+# response, and trials is 1 per row for a one-column response. With domain,
+# the family's initialize runs once on the response as given, as glm()
+# runs it, with the rows the fit drops at weight 0, so its warnings are
+# glm()'s; quiet mutes them for data a fit has already read.
+act_response <- function(y, weights, family, domain = TRUE, quiet = FALSE) {
+  n <- length(weights)
+  two <- is.matrix(y) && ncol(y) == 2L
+  if (two) {
+    if (!is.numeric(y) || nrow(y) != n || anyNA(y))
+      abort_data("a cbind(successes, failures) response must be numeric counts without missing values, one row per row of data")
+  } else if (!is.numeric(y) || length(y) != n || anyNA(y)) {
+    abort_data("the response must be a numeric vector without missing values")
+  }
+  if (domain)
+    act_initialize(family, y, ifelse(is.finite(weights) & weights > 0, weights, 0), quiet)
+  if (!two) return(list(y = y, weights = weights, total = y, trials = rep(1, n)))
+  trials <- y[, 1L] + y[, 2L]
+  list(y = ifelse(trials == 0, 0, y[, 1L] / trials), weights = weights * trials,
+       total = y[, 1L], trials = trials)
+}
+
 # A nominal term's factor, through the refit's level map when it has one: a
 # refit's collapsed fused or lasso-merged term maps each raw level to its
 # group, so the refit scores raw data (#30). A raw level the map lacks is
@@ -702,7 +730,9 @@ act_groups <- function(fit) {
 #'   rows each time.
 #' @param offset offset on the link scale, e.g. `log(exposure)`.
 #' @param weights prior weights. Rows with zero weight or a non-finite offset
-#'   are dropped and counted in the fit.
+#'   are dropped and counted in the fit. For a binomial response
+#'   `cbind(successes, failures)` the trials multiply the prior weights, as
+#'   in [stats::glm()], so a row with no trials is dropped too.
 #' @param max_coef maximum number of coefficients, counted after empty
 #'   levels are removed, refused with `zuactglm_error_size` before any
 #'   allocation.
@@ -752,13 +782,6 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   n <- nrow(data)
   y <- eval(formula[[2]], data, env)
   weights_call <- substitute(weights)
-  weights <- NULL
-  if (is.matrix(y) && ncol(y) == 2L) { # binomial cbind(success, failure)
-    if (is.null(weights_call)) weights <- y[, 2L] + y[, 1L]
-    y <- y[, 1L] / (y[, 1L] + y[, 2L])
-  }
-  if (!is.numeric(y) || length(y) != n || anyNA(y))
-    abort_data("the response must be a numeric vector without missing values")
   offset_call <- substitute(offset)
   if (is.null(offset_call)) {
     offset <- rep(0, n)
@@ -768,12 +791,16 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
       abort_data("offset must be numeric, one per row")
   }
   if (is.null(weights_call)) {
-    if (is.null(weights)) weights <- rep(1, n) # else set from the cbind response
+    weights <- rep(1, n)
   } else {
     weights <- eval(weights_call, data, env)
     if (!is.numeric(weights) || length(weights) != n || anyNA(weights))
       abort_data("weights must be numeric, one per row")
   }
+  # A cbind() response's trials are multiplied into the prior weights (#59).
+  resp <- act_response(y, weights, family)
+  y <- resp$y
+  weights <- resp$weights
   group_call <- substitute(group)
   group_vec <- if (is.null(group_call)) NULL else {
     g <- eval(group_call, data, env)

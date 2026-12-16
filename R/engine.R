@@ -23,16 +23,26 @@ act_resolve_threads <- function(threads) {
   max(1L, min(as.integer(threads), cap))
 }
 
+# The family's starting means, from its initialize evaluated as glm.fit()
+# evaluates it. The engine reads a cbind() response as proportions with the
+# trials in the weights (#59), where a binomial's initialize warns of
+# non-integer successes that glm() would not; act_response() has already run
+# it once on the response as given, as glm() does, so quiet mutes the
+# engine's own calls.
+act_initialize <- function(family, y, weights, quiet = TRUE) {
+  env <- new.env(parent = baseenv())
+  env$y <- y; env$weights <- weights; env$nobs <- NROW(y)
+  env$etastart <- NULL; env$mustart <- NULL; env$start <- NULL
+  env$family <- family
+  if (quiet) suppressWarnings(eval(family$initialize, env)) else eval(family$initialize, env)
+  env$mustart
+}
+
 # Intercept-only IRLS: returns the null fit's IRLS weights (the exposure
 # shares π of §6.4) and fitted values. Not converging in maxit steps is an
 # error, as for every iteration limit (D12, #37).
 act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
-  init_env <- new.env(parent = baseenv())
-  init_env$y <- yk; init_env$weights <- wk; init_env$nobs <- length(yk)
-  init_env$etastart <- NULL; init_env$mustart <- NULL; init_env$start <- NULL
-  init_env$family <- family
-  eval(family$initialize, init_env)
-  eta <- family$linkfun(init_env$mustart)
+  eta <- family$linkfun(act_initialize(family, yk, wk))
   converged <- FALSE
   for (it in seq_len(maxit)) {
     mu <- family$linkinv(eta)
@@ -308,15 +318,11 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       cold <- !is.finite(dev)
     }
     if (cold) {
-      init_x <- new.env(parent = baseenv())
-      init_x$y <- yk_x; init_x$weights <- wk_x; init_x$nobs <- length(yk_x)
-      init_x$etastart <- NULL; init_x$mustart <- NULL; init_x$start <- NULL
-      init_x$family <- family
-      eval(family$initialize, init_x)
-      eta <- family$linkfun(init_x$mustart)
+      mustart <- act_initialize(family, yk_x, wk_x)
+      eta <- family$linkfun(mustart)
       mu0 <- family$linkinv(eta)
       bad <- !is.finite(mu0) | mu0 <= 0
-      if (any(bad)) eta[bad] <- family$linkfun(pmax(init_x$mustart, .Machine$double.eps))[bad]
+      if (any(bad)) eta[bad] <- family$linkfun(pmax(mustart, .Machine$double.eps))[bad]
       mu <- family$linkinv(eta)
       dev <- pen(beta, sum(family$dev.resids(yk_x, mu, wk_x)))
     }
