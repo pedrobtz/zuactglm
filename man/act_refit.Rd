@@ -9,7 +9,8 @@ act_refit(fit, data = NULL)
 \arguments{
 \item{fit}{an \code{act_fit} object with \code{lambda > 0}.}
 
-\item{data}{optional data frame; defaults to the fit's training data.}
+\item{data}{optional data frame; defaults to the fit's training data (the
+data frame, or the batch source, the fit was called with).}
 }
 \value{
 An \code{act_refit} object: \code{coefficients}, \code{se}, \code{vcov}, the underlying
@@ -23,4 +24,11 @@ dropped — and refits without penalty, so the published relativities are
 unshrunk maximum-likelihood estimates on the chosen grouping (D5).
 Standard errors are Wald from the refit's Hessian (Pearson dispersion for
 gaussian, gamma and Tweedie).
+}
+\details{
+The refit's collapsed terms map each raw level to its group, so
+\code{predict()} on the refit's \code{fit} scores raw data. For a streamed fit the
+batch source is called again and read through the same path as the fit
+(D6); a source that cannot be read again, or that no longer gives the
+fit's kept rows, is refused with \code{zuactglm_error_data}.
 }

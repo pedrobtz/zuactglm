@@ -33,7 +33,11 @@ act_fit(
 \code{Gamma()}) or \code{\link[=act_tweedie]{act_tweedie()}}. A Tweedie power of \code{NULL} is chosen by
 profile likelihood over a grid on (1, 2) (D9).}
 
-\item{data}{data frame the terms and offset are evaluated in.}
+\item{data}{data frame the terms and offset are evaluated in, or a
+function returning a list of batches (data frames, or arrow record
+batches when zuarrow is installed). \code{\link[=act_refit]{act_refit()}}, \code{\link[=act_relativities]{act_relativities()}}
+and \code{\link[=act_tariff]{act_tariff()}} call the function again, so it must yield the same
+rows each time.}
 
 \item{offset}{offset on the link scale, e.g. \code{log(exposure)}.}
 
