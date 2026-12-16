@@ -39,3 +39,51 @@ test_that("a negative bound on a rising slope holds it at exactly 0, the fit wit
   expect_gt(coef(free)[["x"]], 0.3)
   expect_kkt(fit)
 })
+
+test_that("every act_fit() of the tests goes through the independent oracle (#91)", {
+  # setup-kkt.R binds act_fit to the checked wrapper for the whole run, in
+  # the namespace the tests and the package's own calls resolve it from.
+  expect_identical(act_fit, checked_act_fit)
+  expect_identical(get("act_fit", envir = asNamespace("zuactglm")), checked_act_fit)
+  d <- fit_fixture(300L, 91L)
+  fit <- act_fit(y ~ t_nominal(a, penalty = "lasso") + t_linear(x, penalty = "ridge"),
+                 family = poisson(), offset = log(exposure), data = d, lambda = 0.5)
+  expect_s3_class(fit, "act_fit")
+  # The fit's call is the caller's, so its data are found again (D37).
+  expect_identical(fit$call_env, environment())
+})
+
+test_that("the oracle rebuilds the gradient from the data, not from the fit's stored system (#91)", {
+  withr::local_seed(91)
+  d <- fit_fixture(500L, 91L)
+  d$o <- factor(d$b, levels = LETTERS[1:4], ordered = TRUE)
+  d$y <- stats::rpois(nrow(d), d$exposure * exp(-1 + 0.4 * d$x + 0.2 * as.integer(d$o)))
+  fit <- act_fit(y ~ t_nominal(a, penalty = "lasso") + t_linear(x, penalty = "ridge") +
+                   t_fused(o, monotone = "increasing") + t_spline(v, df = 5),
+                 family = poisson(), offset = log(exposure), data = d, lambda = 0.3)
+  base <- kkt_check(fit)
+  expect_true(base$names_ok)
+  expect_lt(base$rel, 1e-6)
+  expect_lt(base$unit_diff, 1e-6)
+  # The stored system is the solver's own; altering it changes nothing the
+  # oracle reads.
+  stored <- fit
+  stored$hessian[] <- 0; stored$rhs[] <- 1; stored$lasso[] <- 0; stored$ridge[] <- 0
+  stored$quad <- NULL; stored$lower[] <- -Inf; stored$upper[] <- Inf
+  expect_identical(kkt_check(stored), base)
+  # A fit that minimises another λ, or with a coefficient moved, is not
+  # optimal for the model; unit weights other than §6.4's are seen.
+  other <- fit; other$lambda <- 2 * fit$lambda
+  expect_gt(kkt_check(other)$rel, 1e-3)
+  moved <- fit; moved$coefficients[["x"]] <- moved$coefficients[["x"]] * (1 + 1e-4)
+  expect_gt(kkt_check(moved)$rel, 1e-5)
+  scaled <- fit; scaled$scale_weights <- scaled$scale_weights * 2
+  expect_gt(kkt_check(scaled)$unit_diff, 0.4)
+  # A step against the monotone bound is infeasible, however small.
+  st <- fit$structure[[3]]
+  lv <- setdiff(st$levels, st$base)
+  bad <- fit
+  bad$coefficients[[paste0("o ", lv[length(lv)])]] <-
+    bad$coefficients[[paste0("o ", lv[length(lv) - 1L])]] - 1e-6
+  expect_identical(kkt_check(bad)$rel, Inf)
+})

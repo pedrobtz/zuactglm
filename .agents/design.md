@@ -536,7 +536,17 @@ Oracles, not coverage:
 - **Optimality.** Every fit checks its own Karush–Kuhn–Tucker
   conditions: for each coordinate, the gradient of the deviance is
   inside the subdifferential of the penalty, respecting bounds. This
-  oracle needs no other software and runs on every test fit.
+  oracle needs no other software and runs on every test fit. (2026-12-16,
+  #91:) the test oracle shares nothing with the fit's stored system: it
+  rebuilds the design from the call's data and the fit's levels, knots and
+  cells, the gradient from the family's own functions, the §6.4 unit
+  weights from an intercept-only `glm.fit()`, and the penalty and bounds
+  from §5.1, §6.4 and D30, on each fused step and monotone-spline
+  difference; a test-run binding of `act_fit()` applies it to every fit a
+  test makes, except one read from a batch source, which D7 makes the
+  in-memory fit, as reading the source again would change what the test
+  counts. Reason: a check of the stored quadratic passed a penalty or a
+  bound the solver used wrongly but consistently (#88).
 - **No penalty.** With every penalty off, coefficients match
   `stats::glm()` to 1e-8 relative on Poisson, gamma and binomial, and
   `glm()` with a Tweedie family from `statmod` on Tweedie (in the CI
