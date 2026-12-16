@@ -14,8 +14,8 @@ d <- fremtpl2_prepare(raw$freq)
 train <- d[act_folds(d$IDpol, k = 5) != 1, ]
 
 # The λ the README's five-fold cross-validation chose on the same training
-# rows (README.Rmd, chunk "frequency").
-lambda <- 14.80487
+# rows (README.Rmd, chunk "frequency"), as printed there.
+lambda <- 34.44863
 fit <- act_fit(fremtpl2_formula, family = poisson(), offset = log(Exposure),
                data = train, lambda = lambda, inner_maxit = fremtpl2_inner_maxit)
 
