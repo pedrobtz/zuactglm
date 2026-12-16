@@ -117,3 +117,37 @@ test_that("λ_max of a fused term is taken in the δ basis (#35)", {
                 label = sprintf("every level at the base at λ_max, monotone %s", mono))
   }
 })
+
+test_that("the Tweedie profile fits get the call's threads and batch_size (#51)", {
+  withr::local_options(zuactglm.batch_size = 1500L)
+  withr::local_seed(51)
+  n <- 300
+  d <- data.frame(x = rnorm(n), g = factor(sample(letters[1:4], n, TRUE)))
+  d$y <- ifelse(runif(n) < 0.5, 0, rgamma(n, 2, 1))
+  engine <- zuactglm:::act_engine
+  seen <- list()
+  testthat::local_mocked_bindings(act_engine = function(...) {
+    a <- list(...)
+    seen[[length(seen) + 1L]] <<- a[c("threads", "batch_size")]
+    engine(...)
+  })
+  fit <- act_fit(y ~ t_linear(x) + t_nominal(g), act_tweedie(NULL), data = d,
+                 threads = 2L)
+  # Seven grid fits and the final fit all get the same values.
+  expect_length(seen, length(fit$tweedie$grid) + 1L)
+  for (s in seen) {
+    expect_identical(s$threads, 2L)
+    expect_identical(s$batch_size, 1500L)
+  }
+})
+
+test_that("a Tweedie profile fit is identical at threads = 2 and threads = 1 (#51)", {
+  withr::local_seed(52)
+  n <- 3000
+  d <- data.frame(x = rnorm(n), g = factor(sample(letters[1:4], n, TRUE)))
+  d$y <- ifelse(runif(n) < 0.5, 0, rgamma(n, 2, 1))
+  f1 <- act_fit(y ~ t_linear(x) + t_nominal(g), act_tweedie(NULL), data = d, threads = 1L)
+  f2 <- act_fit(y ~ t_linear(x) + t_nominal(g), act_tweedie(NULL), data = d, threads = 2L)
+  expect_identical(f2$coefficients, f1$coefficients)
+  expect_identical(f2$tweedie, f1$tweedie)
+})

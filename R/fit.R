@@ -708,12 +708,14 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   # A Tweedie power of NULL is chosen by profile likelihood over a grid on
   # (1, 2); the grid and the chosen value are stored in the fit (D9).
   tweedie <- NULL
+  batch_size <- getOption("zuactglm.batch_size", 4096L)
   if (identical(family$family, "Tweedie") && is.null(family$power)) {
     grid <- seq(1.1, 1.9, by = 0.1)
     lls <- vapply(grid, function(p) {
       f <- act_engine(terms, act_tweedie(p), y, data, offset, weights, env,
                       lambda = 0, max_coef = max_coef, maxit = maxit, tol = tol,
-                      inner_maxit = inner_maxit, inner_tol = inner_tol)
+                      inner_maxit = inner_maxit, inner_tol = inner_tol,
+                      threads = threads, batch_size = batch_size)
       # The fit's own means: its terms, the fixed ones included, and the
       # offset (#43).
       enc <- act_encode(f$terms, f$structure, data, env, rep(0, n), rep(1, n))
@@ -731,7 +733,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     nlambda = nlambda, lambda.min.ratio = lambda.min.ratio,
                     group = group_vec, k = k, rule = rule, start = start,
                     threads = threads,
-                    batch_size = getOption("zuactglm.batch_size", 4096L),
+                    batch_size = batch_size,
                     call = match.call(), call_env = env)
   fit$tweedie <- tweedie
   fit$formula <- formula # the evaluated formula, even when passed as a variable

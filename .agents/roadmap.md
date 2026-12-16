@@ -587,8 +587,9 @@ mutation tested nothing and alloc-failure was red. Deviations, dated
   stack buffer that only a sanitizer sees, or a per-thread scratch offset
   that only concurrent threads could expose.
 - #49 (fits pass no memory budget, so D13's thread cap never applies in
-  `act_fit()`) is a behaviour question, not an assurance gap. It is left
-  for the coordinator to place.
+  `act_fit()`) is a behaviour question, not an assurance gap. Settled
+  2026-12-16: D13 is amended so that `max_coef` alone refuses; see
+  "After 0.1.0".
 
 ## Stage 10 — Full CI
 
@@ -683,6 +684,8 @@ blocking finding fixed.
   joint frequency and severity, Excel), as the design already defers them.
 - `zutable` input ([§3](design.md#3-position-in-the-zu-family), D18): waits
   for a `zutable` release.
+- A single memory budget for fits ([D13](design.md#13-decisions), #49): needs
+  the R-side K × K copies moved into C, as they are most of the peak.
 - `zuqp` as a second inner-problem oracle ([§9](design.md#9-testing)):
   waits for a `zuqp` release.
 
