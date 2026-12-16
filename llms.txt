@@ -28,6 +28,16 @@ You can install the development version of zuactglm from
 pak::pak("pedrobtz/zuactglm")
 ```
 
+zuarrow, which lets
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+read Arrow record batches, is optional and is on
+[r-universe](https://pedrobtz.r-universe.dev):
+
+``` r
+
+install.packages("zuarrow", repos = "https://pedrobtz.r-universe.dev")
+```
+
 ## Example
 
 `policies` is a simulated portfolio that ships with the package, with
