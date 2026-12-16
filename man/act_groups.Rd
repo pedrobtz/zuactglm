@@ -10,7 +10,9 @@ act_groups(fit)
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 }
 \value{
-A list with one data frame per fused or monotone-spline term.
+A list with one data frame per fused or monotone-spline term. A
+fused term's has \code{term}, \code{level}, \code{coefficient}, \code{group}, \code{type} and
+\code{empty}.
 }
 \description{
 For each \code{\link[=t_fused]{t_fused()}} term, the adjacent level merges: a δ set to zero by
@@ -23,4 +25,9 @@ different things to a reviewer (§6.6).
 Fused rows are in level order. \code{group} numbers the runs of adjacent
 levels with equal coefficients; \code{type} says how a level relates to its
 neighbour toward the base (\code{"base"} for the base itself).
+
+A declared level with no rows in the fit has \code{empty = TRUE} and the
+coefficient and group of the level it joined (see \code{\link[=act_fit]{act_fit()}}); the step
+that joins it is typed \code{"empty"}, as the data, not the penalty, put the
+two levels together.
 }

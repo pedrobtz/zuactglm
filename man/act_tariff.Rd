@@ -22,7 +22,10 @@ group, relativity, s.e. and refit interval — exactly what
 the kept training rows' count and total exposure (the sum of
 \code{exp(offset)} over them, so the row count when there is no offset), the
 base rate, the exported coefficients and a hash of the
-coefficient vector. The tables and base rate come from the unpenalised
+coefficient vector, and per term the levels that had no rows in the fit
+(\code{empty_levels}). Each table has a row for every level of the factor, an
+empty one priced as the level it joined (see \code{\link[=act_fit]{act_fit()}}) and flagged in
+its \code{empty} column. The tables and base rate come from the unpenalised
 refit on the selected structure (D5), so a rating engine can reprice
 from the tables alone: rate = base rate x product of the term
 relativities. That holds for a log link and factor terms only: a fit with

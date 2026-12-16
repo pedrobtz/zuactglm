@@ -1,5 +1,18 @@
 # zuactglm 0.0.0.9000
 
+* A factor level with no rows, declared but unused or left empty by dropped
+  rows, now stays in the fit and is priced as another level: an empty
+  `t_fused()` level joins the more exposed of its nearest levels with rows
+  (the base's side on a tie), and an empty `t_nominal()` level or
+  `t_inter()` cell joins the base. `fit$empty_levels` lists them,
+  `act_groups()` and `act_relativities()` flag them in a new `empty`
+  column, `act_tariff()` writes their rows and lists them in the JSON, and
+  `predict()` prices them. They used to make the solver fail or stall. A
+  cross-validation fold whose training rows lack a level joins it the same
+  way. A `base` with no rows, a term with fewer than two levels with rows,
+  and an interaction with no cell with rows outside its bases are refused
+  with `zuactglm_error_data`. The default base is now the most exposed
+  level among the rows kept (#36).
 * Coordinate descent that does not converge within `inner_maxit` sweeps is
   now `zuactglm_error_converge`, as are an IRLS line search with no descent
   step and an intercept-only fit that does not converge; each used to

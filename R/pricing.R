@@ -20,7 +20,9 @@ act_term_var <- function(fit, i) {
 #' only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
 #' errors, conditional on the selected structure. Levels merged with the
 #' base carry `merged_with_base = TRUE` and `NA` intervals — a flag, not a
-#' zero-width interval.
+#' zero-width interval. A level with no rows in the fit has `empty = TRUE`
+#' and the relativity of the level it joined (see [act_fit()]): an empty
+#' nominal level is merged with the base.
 #'
 #' @param fit an [act_fit()] object.
 #' @param term name (as deparsed in the formula) or index of a [t_nominal()]
@@ -28,7 +30,7 @@ act_term_var <- function(fit, i) {
 #' @param interval `"refit"` only, in v0.1.0 (D15).
 #' @return A data frame with one row per level: `variable`, `level`,
 #'   `relativity`, `se`, `lower`, `upper`, `group`, `base`,
-#'   `merged_with_base`.
+#'   `merged_with_base`, `empty`.
 #' @export
 act_relativities <- function(fit, term, interval = "refit") {
   if (!identical(interval, "refit"))
@@ -49,6 +51,8 @@ act_relativities <- function(fit, term, interval = "refit") {
     abort_data("act_relativities() is per level of a t_nominal() or t_fused() term")
   st <- fit$structure[[i]]
   var <- act_term_var(fit, i)
+  join <- act_join(st)
+  empty <- st$levels[unname(join) != st$levels] # priced as the level they joined (#36)
   rf <- act_refit(fit)
   b0 <- rf$coefficients[["(Intercept)"]]
   base_rate <- fit$family$linkinv(b0)
@@ -60,10 +64,11 @@ act_relativities <- function(fit, term, interval = "refit") {
     for (gg in act_groups(fit)) if (length(gg) && all(gg$term == var)) g <- gg
     grp <- g$group[match(levels, g$level)]
   } else {
-    # A level the lasso set to zero is merged with the base, as in act_refit().
+    # A level the lasso set to zero is merged with the base, as in act_refit(),
+    # and so is an empty level.
     pen <- !identical(tm$penalty, "none")
-    nz <- vapply(levels, function(lv) lv == base || !pen ||
-                   abs(fit$coefficients[[paste0(var, " ", lv)]]) > 1e-8, TRUE)
+    nz <- vapply(levels, function(lv) lv == base || (!lv %in% empty && (!pen ||
+                   abs(fit$coefficients[[paste0(var, " ", lv)]]) > 1e-8)), TRUE)
     if (!any(nz[levels != base])) nz[] <- FALSE # whole term dropped
     rep_lv <- ifelse(nz, levels, base)
     grp <- match(rep_lv, unique(rep_lv))
@@ -89,7 +94,7 @@ act_relativities <- function(fit, term, interval = "refit") {
   data.frame(variable = var, level = levels, relativity = rel, se = se_rel,
              lower = lower, upper = upper, group = grp,
              base = levels == base, merged_with_base = merged_with_base,
-             stringsAsFactors = FALSE)
+             empty = levels %in% empty, stringsAsFactors = FALSE)
 }
 
 # What lift and Gini need from data (#29): the predicted rate per unit of
@@ -356,7 +361,10 @@ act_write_csv <- function(df, file) {
 #' the kept training rows' count and total exposure (the sum of
 #' `exp(offset)` over them, so the row count when there is no offset), the
 #' base rate, the exported coefficients and a hash of the
-#' coefficient vector. The tables and base rate come from the unpenalised
+#' coefficient vector, and per term the levels that had no rows in the fit
+#' (`empty_levels`). Each table has a row for every level of the factor, an
+#' empty one priced as the level it joined (see [act_fit()]) and flagged in
+#' its `empty` column. The tables and base rate come from the unpenalised
 #' refit on the selected structure (D5), so a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
 #' relativities. That holds for a log link and factor terms only: a fit with
@@ -417,6 +425,7 @@ act_tariff <- function(fit, path) {
     coefficient_hash = act_coef_hash(rf$coefficients),
     coefficient_hash_algorithm = "FNV-1a-64 over the little-endian IEEE-754 doubles of the coefficients, in order",
     coefficients = as.list(rf$coefficients),
+    empty_levels = lapply(tables, function(t) as.list(t$level[t$empty])),
     tables = tables
   )
   fj <- file.path(path, "tariff.json")

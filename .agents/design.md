@@ -341,14 +341,18 @@ the chosen value stored in the fit (D9).
 
 `offset` is on the link scale, so exposure enters as `log(exposure)`;
 `weights` are prior weights. Rows with zero exposure or zero weight are
-dropped and counted in the fit's summary, never silently.
+dropped and counted in the fit's summary, never silently. A declared
+factor level left with no rows stays in the fit and is priced as another
+level by a fixed rule, listed in the fit like the dropped rows (D25).
 
 ### 6.3 Base levels
 
 The base of a factor is its most-exposed level unless `base =` says
 otherwise, as pricing convention prefers, so relativities are read
 against the largest segment. Merging never moves the base: a level
-merged with the base gets relativity 1.
+merged with the base gets relativity 1. Exposure here is the sum of the
+prior weights over the kept rows, and the base must have rows: a
+`base =` naming an empty level is `zuactglm_error_data` (D25).
 
 ### 6.4 Penalty scaling
 
@@ -648,6 +652,40 @@ Marked **(M)** when the maintainer decided it in the conversation and
   scaled to target × 8 / c. Reason: §12 asks for
   the targets "scaled to its core count" without saying how, and threads
   divide the accumulation's time by the core count at best.
+- **D25 (M, 2026-12-16).** Empty factor levels (#36). Every declared level
+  of a factor term stays in the fit's structure. A level with no kept rows
+  (after the drops of §6.2) is taken out of estimation before encoding by
+  a fixed rule, applied through the term's level map (the machinery of
+  D23), so the C core never sees it, K is counted without it (§4.5) and a
+  streamed fit is the in-memory fit to the bit. The rule: an empty
+  `t_nominal()` level, and an empty `t_inter()` cell, joins the base
+  (relativity 1); a maximal run of consecutive empty `t_fused()` levels
+  joins one level, the nearest level with rows below or above the run,
+  whichever is more exposed (exposure as for the base, §6.3: the prior
+  weights of its kept rows), the one on the base's side when the two are
+  equal, and the only one when the run ends the level order. An
+  interaction is coded by cell for this, so an empty cell is not a
+  column. The fit lists the empty levels per term in `empty_levels`;
+  `act_groups()` flags them (column `empty`) and types the step that joins
+  one `"empty"`; `act_relativities()` flags them (column `empty`, and an
+  empty nominal level is `merged_with_base`); `act_tariff()` writes a row
+  for every declared level, an empty one priced as the level it joined,
+  and records them in the JSON (`empty_levels`); `predict()` gives a row
+  at an empty level the value of the level it joined. A `base =` naming an
+  empty level, a nominal or fused term with fewer than two levels with
+  rows, and an interaction with no cell with rows outside its bases are
+  `zuactglm_error_data`; a single-level term is not dropped, as the design
+  never said it would be. In cross-validation a level with rows that has
+  none in a fold's training rows joins by the same rule in that fold, by
+  the fold's exposure, while the §6.4 weights stay the full data's; the
+  join is held by fixing solver coordinates at zero (the joined level's
+  own coefficient, or for a split-coded fused term the step inside the
+  joined group), and the fold's validation rows are scored at the joined
+  level. A fold whose training rows lack a term's base is refused, as the
+  term cannot be estimated against it. Reason: dropping the level leaves
+  the tariff unable to price a band a rating engine will see, and
+  `predict()` refuses it; letting the penalty set the value is not
+  identified, and coordinate descent stalls along the flat direction.
 - **D26 (C, 2026-12-16).** Inner convergence (#37). The inner solver
   reports whether coordinate descent met `inner_tol` (no coefficient moving
   by more than it in a sweep) within `inner_maxit` sweeps, and a step that

@@ -70,15 +70,99 @@ act_codes <- function(f, levels, base) {
   code
 }
 
-# The base of a factor is its most-exposed level unless base = says otherwise.
-act_base <- function(f, levels, weights, base) {
+# Rows and prior weight per declared level over the kept rows. A level with
+# no kept row is empty (#36).
+act_level_weights <- function(f, levels, keep, weights) {
+  idx <- factor(match(as.character(f[keep]), levels), levels = seq_along(levels))
+  w <- tapply(weights[keep], idx, sum)
+  w[is.na(w)] <- 0
+  list(n = tabulate(idx, nbins = length(levels)), w = unname(as.vector(w)))
+}
+
+# The base of a factor is its most-exposed level unless base = says otherwise,
+# and it must have rows (§6.3, #36). ex is act_level_weights() of the factor.
+act_base <- function(levels, ex, base, what) {
   if (!is.null(base)) {
     if (!base %in% levels) abort_data("base level is not a level of the factor")
+    if (ex$n[match(base, levels)] == 0L)
+      abort_data(sprintf("the base level %s of %s has no rows", base, what))
     return(base)
   }
-  exposure <- tapply(weights, as.character(f), sum)
-  exposure[is.na(exposure)] <- 0
-  levels[which.max(exposure[levels])]
+  levels[which.max(ex$w)]
+}
+
+# Where each declared level is estimated (D25, #36), as a map from level to
+# level: a level with rows is its own. An empty nominal level joins the base.
+# A maximal run of empty fused levels joins one neighbour: the more exposed
+# of the nearest levels with rows on either side of the run, the one toward
+# the base on a tie, or the only neighbour at an end of the order.
+act_join_levels <- function(kind, levels, base, ex) {
+  join <- stats::setNames(levels, levels)
+  empty <- ex$n == 0L
+  if (!any(empty)) return(join)
+  if (kind != "fused") {
+    join[empty] <- base
+    return(join)
+  }
+  p <- match(base, levels)
+  runs <- rle(empty)
+  ends <- cumsum(runs$lengths)
+  starts <- ends - runs$lengths + 1L
+  for (r in which(runs$values)) {
+    i <- starts[r]
+    j <- ends[r]
+    below <- if (i > 1L) i - 1L else NA_integer_
+    above <- if (j < length(levels)) j + 1L else NA_integer_
+    to <- if (is.na(below)) above
+          else if (is.na(above)) below
+          else if (ex$w[below] > ex$w[above]) below
+          else if (ex$w[above] > ex$w[below]) above
+          else if (p < i) below else above
+    join[i:j] <- levels[to]
+  }
+  join
+}
+
+# A factor term's level map; a structure without one estimates every level.
+act_join <- function(st) {
+  if (is.null(st$join)) stats::setNames(st$levels, st$levels) else st$join
+}
+
+# The levels a factor term estimates, in level order: those with rows.
+act_est_levels <- function(st) {
+  st$levels[unname(act_join(st)) == st$levels]
+}
+
+# The cells of an interaction against its bases, in the C core's order
+# (left level major), and those the fit estimates (the ones with rows).
+act_inter_keys <- function(st) {
+  paste(rep(setdiff(st$levels_f, st$base_f), each = length(st$levels_g) - 1L),
+        rep(setdiff(st$levels_g, st$base_g), times = length(st$levels_f) - 1L),
+        sep = ":")
+}
+act_inter_cells <- function(st) {
+  if (is.null(st$cells)) seq_len((length(st$levels_f) - 1L) * (length(st$levels_g) - 1L))
+  else st$cells
+}
+
+# The declared levels with no kept rows (cells, for an interaction), one
+# entry per factor term, named by the term (#36).
+act_empty_levels <- function(terms, structure) {
+  out <- list()
+  for (i in seq_along(terms)) {
+    tm <- terms[[i]]
+    st <- structure[[i]]
+    if (tm$kind %in% c("nominal", "fused")) {
+      join <- act_join(st)
+      out <- c(out, stats::setNames(list(names(join)[unname(join) != names(join)]),
+                                    deparse(tm$f)))
+    } else if (tm$kind == "inter") {
+      keys <- act_inter_keys(st)
+      out <- c(out, stats::setNames(list(keys[setdiff(seq_along(keys), act_inter_cells(st))]),
+                                    paste(deparse(tm$f), deparse(tm$g), sep = ":")))
+    }
+  }
+  out
 }
 
 # Build the encoded design for the kept rows. When structure is given (from a
@@ -114,29 +198,36 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       specs[[length(specs) + 1L]] <- list(
         kind = "linear", name = deparse(tm$x), values = x[keep],
         penalty = tm$penalty, weight = tm$weight, bound = tm$bound)
-    } else if (tm$kind == "nominal") {
-      f <- act_term_factor(tm, data, env, "a nominal term")
+    } else if (tm$kind %in% c("nominal", "fused")) {
+      if (tm$kind == "nominal") {
+        f <- act_term_factor(tm, data, env, "a nominal term")
+      } else {
+        f <- act_factor(eval(tm$f, data, env), "a fused term")
+        if (!is.ordered(f)) f <- factor(f, levels = levels(f), ordered = TRUE)
+      }
       levels <- if (is.null(st)) levels(f) else st$levels
       if (!is.null(st) && any(!as.character(f) %in% c(levels, NA)))
         abort_data(sprintf("newdata has a level unseen in the fit: %s", deparse(tm$f)))
-      base <- if (is.null(st)) act_base(f, levels, weights, tm$base) else st$base
-      struct[[i]] <- list(kind = "nominal", levels = levels, base = base)
-      specs[[length(specs) + 1L]] <- list(
-        kind = "nominal", name = deparse(tm$f), levels = levels, base = base,
-        codes = act_codes(f[keep], levels, base), penalty = tm$penalty, weight = tm$weight)
-    } else if (tm$kind == "fused") {
-      f <- act_factor(eval(tm$f, data, env), "a fused term")
-      if (!is.ordered(f)) f <- factor(f, levels = levels(f), ordered = TRUE)
-      levels <- if (is.null(st)) levels(f) else st$levels
-      if (!is.null(st) && any(!as.character(f) %in% c(levels, NA)))
-        abort_data(sprintf("newdata has a level unseen in the fit: %s", deparse(tm$f)))
-      base <- if (is.null(st)) act_base(f, levels, weights, tm$base) else st$base
-      struct[[i]] <- list(kind = "fused", levels = levels, base = base,
-                          monotone = tm$monotone)
-      specs[[length(specs) + 1L]] <- list(
-        kind = "fused", name = deparse(tm$f), levels = levels, base = base,
-        codes = act_codes(f[keep], levels, base), monotone = tm$monotone,
-        penalty = tm$penalty, weight = tm$weight)
+      # Every declared level stays in the structure; one with no kept rows
+      # is estimated as the level the rule joins it to, through the level
+      # map, so the C core never sees it (D25, #36).
+      if (is.null(st)) {
+        what <- sprintf("the %s term %s", tm$kind, deparse(tm$f))
+        ex <- act_level_weights(f, levels, keep, weights)
+        if (sum(ex$n > 0L) < 2L) abort_data(sprintf("%s has fewer than two levels with rows", what))
+        base <- act_base(levels, ex, tm$base, what)
+        join <- act_join_levels(tm$kind, levels, base, ex)
+      } else {
+        base <- st$base
+        join <- act_join(st)
+      }
+      est <- levels[unname(join) == levels]
+      struct[[i]] <- list(kind = tm$kind, levels = levels, base = base, join = join)
+      if (tm$kind == "fused") struct[[i]]$monotone <- tm$monotone
+      spec <- list(kind = tm$kind, name = deparse(tm$f), levels = est, base = base,
+                   codes = act_codes(unname(join[as.character(f[keep])]), est, base))
+      if (tm$kind == "fused") spec$monotone <- tm$monotone
+      specs[[length(specs) + 1L]] <- c(spec, list(penalty = tm$penalty, weight = tm$weight))
     } else if (tm$kind == "spline") {
       x <- eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a spline term is one numeric column")
@@ -184,15 +275,31 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       if (!is.null(st) && (any(!as.character(f) %in% c(lf, NA)) ||
                            any(!as.character(g) %in% c(lg, NA))))
         abort_data("newdata has a level unseen in the fit")
-      bf <- if (is.null(st)) act_base(f, lf, weights, NULL) else st$base_f
-      bg <- if (is.null(st)) act_base(g, lg, weights, NULL) else st$base_g
+      name <- paste(deparse(tm$f), deparse(tm$g), sep = ":")
+      what <- sprintf("the interaction %s", name)
+      bf <- if (is.null(st)) act_base(lf, act_level_weights(f, lf, keep, weights), NULL, what)
+            else st$base_f
+      bg <- if (is.null(st)) act_base(lg, act_level_weights(g, lg, keep, weights), NULL, what)
+            else st$base_g
+      # One code per cell with rows, numbered in the C core's cell order; a
+      # cell with no kept rows joins the base, so it is never a column (D25,
+      # #36). With every cell present the codes are the core's cell indices.
+      left <- act_codes(f[keep], lf, bf)
+      right <- act_codes(g[keep], lg, bg)
+      cell <- ifelse(left > 0L & right > 0L, (left - 1L) * (length(lg) - 1L) + right, 0L)
+      cells <- if (is.null(st)) {
+        which(tabulate(cell, nbins = (length(lf) - 1L) * (length(lg) - 1L)) > 0L)
+      } else act_inter_cells(st)
+      if (!length(cells))
+        abort_data(sprintf("%s has no cell with rows outside its base levels", what))
+      codes <- match(cell, cells)
+      codes[is.na(codes)] <- 0L
       struct[[i]] <- list(kind = "inter", levels_f = lf, levels_g = lg,
-                          base_f = bf, base_g = bg)
+                          base_f = bf, base_g = bg, cells = cells)
       specs[[length(specs) + 1L]] <- list(
-        kind = "inter", name = paste(deparse(tm$f), deparse(tm$g), sep = ":"),
-        levels_f = lf, levels_g = lg, base_f = bf, base_g = bg,
-        left = act_codes(f[keep], lf, bf), right = act_codes(g[keep], lg, bg),
-        penalty = tm$penalty, weight = tm$weight)
+        kind = "inter", name = name,
+        levels_f = lf, levels_g = lg, base_f = bf, base_g = bg, cells = cells,
+        codes = as.integer(codes), penalty = tm$penalty, weight = tm$weight)
     } else if (tm$kind == "fixed") {
       f <- act_factor(eval(tm$f, data, env), "a fixed term")
       rel <- tm$relativities
@@ -207,9 +314,10 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
   for (s in specs) {
     w <- switch(s$kind, linear = 1L, nominal = length(s$levels) - 1L,
                 fused = length(s$levels) - 1L, spline = s$df,
-                inter = (length(s$levels_f) - 1L) * (length(s$levels_g) - 1L))
+                inter = length(s$cells))
+    # An interaction is coded by cell, so the core reads it as a factor.
     st <- switch(s$kind, linear = -1L, nominal = 0L, fused = 0L, spline = -2L,
-                 inter = length(s$levels_g) - 1L)
+                 inter = 0L)
     offsets <- c(offsets, k); widths <- c(widths, as.integer(w))
     strides <- c(strides, as.integer(st))
     k <- k + w
@@ -223,9 +331,8 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
 act_batch <- function(enc, w, z) {
   cols <- lapply(enc$specs, function(s) {
     if (s$kind == "linear") s$values
-    else if (s$kind %in% c("nominal", "fused")) s$codes
     else if (s$kind == "spline") s$block
-    else list(s$left, s$right)
+    else s$codes # nominal, fused and interaction codes
   })
   list(cols, w, z)
 }
@@ -240,15 +347,11 @@ act_eta <- function(enc, beta, offset, include_fixed = TRUE) {
     b0 <- enc$offsets[j]
     if (s$kind == "linear") {
       eta <- eta + beta[b0 + 1L] * s$values
-    } else if (s$kind %in% c("nominal", "fused")) {
-      sel <- s$codes > 0L
-      eta[sel] <- eta[sel] + beta[b0 + s$codes[sel]]
     } else if (s$kind == "spline") {
       eta <- eta + as.vector(s$block %*% beta[(b0 + 1L):(b0 + enc$widths[j])])
-    } else {
-      col <- (s$left - 1L) * enc$strides[j] + (s$right - 1L)
-      sel <- s$left > 0L & s$right > 0L
-      eta[sel] <- eta[sel] + beta[b0 + col[sel] + 1L]
+    } else { # nominal, fused and interaction codes
+      sel <- s$codes > 0L
+      eta[sel] <- eta[sel] + beta[b0 + s$codes[sel]]
     }
   }
   eta
@@ -260,10 +363,7 @@ act_coef_names <- function(enc) {
     if (s$kind == "linear") nms <- c(nms, s$name)
     else if (s$kind %in% c("nominal", "fused")) nms <- c(nms, paste0(s$name, " ", setdiff(s$levels, s$base)))
     else if (s$kind == "spline") nms <- c(nms, paste0(s$name, "[", seq_len(s$df), "]"))
-    else nms <- c(nms, paste0(
-      s$name, " ",
-      rep(setdiff(s$levels_f, s$base_f), each = length(s$levels_g) - 1L), ":",
-      rep(setdiff(s$levels_g, s$base_g), times = length(s$levels_f) - 1L)))
+    else nms <- c(nms, paste0(s$name, " ", act_inter_keys(s)[s$cells]))
   }
   nms
 }
@@ -312,14 +412,10 @@ act_scale_weights <- function(enc, w_null, terms) {
         abort_data(sprintf("a penalised spline term has a constant basis column: %s", s$name))
       col_sd[[j]] <- sd_j
       unit[[j]] <- rep(1, s$df) # columns are standardised instead
-    } else { # inter
-      cell <- paste(s$left, s$right, sep = ".")
-      pi <- tapply(w_null, cell, sum) / wsum
+    } else { # inter: each estimated cell is a 0/1 column, as a nominal level
+      pi <- tapply(w_null, s$codes, sum) / wsum
       pi[is.na(pi)] <- 0
-      keys <- paste(rep(seq_len(length(s$levels_f) - 1L), each = length(s$levels_g) - 1L),
-                    rep(seq_len(length(s$levels_g) - 1L), times = length(s$levels_f) - 1L),
-                    sep = ".")
-      pj <- pi[keys]
+      pj <- pi[as.character(seq_along(s$cells))]
       unit[[j]] <- sqrt(pmax(pj * (1 - pj), 0))
     }
   }
@@ -374,8 +470,15 @@ act_map_matrix <- function(enc, mapped) {
 #' levels with equal coefficients; `type` says how a level relates to its
 #' neighbour toward the base (`"base"` for the base itself).
 #'
+#' A declared level with no rows in the fit has `empty = TRUE` and the
+#' coefficient and group of the level it joined (see [act_fit()]); the step
+#' that joins it is typed `"empty"`, as the data, not the penalty, put the
+#' two levels together.
+#'
 #' @param fit an [act_fit()] object.
-#' @return A list with one data frame per fused or monotone-spline term.
+#' @return A list with one data frame per fused or monotone-spline term. A
+#'   fused term's has `term`, `level`, `coefficient`, `group`, `type` and
+#'   `empty`.
 #' @export
 act_groups <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_groups() needs an act_fit object")
@@ -387,8 +490,10 @@ act_groups <- function(fit) {
     if (tm$kind == "fused") {
       # Rows in level order (#24). Groups are runs of adjacent levels with a
       # zero difference; the type of a level is its δ, the step to its
-      # neighbour toward the base.
-      beta_lev <- vapply(st$levels, function(lv)
+      # neighbour toward the base. An empty level has the coefficient of the
+      # level it joined (#36).
+      est <- unname(act_join(st)[st$levels])
+      beta_lev <- vapply(est, function(lv)
         if (lv == st$base) 0 else coef[[paste0(deparse(tm$f), " ", lv)]], numeric(1))
       tol <- 1e-8
       grp <- cumsum(c(1L, as.integer(abs(diff(beta_lev)) > tol)))
@@ -400,11 +505,12 @@ act_groups <- function(fit) {
       type <- ifelse(tied,
                      if (tm$monotone == "none") "lasso" else "constraint",
                      "free")
+      type[est == est[nb]] <- "empty" # held together by the empty-level rule
       type[p] <- "base"
       out[[length(out) + 1L]] <- data.frame(
         term = deparse(tm$f), level = st$levels,
         coefficient = unname(beta_lev), group = grp, type = type,
-        stringsAsFactors = FALSE)
+        empty = est != st$levels, stringsAsFactors = FALSE)
     } else if (tm$kind == "spline" && tm$monotone != "none") {
       b <- coef[paste0(deparse(tm$x), "[", seq_len(st$df), "]")]
       d1 <- diff(b)
@@ -426,6 +532,21 @@ act_groups <- function(fit) {
 #' [t_fixed()], [t_fused()] and [t_spline()], matching `stats::glm()` for
 #' the corresponding `stats` families when `lambda = 0`.
 #'
+#' A declared factor level with no kept rows (after rows with zero weight or
+#' a non-finite offset are dropped) stays in the fit and is priced as
+#' another level, by a fixed rule (D25): an empty [t_fused()] level joins
+#' the more exposed of its nearest levels with rows (exposure being the
+#' prior weights, ties toward the base), and a run of empty levels joins
+#' one of them together; an empty [t_nominal()] level or [t_inter()] cell
+#' joins the base, relativity 1. The fit lists them in `empty_levels`,
+#' [act_groups()], [act_relativities()] and [act_tariff()] flag them, and
+#' [predict()] gives them the value of the level they joined. A `base =`
+#' that names an empty level, or a factor term with fewer than two levels
+#' with rows, is refused with `zuactglm_error_data`. In cross-validation a
+#' level with rows that has none in a fold's training rows joins by the same
+#' rule in that fold; a fold whose training rows lack a term's base is
+#' refused.
+#'
 #' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
 #' IRLS steps (`maxit`), coordinate-descent sweeps per inner step
 #' (`inner_maxit`), and the line search when no step lowers the penalised
@@ -444,8 +565,9 @@ act_groups <- function(fit) {
 #' @param offset offset on the link scale, e.g. `log(exposure)`.
 #' @param weights prior weights. Rows with zero weight or a non-finite offset
 #'   are dropped and counted in the fit.
-#' @param max_coef maximum number of coefficients, refused with
-#'   `zuactglm_error_size` before any allocation.
+#' @param max_coef maximum number of coefficients, counted after empty
+#'   levels are removed, refused with `zuactglm_error_size` before any
+#'   allocation.
 #' @param lambda penalty level; 0 (default) is the unpenalised fit,
 #'   `"path"` fits the whole λ path, `"cv"` selects λ by grouped
 #'   cross-validation (needs `group`).
@@ -472,7 +594,9 @@ act_groups <- function(fit) {
 #'   `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children. Results
 #'   are bit-identical at any thread count.
 #' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
-#'   the path and CV results (see [act_path()]).
+#'   the path and CV results (see [act_path()]). Its `empty_levels` lists,
+#'   per factor term, the declared levels (interaction cells) that had no
+#'   rows, and `dropped` counts the rows dropped.
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
                     max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
