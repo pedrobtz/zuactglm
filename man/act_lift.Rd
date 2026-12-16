@@ -10,7 +10,8 @@ act_lift(fit, data, g = 10L, exposure = NULL)
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
 \item{data}{data frame scored with \code{\link[=predict.act_fit]{predict.act_fit()}}; the response and
-offset are taken from the fit's call.}
+offset are taken from the fit's call and evaluated in \code{data}, and an
+offset that does not give one number per row is refused, never recycled.}
 
 \item{g}{number of groups (>= 2, <= nrow(data)).}
 

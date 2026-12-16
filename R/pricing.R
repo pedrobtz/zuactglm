@@ -129,8 +129,7 @@ act_holdout <- function(fit, data, exposure) {
   n <- nrow(data)
   env <- act_call_env(fit)
   eta <- stats::predict(fit, data, type = "link")
-  off <- if (is.null(fit$call$offset)) rep(0, n) else
-    rep_len(as.numeric(act_eval(fit$call$offset, data, env, "the offset")), n)
+  off <- act_offset(fit$call$offset, data, env, n) # never recycled (#73)
   # The response is finite, but a holdout is scored, not fitted, so the
   # family's domain is not checked (#83).
   resp <- act_response(act_eval(fit$formula[[2]], data, act_formula_env(fit$formula, env),
@@ -174,7 +173,8 @@ act_exposure_arg <- function(expr, data, env) {
 #'
 #' @param fit an [act_fit()] object.
 #' @param data data frame scored with [predict.act_fit()]; the response and
-#'   offset are taken from the fit's call.
+#'   offset are taken from the fit's call and evaluated in `data`, and an
+#'   offset that does not give one number per row is refused, never recycled.
 #' @param g number of groups (>= 2, <= nrow(data)).
 #' @param exposure optional exposure per row, evaluated in `data` like
 #'   [act_fit()]'s `offset`: finite, non-negative, with a positive total.

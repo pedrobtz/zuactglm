@@ -150,6 +150,17 @@ act_merge_levels <- function(sets, ordered, name) {
   all_lv[out]
 }
 
+# The offset as act_fit(), act_refit() and the holdout of act_lift(),
+# act_gini() and act_compare() read it: numeric, one per row of the data it
+# is evaluated on, never recycled (#73). A non-finite value drops its row.
+act_offset <- function(expr, data, env, n) {
+  if (is.null(expr)) return(rep(0, n))
+  offset <- act_eval(expr, data, env, "the offset")
+  if (!is.numeric(offset) || length(offset) != n)
+    abort_data("offset must be numeric, one per row")
+  offset
+}
+
 # The prior weights as act_fit() and act_refit() read them: one finite,
 # non-negative number per row, as glm() refuses a negative weight (#82). A
 # row of weight 0 is dropped and counted (§6.2).
@@ -1025,13 +1036,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   y <- act_eval(formula[[2]], data, env, "the response")
   weights_call <- substitute(weights)
   offset_call <- substitute(offset)
-  if (is.null(offset_call)) {
-    offset <- rep(0, n)
-  } else {
-    offset <- act_eval(offset_call, data, caller, "the offset")
-    if (!is.numeric(offset) || length(offset) != n)
-      abort_data("offset must be numeric, one per row")
-  }
+  offset <- act_offset(offset_call, data, caller, n)
   if (is.null(weights_call)) {
     weights <- rep(1, n)
   } else {

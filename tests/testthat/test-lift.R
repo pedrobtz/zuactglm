@@ -170,3 +170,30 @@ test_that("act_lift() and act_gini() accept a cbind() fit (#59)", {
   expect_equal(act_gini(fit, d, exposure = s + fl), direct_lorenz_gini(p, d$s, m),
                tolerance = 1e-12)
 })
+
+test_that("an offset or weights of the wrong length is refused, never recycled (#73)", {
+  d <- pricing_fixture(n = 300L, seed = 73L)
+  expo <- d$exposure # outside the data: training length
+  w <- rep(1, nrow(d))
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(expo), data = d,
+                 lambda = 0.05)
+  holdout <- d[101:250, ]
+  expect_error(act_lift(fit, holdout, g = 5L), "offset", class = "zuactglm_error_data")
+  expect_error(act_gini(fit, holdout), "offset", class = "zuactglm_error_data")
+  expect_error(act_compare(fit, fit, holdout), "offset", class = "zuactglm_error_data")
+  expect_error(act_refit(fit, data = holdout), "offset", class = "zuactglm_error_data")
+  # The weights of the wrong length, the offset in the data.
+  fit_w <- act_fit(pricing_form, family = poisson(), offset = log(exposure), weights = w,
+                   data = d, lambda = 0.05)
+  expect_error(act_refit(fit_w, data = holdout), "weights", class = "zuactglm_error_data")
+  # A non-numeric offset is refused as act_fit() refuses it.
+  d$off_chr <- as.character(log(d$exposure))
+  fit_c <- act_fit(pricing_form, family = poisson(), offset = log(exposure), data = d,
+                   lambda = 0.05)
+  fit_c$call$offset <- quote(off_chr)
+  expect_error(act_gini(fit_c, d), "offset", class = "zuactglm_error_data")
+  expect_error(act_refit(fit_c, data = d), "offset", class = "zuactglm_error_data")
+  # The right length still scores: the offset evaluated in the holdout.
+  expect_type(act_gini(fit_w, holdout), "double")
+  expect_s3_class(act_refit(fit_w, data = d), "act_refit")
+})

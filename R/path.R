@@ -161,7 +161,9 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
 #'
 #' @param fit an `act_fit` object with `lambda > 0`.
 #' @param data optional data frame; defaults to the fit's training data (the
-#'   data frame, or the batch source, the fit was called with).
+#'   data frame, or the batch source, the fit was called with). The fit's
+#'   offset and weights are evaluated in it and must give one number per
+#'   row, as in [act_fit()].
 #' @return An `act_refit` object: `coefficients`, `se`, `vcov` (named by the
 #'   coefficients), the `dispersion`, `at_bound` (one flag per coefficient),
 #'   the underlying `fit`, and the `groups` the structure was fixed from.
@@ -187,8 +189,7 @@ act_refit <- function(fit, data = NULL) {
     if (!is.data.frame(data))
       abort_data("the fit's data is not a data frame or a batch source; pass data =")
   }
-  offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else
-    act_eval(fit$call$offset, data, call_env, "the offset")
+  offset <- act_offset(fit$call$offset, data, call_env, nrow(data))
   weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
     act_prior_weights(act_eval(fit$call$weights, data, call_env, "the weights"), nrow(data))
   # The response and weights as the fit read them: a cbind() response's

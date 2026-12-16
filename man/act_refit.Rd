@@ -10,7 +10,9 @@ act_refit(fit, data = NULL)
 \item{fit}{an \code{act_fit} object with \code{lambda > 0}.}
 
 \item{data}{optional data frame; defaults to the fit's training data (the
-data frame, or the batch source, the fit was called with).}
+data frame, or the batch source, the fit was called with). The fit's
+offset and weights are evaluated in it and must give one number per
+row, as in \code{\link[=act_fit]{act_fit()}}.}
 }
 \value{
 An \code{act_refit} object: \code{coefficients}, \code{se}, \code{vcov} (named by the
