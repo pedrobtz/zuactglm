@@ -15,6 +15,15 @@
   `t_nominal()` term, and `base = "(missing)"` on a `t_fused()` term is
   `zuactglm_error_data`. A fit whose data has no missing value refuses one
   in `predict()`, naming the term (#41).
+* A `t_fixed()` term can be fitted: it failed before fitting began. Its
+  relativities enter as an offset of their logs, in the working response as
+  well as the linear predictor, and in the intercept-only fit behind the
+  penalty weights and λ_max, so a fit equals `glm()` with that offset, in
+  memory or streamed, on a path, in cross-validation and in `act_refit()`.
+  The Tweedie power's profile likelihood counts it too. Relativities must
+  be positive and finite and name every level, `(missing)` included when
+  the factor has missing values, or the fit is `zuactglm_error_data`.
+  `act_tariff()` still refuses a fit with a `t_fixed()` term (#43).
 * Fits are faster: the case study's 50-λ path on freMTPL2 takes 11 s and
   its 5-fold cross-validation 50 s on four cores, down from 135 s and 728 s.
   The linear predictor is computed in C, as are the means, working values

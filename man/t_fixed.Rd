@@ -7,13 +7,17 @@
 t_fixed(f, relativities)
 }
 \arguments{
-\item{f}{factor, evaluated in \code{data}.}
+\item{f}{factor, evaluated in \code{data}. Missing values become a
+\code{(missing)} level.}
 
-\item{relativities}{named numeric vector of relativities per level of \code{f}.}
+\item{relativities}{named numeric vector of positive, finite relativities,
+one for every level of \code{f} (and for \code{(missing)} when \code{f} has missing
+values).}
 }
 \value{
 An \code{act_term} object for use inside \code{act_fit()} formulas. Enters
-the model as an offset, never as estimated columns.
+the model as an offset of \code{log(relativities)}, never as estimated
+columns, so it adds no coefficient and no penalty.
 }
 \description{
 A fixed term: relativities set outside the model

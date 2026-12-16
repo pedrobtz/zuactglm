@@ -194,7 +194,8 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
   fixed_offset <- rep(0, sum(keep))
   for (i in seq_along(terms)) {
     tm <- terms[[i]]
-    if (!tm$penalty %in% c("none", "lasso", "ridge"))
+    # A fixed term has no penalty: it is estimated by no one (#43).
+    if (tm$kind != "fixed" && !tm$penalty %in% c("none", "lasso", "ridge"))
       abort_data("penalty must be \"none\", \"lasso\" or \"ridge\"")
     st <- if (is.null(structure)) NULL else structure[[i]]
     if (tm$kind == "linear") {
@@ -316,11 +317,18 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
         levels_f = lf, levels_g = lg, base_f = bf, base_g = bg, cells = cells,
         codes = as.integer(codes), penalty = tm$penalty, weight = tm$weight)
     } else if (tm$kind == "fixed") {
+      # The relativities enter as an offset of their logs (§4.2, §5.1, #43);
+      # a missing value is the (missing) level and needs its own relativity.
       f <- act_factor(eval(tm$f, data, env), "a fixed term")
       rel <- tm$relativities
-      if (is.null(names(rel)) || !all(levels(f) %in% names(rel)))
-        abort_data("t_fixed() relativities must be named by every level of the factor")
-      fixed_offset <- fixed_offset + log(rel[as.character(f[keep])])
+      if (!is.numeric(rel) || is.null(names(rel)) || !all(levels(f) %in% names(rel)))
+        abort_data(sprintf("t_fixed() relativities must be named by every level of %s",
+                           deparse(tm$f)))
+      rel <- rel[levels(f)]
+      if (any(!is.finite(rel) | rel <= 0))
+        abort_data(sprintf("t_fixed() relativities of %s must be positive and finite",
+                           deparse(tm$f)))
+      fixed_offset <- fixed_offset + unname(log(rel)[as.integer(f)[keep]])
     }
   }
 
@@ -705,7 +713,10 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
       f <- act_engine(terms, act_tweedie(p), y, data, offset, weights, env,
                       lambda = 0, max_coef = max_coef, maxit = maxit, tol = tol,
                       inner_maxit = inner_maxit, inner_tol = inner_tol)
-      mu <- f$family$linkinv(stats::predict(f, data, type = "link") + offset)
+      # The fit's own means: its terms, the fixed ones included, and the
+      # offset (#43).
+      enc <- act_encode(f$terms, f$structure, data, env, rep(0, n), rep(1, n))
+      mu <- f$family$linkinv(act_eta(enc, f$coefficients, rep(0, n)) + offset)
       act_tweedie_profile_ll(y, mu, p, weights)
     }, numeric(1))
     best <- grid[which.max(lls)]
