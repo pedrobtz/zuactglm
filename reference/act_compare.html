@@ -46,7 +46,7 @@ they agree, <code>"moved"</code> otherwise. Identical models report no change.</
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">act_compare</span><span class="op">(</span><span class="va">old</span>, <span class="va">new</span>, <span class="va">data</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">act_compare</span><span class="op">(</span><span class="va">old</span>, <span class="va">new</span>, <span class="va">data</span>, exposure <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -59,6 +59,10 @@ they agree, <code>"moved"</code> otherwise. Identical models report no change.</
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
 <dd><p>data frame both are scored on for the Gini comparison.</p></dd>
+
+
+<dt id="arg-exposure">exposure<a class="anchor" aria-label="anchor" href="#arg-exposure"></a></dt>
+<dd><p>optional exposure per row, as in <code><a href="act_lift.html">act_lift()</a></code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

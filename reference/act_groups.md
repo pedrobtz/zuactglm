@@ -26,3 +26,9 @@ act_groups(fit)
 ## Value
 
 A list with one data frame per fused or monotone-spline term.
+
+## Details
+
+Fused rows are in level order. `group` numbers the runs of adjacent
+levels with equal coefficients; `type` says how a level relates to its
+neighbour toward the base (`"base"` for the base itself).

@@ -2,6 +2,66 @@
 
 ## zuactglm 0.0.0.9000
 
+- [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+  now fuses adjacent levels in level order whatever the base: with a
+  base other than the first level the chain used to run from the base to
+  the first non-base level, merging non-adjacent levels
+  ([\#24](https://github.com/pedrobtz/zuactglm/issues/24)).
+  [`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md)
+  lists fused levels in level order. The IRLS line search now uses the
+  same penalty scale as the inner solver, so it no longer stops short of
+  the penalised optimum.
+- [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
+  merges a nominal level the lasso set to zero with the base, and refits
+  a model whose terms were all dropped as intercept-only.
+  [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+  aligns fused groups with their levels by name and flags lasso-zeroed
+  nominal levels as merged with the base, with `NA` intervals rather
+  than `[1, 1]`; a fully fused term gives relativities of 1 instead of
+  an error ([\#25](https://github.com/pedrobtz/zuactglm/issues/25)).
+- [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  records the formula itself when it was passed as a variable, writes
+  valid JSON (every control character escaped, non-finite numbers as
+  `null`) and UTF-8 files in any locale, and refuses level names with
+  control characters. The row count and exposure come from the fit, and
+  [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md)
+  and
+  [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
+  no longer need the training data to still exist
+  ([\#27](https://github.com/pedrobtz/zuactglm/issues/27),
+  [\#29](https://github.com/pedrobtz/zuactglm/issues/29)).
+- The tariff’s coefficient hash is now FNV-1a-64 computed exactly, as
+  documented, so a reviewer can reproduce it; the JSON names the
+  algorithm ([\#28](https://github.com/pedrobtz/zuactglm/issues/28)).
+- [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  refuses a fit whose link is not log, or that keeps a
+  [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
+  [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md),
+  [`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md)
+  or
+  [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
+  term, with `zuactglm_error_data` before writing anything: the exported
+  tables price as base rate x product of relativities, which those fits
+  break ([\#26](https://github.com/pedrobtz/zuactglm/issues/26)).
+- [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
+  is now the ordered Lorenz Gini: observed losses against exposure, rows
+  sorted by predicted rate. It reads the holdout’s outcomes, so it can
+  rank models, and it runs in O(n log n) time and O(n) memory, so it
+  scores large holdouts.
+  [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md),
+  [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
+  and
+  [`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md)
+  take an `exposure` argument, by default `exp(offset)` for a log-link
+  fit with an offset; the fit’s weights are no longer treated as
+  exposure, and lift’s `predicted` column is expected counts, offset
+  included. The tariff’s `exposure` field is the kept rows’
+  `sum(exp(offset))`
+  ([\#29](https://github.com/pedrobtz/zuactglm/issues/29)).
+- [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
+  cuts the offset to the kept rows when computing standard errors, so
+  Gaussian, Gamma and Tweedie fits with dropped rows get the right
+  dispersion ([\#31](https://github.com/pedrobtz/zuactglm/issues/31)).
 - Pricing outputs and tariff export:
   `act_relativities(fit, term, interval = "refit")` gives per-level
   relativities, merged groups, standard errors and refit Wald intervals

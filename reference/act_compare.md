@@ -9,7 +9,7 @@ Identical models report no change.
 ## Usage
 
 ``` r
-act_compare(old, new, data)
+act_compare(old, new, data, exposure = NULL)
 ```
 
 ## Arguments
@@ -22,6 +22,11 @@ act_compare(old, new, data)
 - data:
 
   data frame both are scored on for the Gini comparison.
+
+- exposure:
+
+  optional exposure per row, as in
+  [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md).
 
 ## Value
 
