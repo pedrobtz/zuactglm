@@ -48,3 +48,19 @@ act_family <- function(family) {
     abort_data(sprintf("unsupported link '%s'", family$link))
   family
 }
+
+# The families whose IRLS quantities the C code forms exactly as their R
+# functions do (#39): 1 for poisson() and 2 for Gamma(), each with the log
+# link and the functions stats gives them. NULL for any other family, which
+# keeps its own R functions.
+act_family_code <- function(family) {
+  if (!identical(family$link, "log")) return(NULL)
+  ref <- switch(family$family, poisson = stats::poisson(), Gamma = stats::Gamma(link = "log"))
+  if (is.null(ref)) return(NULL)
+  same <- function(f) {
+    is.function(family[[f]]) && identical(formals(family[[f]]), formals(ref[[f]])) &&
+      identical(body(family[[f]]), body(ref[[f]]))
+  }
+  if (!all(vapply(c("linkinv", "mu.eta", "variance", "dev.resids"), same, TRUE))) return(NULL)
+  if (identical(family$family, "poisson")) 1L else 2L
+}

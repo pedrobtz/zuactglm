@@ -23,18 +23,6 @@ act_resolve_threads <- function(threads) {
   max(1L, min(as.integer(threads), cap))
 }
 
-# Split an encoding's kept rows into batches of `batch_size` for the
-# accumulate step; the C core aligns blocks to the global row index, so the
-# result is bit-identical at any batch size (D6, D7).
-act_batch_list <- function(enc, w, z, batch_size) {
-  n <- length(w)
-  starts <- seq(1L, n, by = batch_size)
-  lapply(starts, function(s0) {
-    idx <- s0:min(n, s0 + batch_size - 1L)
-    act_batch(act_subset_enc(enc, idx), w[idx], z[idx])
-  })
-}
-
 # Intercept-only IRLS: returns the null fit's IRLS weights (the exposure
 # shares π of §6.4) and fitted values. Not converging in maxit steps is an
 # error, as for every iteration limit (D12, #37).
@@ -70,13 +58,16 @@ act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
 
 # λ_max = max |g_j| / w_j over penalised coordinates, g the deviance
 # gradient at the null fit (canonical link: X' diag(weights) (y - mu)).
-act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL) {
-  null <- act_null_fit(family, yk, wk, ok)
+# null is act_null_fit() of the same rows; batch_size and threads are the
+# fit's, which leave the equations unchanged to the bit (D6, D7).
+act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL,
+                           null = act_null_fit(family, yk, wk, ok),
+                           batch_size = 4096L, threads = 1L) {
   # Gradient of the smooth objective at the intercept-only fit:
   # H beta_null - rhs with beta_null = (alpha, 0, ...).
   w <- null$w
   z <- null$eta + (yk - null$mu) / family$mu.eta(null$eta) - ok
-  acc <- accumulate_blocks(enc$widths, enc$strides, list(act_batch(enc, w, z)), threads = 1L)
+  acc <- accumulate_rows(enc, w, z, batch_size, threads)
   beta_null <- c(null$alpha, rep(0, enc$k - 1L))
   g <- as.vector(acc$hessian %*% beta_null - acc$rhs)
   # The penalty is on the solver coefficients δ = M^-1 β, whose gradient is
@@ -250,13 +241,47 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (s$kind == "spline" && s$monotone == "decreasing") hi[cols] <- 0
   }
   enc$lasso_mask <- lasso_mask
-  beta_of <- function(c) if (use_map) as.vector(M %*% c) else c
+  # Products in C, not through the BLAS, whose spinning worker threads
+  # compete with the fit's own (#39).
+  beta_of <- function(c) if (use_map) .Call(C_zag_matvec, M, as.double(c)) else c
+  # Under a log link mu.eta is linkinv itself, so the means serve as
+  # d mu / d eta and are not computed twice (#39).
+  mu_eta_is_mu <- identical(family$mu.eta, family$linkinv)
+  # Poisson and Gamma with the log link have their means, deviance and
+  # working values formed in C, to the bit as their R functions form them
+  # and without R's intermediate vectors (#39).
+  fam_code <- act_family_code(family)
+  fam_mu <- function(eta) {
+    if (is.null(fam_code)) family$linkinv(eta)
+    else .Call(C_zag_family_mu, fam_code, eta, as.integer(threads))
+  }
+  fam_dev <- function(y, mu, wt) {
+    sum(if (is.null(fam_code)) family$dev.resids(y, mu, wt)
+        else .Call(C_zag_family_dev, fam_code, y, mu, wt, as.integer(threads)))
+  }
   beta_in <- function(b) if (use_map) as.vector(solve(M, b)) else as.numeric(b)
 
-  # One IRLS fit at a given λ with a warm start, in solver space.
+  # One IRLS fit at a given λ in solver space, from beta_start.
   # pinned (CV folds only) marks solver coordinates held at zero: the joins
   # of levels a fold's training rows lack (#36).
-  run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NULL) {
+  # A warm start (the previous λ's solution on a path or in a CV fold, the
+  # path's solution at the chosen λ, or start =) begins IRLS at its own
+  # linear predictor, so its first step is line-searched like every other
+  # and a nearby solution needs few steps (#39). A cold start, or a warm one
+  # whose penalised deviance is not finite, begins at the family's starting
+  # values, as glm() does, and takes its first step whole. from is the
+  # previous λ's result when beta_start is its beta (a path or a CV fold):
+  # its linear predictor, means and deviance are reused rather than computed
+  # again, and its last quadratic, accumulated one IRLS step before it
+  # converged, serves the first step, so that step needs no pass over the
+  # rows (#39).
+  run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NULL,
+                       warm = FALSE, from = NULL) {
+    base_x <- ok_x + enc_x$fixed_offset
+    if (!is.null(fam_code)) {
+      # The C kernels take doubles; an integer response converts exactly.
+      yk_x <- as.double(yk_x); wk_x <- as.double(wk_x); ok_x <- as.double(ok_x)
+    }
     la <- lam * lasso_unit; ri <- lam * ridge_unit
     qu <- if (is.null(quad_unit) || lam == 0) NULL else lam * quad_unit
     # Penalised deviance for the line search: twice the objective the inner
@@ -264,34 +289,61 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     # the inner solver takes is a descent step here too.
     pen <- function(c, base_dev) {
       p <- sum(la * abs(c)) + 0.5 * sum(ri * c^2)
-      if (!is.null(qu)) p <- p + 0.5 * sum(c * (qu %*% c))
+      if (!is.null(qu)) p <- p + 0.5 * sum(c * .Call(C_zag_matvec, qu, as.double(c)))
       base_dev + 2 * p
     }
     beta <- beta_start
-    init_x <- new.env(parent = baseenv())
-    init_x$y <- yk_x; init_x$weights <- wk_x; init_x$nobs <- length(yk_x)
-    init_x$etastart <- NULL; init_x$mustart <- NULL; init_x$start <- NULL
-    init_x$family <- family
-    eval(family$initialize, init_x)
-    eta0 <- family$linkfun(init_x$mustart)
-    mu0 <- family$linkinv(eta0)
-    bad <- !is.finite(mu0) | mu0 <= 0
-    if (any(bad)) eta0[bad] <- family$linkfun(pmax(init_x$mustart, .Machine$double.eps))[bad]
-    dev <- pen(beta, sum(family$dev.resids(yk_x, family$linkinv(eta0), wk_x)))
+    cold <- TRUE
+    if (warm) {
+      if (is.null(from)) {
+        eta <- act_eta_at(enc_x, beta_of(beta), base_x, threads)
+        mu <- fam_mu(eta)
+        base_dev <- fam_dev(yk_x, mu, wk_x)
+      } else {
+        eta <- from$eta; mu <- from$mu; base_dev <- from$base_dev
+      }
+      dev <- pen(beta, base_dev)
+      cold <- !is.finite(dev)
+    }
+    if (cold) {
+      init_x <- new.env(parent = baseenv())
+      init_x$y <- yk_x; init_x$weights <- wk_x; init_x$nobs <- length(yk_x)
+      init_x$etastart <- NULL; init_x$mustart <- NULL; init_x$start <- NULL
+      init_x$family <- family
+      eval(family$initialize, init_x)
+      eta <- family$linkfun(init_x$mustart)
+      mu0 <- family$linkinv(eta)
+      bad <- !is.finite(mu0) | mu0 <= 0
+      if (any(bad)) eta[bad] <- family$linkfun(pmax(init_x$mustart, .Machine$double.eps))[bad]
+      mu <- family$linkinv(eta)
+      dev <- pen(beta, sum(family$dev.resids(yk_x, mu, wk_x)))
+    }
     converged <- FALSE
     it <- 0L
     H <- NULL; g <- NULL; kkt <- 0
     repeat {
       it <- it + 1L
-      eta <- if (it == 1L) eta0 else act_eta(enc_x, beta_of(beta), ok_x)
-      mu <- family$linkinv(eta)
-      mu_eta <- family$mu.eta(eta)
-      w <- wk_x * mu_eta^2 / family$variance(mu)
-      z <- eta + (yk_x - mu) / mu_eta - ok_x
-      acc <- accumulate_blocks(enc_x$widths, enc_x$strides,
-                               act_batch_list(enc_x, w, z, batch_size), threads = threads)
-      H <- if (use_map) unname(t(M) %*% acc$hessian %*% M) else acc$hessian
-      g <- if (use_map) as.vector(t(M) %*% acc$rhs) else acc$rhs
+      if (it == 1L && !cold && !is.null(from)) {
+        H <- from$H; g <- from$g
+      } else {
+        # eta and mu are the current coefficients' (the line search's last
+        # trial, or the start's), so no pass over the rows is repeated.
+        if (is.null(fam_code)) {
+          mu_eta <- if (mu_eta_is_mu) mu else family$mu.eta(eta)
+          w <- wk_x * mu_eta^2 / family$variance(mu)
+          z <- eta + (yk_x - mu) / mu_eta - ok_x
+        } else {
+          wz <- .Call(C_zag_family_wz, fam_code, yk_x, wk_x, ok_x, eta, mu, as.integer(threads))
+          w <- wz[[1L]]; z <- wz[[2L]]
+        }
+        acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
+        if (use_map) {
+          mq <- .Call(C_zag_map_quadratic, M, acc$hessian, acc$rhs)
+          H <- mq[[1L]]; g <- mq[[2L]]
+        } else {
+          H <- acc$hessian; g <- acc$rhs
+        }
+      }
       if (is.null(pinned) && !use_map && lam == 0 && all(is.infinite(lo)) &&
           all(is.infinite(hi))) {
         beta_new <- .Call(C_zag_solve, H, g)
@@ -321,11 +373,14 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       t <- 1
       repeat {
         beta_try <- beta + t * (beta_new - beta)
-        dev_try <- pen(beta_try, sum(family$dev.resids(yk_x, family$linkinv(act_eta(enc_x, beta_of(beta_try), ok_x)), wk_x)))
+        eta_try <- act_eta_at(enc_x, beta_of(beta_try), base_x, threads)
+        mu_try <- fam_mu(eta_try)
+        base_try <- fam_dev(yk_x, mu_try, wk_x)
+        dev_try <- pen(beta_try, base_try)
         # An increase below the convergence tolerance is round-off: take the
         # full step, so the returned beta solves the stored inner system and
         # its KKT conditions hold.
-        if (it == 1L || dev_try <= dev + tol * (0.1 + abs(dev))) break
+        if ((cold && it == 1L) || dev_try <= dev + tol * (0.1 + abs(dev))) break
         # No step lowers the penalised deviance: the fit has not converged,
         # and returning the current coefficients would say it had (D12, #37).
         if (t < 2^-30)
@@ -333,14 +388,16 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
         t <- t / 2
       }
       if (abs(dev_try - dev) < tol * (0.1 + abs(dev))) {
-        beta <- beta_try; dev <- dev_try; converged <- TRUE; break
+        beta <- beta_try; dev <- dev_try; converged <- TRUE
+        eta <- eta_try; mu <- mu_try; base_dev <- base_try
+        break
       }
-      beta <- beta_try; dev <- dev_try
+      beta <- beta_try; dev <- dev_try; eta <- eta_try; mu <- mu_try
       if (it >= maxit) break
     }
     if (!converged) abort_converge(sprintf("IRLS did not converge in %d iterations", maxit))
     list(beta = beta, dev = dev, it = it, kkt = kkt, H = H, g = g,
-         la = la, ri = ri, qu = qu)
+         la = la, ri = ri, qu = qu, eta = eta, mu = mu, base_dev = base_dev)
   }
 
   make_fit <- function(res, lam) {
@@ -369,18 +426,21 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       if (length(start) != enc$k) abort_data("start must have one value per coefficient")
       beta_in(start)
     }
-    return(make_fit(run_irls(enc, yk, wk, ok, lambda, beta_start), lambda))
+    return(make_fit(run_irls(enc, yk, wk, ok, lambda, beta_start, warm = !is.null(start)),
+                    lambda))
   }
 
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.
   if (lambda == "cv" && is.null(group))
     abort_data("lambda = \"cv\" needs a group key")
-  lam_max <- act_lambda_max(enc, family, yk, wk, ok, unit_w, M)
+  lam_max <- act_lambda_max(enc, family, yk, wk, ok, unit_w, M, null = null,
+                            batch_size = batch_size, threads = threads)
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
   path_dev <- numeric(nlambda); path_coef <- matrix(0, enc$k, nlambda)
   beta_w <- rep(0, enc$k)
   for (i in seq_len(nlambda)) {
-    res <- run_irls(enc, yk, wk, ok, grid[i], beta_w)
+    res <- run_irls(enc, yk, wk, ok, grid[i], beta_w, warm = i > 1L,
+                    from = if (i > 1L) res)
     path_dev[i] <- res$dev
     path_coef[, i] <- beta_of(res$beta)
     beta_w <- res$beta
@@ -398,9 +458,11 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       fold <- act_fold_joins(enc, mapped, tr, wk, f)
       beta_f <- rep(0, enc$k)
       for (i in seq_len(nlambda)) {
-        res <- run_irls(enc_tr, yk[tr], wk[tr], ok[tr], grid[i], beta_f, fold$pinned)
+        res <- run_irls(enc_tr, yk[tr], wk[tr], ok[tr], grid[i], beta_f, fold$pinned,
+                        warm = i > 1L, from = if (i > 1L) res)
         beta_f <- res$beta
-        eta_va <- act_eta(enc_va, fold$fill(beta_of(res$beta)), ok[va], include_fixed = TRUE)
+        eta_va <- act_eta(enc_va, fold$fill(beta_of(res$beta)), ok[va], include_fixed = TRUE,
+                          threads = threads)
         dev_mat[i, f] <- sum(family$dev.resids(yk[va], family$linkinv(eta_va), wk[va]))
       }
     }
@@ -417,9 +479,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       chosen <- grid[imin]
     }
     i0 <- match(chosen, grid)
-    res <- run_irls(enc, yk, wk, ok, chosen, beta_in(path_coef[, i0]))
+    res <- run_irls(enc, yk, wk, ok, chosen, beta_in(path_coef[, i0]), warm = TRUE)
   } else {
-    res <- run_irls(enc, yk, wk, ok, grid[nlambda], beta_in(path_coef[, nlambda]))
+    res <- run_irls(enc, yk, wk, ok, grid[nlambda], beta_in(path_coef[, nlambda]), warm = TRUE)
   }
   fit <- make_fit(res, chosen)
   rownames(path_coef) <- act_coef_names(enc)

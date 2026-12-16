@@ -215,10 +215,15 @@ expanded into dummy columns. That holds in the level basis only: split
 coding (§4.2) makes a fused factor's block dense. The engine accumulates
 in the level basis and maps to the δ basis once per outer step with
 prefix sums, at O(K²) cost (D13). Accumulation loops over term pairs
-outside and rows inside, which measured 7× faster than row by row.
+outside and rows inside, which measured 7× faster than row by row. Since
+#39 the rows are taken in runs of a few hundred: each term's active column
+is found once per run, and the pairs with a later term then go row by row
+within the run, so that the separate cells' chains of additions overlap.
+Each cell still receives its rows in order (D27).
 
-For in-memory data, the same code runs over slices of the data frame.
-One implementation serves both, so the streamed fit is not a second
+For in-memory data, the same code runs over windows of the encoded
+columns, read in place. A streamed source is assembled first (D21), so
+one implementation serves both, and the streamed fit is not a second
 code path to test (D6).
 
 ### 4.4 Determinism
@@ -231,8 +236,10 @@ compilers contract multiply-adds differently. Batches are split into
 fixed blocks of rows that follow the global row index, so batch
 boundaries never move a block; the block size is a compile-time
 constant. Each block is summed by one thread, and the block sums are
-added in block order, never by an OpenMP `reduction` or atomics. The
-number of threads changes speed, never results (D7).
+added in block order, never by an OpenMP `reduction` or atomics; the
+threads may split that addition by cell, since each cell still adds the
+block sums in block order. The number of threads changes speed, never
+results (D7).
 
 Threads are OpenMP (D14): `$(SHLIB_OPENMP_CFLAGS)`, plus a `configure`
 probe for `-Xclang -fopenmp -lomp` on macOS, as data.table and `zurand`
@@ -241,7 +248,9 @@ do; without OpenMP the same source builds serial with identical results.
 respected, at most 2 threads under `_R_CHECK_LIMIT_CORES_`, one in a
 forked child. No BLAS or LAPACK call runs inside the threaded outer
 step: a multi-threaded BLAS is not reproducible across its own thread
-counts, and LAPACK runs only on the main thread. A probe at K = 300 on 6
+counts, and LAPACK runs only on the main thread. Since #39 no IRLS step
+calls the BLAS at all, since its idle worker threads spin and compete
+with the fit's own (D27). A probe at K = 300 on 6
 cores ran an outer pass 2.5× faster than one thread, which alone misses
 §8.
 
@@ -256,7 +265,11 @@ memory (D8, Q4).
 
 The cap is a memory budget, `(threads + 1) · K(K+1)/2 · 8 + 8K²` bytes
 (one accumulator per thread, the running total, and the full matrix for
-coordinate descent), with `max_coef = 4000` as its default. K is counted
+coordinate descent), with `max_coef = 4000` as its default. Each thread
+also holds `32 · max(2048, K) + 8 (K + 16)` bytes of row scratch (D27),
+counted when the budget caps the threads: 66 kB for the case study's 124
+coefficients, and about 10 / K of the thread's accumulator once K passes
+2 048. K is counted
 after empty levels and `t_fixed()` terms are dropped, and the error names
 the largest terms. Since D7 makes results independent of the thread
 count, a large K runs on fewer threads before it is refused. The Hessian
@@ -455,11 +468,25 @@ OpenMP, 4 threads resolved by the fits, the case study's ten-term model
 | 50-λ path | < 20 s | 134.9 s | 695 MB |
 | 5-fold CV | < 120 s | 728.3 s | 826 MB |
 
-Both are missed, by 6.7× and 6.1×; the targets stand and
-[#39](https://github.com/pedrobtz/zuactglm/issues/39) tracks meeting
-them. The streamed 50-million-row case is not measured in v0.1.0: a batch
-source is still assembled in memory before the fit (D21), so it would
-measure the assembly, not streaming.
+Both were missed, by 6.7× and 6.1×; the targets stood and
+[#39](https://github.com/pedrobtz/zuactglm/issues/39) tracked meeting
+them.
+
+Measured again 2026-12-16 after #39 by the same job and script
+([run 49807646860](https://github.com/pedrobtz/zuactglm/actions/runs/49807646860)),
+4 threads, with the default `inner_maxit` (D26):
+
+| Case | Target on 4 cores | Measured | Peak memory |
+| --- | --- | --- | --- |
+| 50-λ path | < 20 s | 10.6 s | 552 MB |
+| 5-fold CV | < 120 s | 49.9 s | 779 MB |
+
+Both are met (D27). The runner's processor varies between runs (an AMD
+EPYC 7763 and an Intel Xeon 6975P-C were both seen): two runs of one
+commit measured the path at 19.1 s and 20.1 s before the last two changes
+of D27. The streamed 50-million-row case is not measured in
+v0.1.0: a batch source is still assembled in memory before the fit
+(D21), so it would measure the assembly, not streaming.
 
 ## 9. Testing
 
@@ -706,6 +733,58 @@ Marked **(M)** when the maintainer decided it in the conversation and
   the limit only guards against a stalled solve, and at O(K²) per sweep
   100 000 sweeps take about a second for the case study's 124
   coefficients.
+- **D27 (C, 2026-12-16).** Performance (#39). Profiled on one thread, the
+  50-λ case study path took 274.6 s: 43 % building the linear predictor
+  in R, 32 % accumulating, 11 % copying batches out of the data frame,
+  with 7.2 IRLS steps and 13 linear predictors per λ; coordinate descent
+  was negligible. Seven changes, none of which moves a result of the
+  previous code by more than its convergence tolerance. (1) The linear
+  predictor is computed in C (`zag_eta`), each row the base plus its
+  terms in term order, each product formed in a loop of its own and added
+  in the next, as R's vector arithmetic does, so that no compiler fuses
+  the two into one multiply-add (GCC does across statements in its GNU
+  mode) and it equals the R computation to the bit
+  (tests/testthat/test-eta.R); the accumulation reads windows of the
+  encoded columns in place rather than copied batches. (2) On a path or a
+  CV fold each λ starts from the previous λ's linear predictor, means and
+  deviance, and its first step uses the quadratic accumulated at the
+  previous λ's last step, so it needs no pass over the rows; a warm start
+  line-searches its first step, and one whose penalised deviance is not
+  finite starts cold as before. Steps per λ fell to three, two of them
+  accumulated. (3) A batch that starts on a block boundary goes to the
+  threads whole; the first block of each batch used to be summed on one
+  thread. (4) The kernel takes rows in runs and pairs row by row within a
+  run (§4.3), in per-thread scratch: for each non-block term the active
+  column, its triangle start, value and weighted value, and for each
+  block column the weighted value, `max(2048, K)` cells per kind. A row
+  at a base level adds to trash cells that are never read. Every cell
+  receives the same products in the same order, so the sums equal the
+  previous kernel's to the bit; one accumulation over freMTPL2 fell from
+  0.253 s to 0.134 s on one thread. (5) An IRLS fit forms the offset plus
+  fixed terms once, and under a log link the means serve as `mu.eta`.
+  After these five the path took 28.3 s on one thread, and 17.2 s to
+  20.1 s on the runner over three runs, at the target. (6) For
+  `poisson()` and `Gamma(link = "log")`, recognised by the bodies of their
+  functions (`act_family_code()`), the means, working weights and
+  responses and the deviance residuals are formed in C, one operation at
+  a time as the R functions form them, so they equal those functions'
+  results to the bit (tests/testthat/test-family-c.R, also for whole
+  fits); R still sums the residuals. This also spares the dozen 5 MB
+  vectors each IRLS step left for the garbage collector. Other families,
+  the Tweedie among them, keep their R functions: R's `^` would have to
+  be matched case by case. (7) The step's small dense products, the
+  δ-basis map `t(M) H M` and `t(M) g`, `M c` and the spline penalty's
+  product, run in plain C loops on the calling thread instead of R's
+  `%*%`. On the runner a one-thread path took 25.6 s with 59.7 s of user
+  time, and four threads gained only 1.3×: each `%*%` went to OpenBLAS,
+  whose worker threads, once woken, spin for a while, and they competed
+  with the accumulation's threads and the serial steps between. With
+  these loops the products round differently from the BLAS's (on the
+  freMTPL2 path coefficients move by at most 3.7e-13 and the deviance by
+  1.8e-16 relative); within a build they are the same on every run, and
+  `t(M) H M` is now exactly symmetric. No BLAS call remains in an IRLS
+  step; LAPACK still solves an unpenalised fit (§4.4). Reason: §8's
+  targets, met on the 4-core runner at 10.6 s and 49.9 s.
 
 ## 14. Later versions, in the order they are expected
 

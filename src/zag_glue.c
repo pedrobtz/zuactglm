@@ -2,6 +2,7 @@
 #include <Rinternals.h>
 #include <R_ext/Arith.h>
 #include <R_ext/Lapack.h>
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -49,20 +50,14 @@ static size_t zag_budget(SEXP budget)
     return (size_t)value;
 }
 
-/* Build the term table for one batch; pointers borrow the batch's vectors,
- * which stay protected as elements of the batches argument. */
-static const zag_term *zag_batch_terms(SEXP batch, const int *widths,
-                                       const int *strides, const size_t *offsets,
-                                       R_xlen_t nterms, R_xlen_t *rows_out)
+/* Build the term table over `rows` rows from one entry per term; pointers
+ * borrow the entries' vectors, which stay protected as elements of an
+ * argument. A block term's column stride is its row count. */
+static zag_term *zag_column_terms(SEXP terms, const int *widths, const int *strides,
+                                  const size_t *offsets, R_xlen_t nterms, R_xlen_t rows)
 {
-    if (Rf_xlength(batch) != 3)
-        zag_abort("abort_data", "each batch is a list of terms, weights and responses");
-    SEXP terms = VECTOR_ELT(batch, 0), w = VECTOR_ELT(batch, 1), z = VECTOR_ELT(batch, 2);
     if (!Rf_isVectorList(terms) || Rf_xlength(terms) != nterms)
         zag_abort("abort_data", "each batch has one term entry per term");
-    if (!Rf_isReal(w) || !Rf_isReal(z) || Rf_xlength(w) != Rf_xlength(z))
-        zag_abort("abort_data", "batch weights and responses must be real vectors of equal length");
-    R_xlen_t rows = Rf_xlength(w);
     zag_term *table = (zag_term *)R_alloc(nterms, sizeof(zag_term));
     for (R_xlen_t t = 0; t < nterms; ++t) {
         SEXP value = VECTOR_ELT(terms, t);
@@ -97,21 +92,33 @@ static const zag_term *zag_batch_terms(SEXP batch, const int *widths,
             term->right = INTEGER(VECTOR_ELT(value, 1));
         }
     }
-    *rows_out = rows;
     return table;
 }
 
-SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP threads)
+/* Build the term table for one batch: list(terms, weights, responses). */
+static const zag_term *zag_batch_terms(SEXP batch, const int *widths,
+                                       const int *strides, const size_t *offsets,
+                                       R_xlen_t nterms, R_xlen_t *rows_out)
 {
-    if (Rf_xlength(threads) != 1 || !Rf_isInteger(threads) || INTEGER(threads)[0] < 1)
-        zag_abort("abort_data", "threads must be one positive integer");
-    zag_set_threads((unsigned)INTEGER(threads)[0]);
+    if (Rf_xlength(batch) != 3)
+        zag_abort("abort_data", "each batch is a list of terms, weights and responses");
+    SEXP terms = VECTOR_ELT(batch, 0), w = VECTOR_ELT(batch, 1), z = VECTOR_ELT(batch, 2);
+    if (!Rf_isVectorList(terms) || Rf_xlength(terms) != nterms)
+        zag_abort("abort_data", "each batch has one term entry per term");
+    if (!Rf_isReal(w) || !Rf_isReal(z) || Rf_xlength(w) != Rf_xlength(z))
+        zag_abort("abort_data", "batch weights and responses must be real vectors of equal length");
+    R_xlen_t rows = Rf_xlength(w);
+    *rows_out = rows;
+    return zag_column_terms(terms, widths, strides, offsets, nterms, rows);
+}
+
+/* Validate the term layout and return each term's first column; *k_out
+ * receives the column count. */
+static size_t *zag_layout(SEXP widths, SEXP strides, size_t *k_out)
+{
     if (!Rf_isInteger(widths) || !Rf_isInteger(strides) ||
         Rf_xlength(widths) < 1 || Rf_xlength(strides) != Rf_xlength(widths))
         zag_abort("abort_data", "widths and strides must be integer vectors of equal, non-zero length");
-    if (!Rf_isVectorList(batches))
-        zag_abort("abort_data", "batches must be a list");
-
     R_xlen_t nterms = Rf_xlength(widths);
     const int *w = INTEGER(widths), *s = INTEGER(strides);
     size_t k = 0;
@@ -130,10 +137,21 @@ SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP t
     }
     if (k > 1000000u)
         zag_abort("abort_size", "the model has too many columns");
+    *k_out = k;
+    return offsets;
+}
 
+static void zag_threads(SEXP threads)
+{
+    if (Rf_xlength(threads) != 1 || !Rf_isInteger(threads) || INTEGER(threads)[0] < 1)
+        zag_abort("abort_data", "threads must be one positive integer");
+    zag_set_threads((unsigned)INTEGER(threads)[0]);
+}
+
+static void zag_start(zag_accumulator *state, size_t k, SEXP budget)
+{
     size_t limit = zag_budget(budget);
-    zag_accumulator state;
-    zag_status status = zag_init(&state, k, limit, zag_ralloc, NULL);
+    zag_status status = zag_init(state, k, limit, zag_ralloc, NULL);
     if (status == ZAG_SIZE) {
         char message[200];
         snprintf(message, sizeof message,
@@ -142,20 +160,20 @@ SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP t
         zag_abort("abort_size", message);
     }
     if (status != ZAG_OK) zag_abort("abort_data", "workspace allocation failed");
+}
 
-    R_xlen_t nbatches = Rf_xlength(batches);
-    for (R_xlen_t b = 0; b < nbatches; ++b) {
-        R_xlen_t rows;
-        SEXP batch = VECTOR_ELT(batches, b);
-        const zag_term *terms = zag_batch_terms(batch, w, s, offsets, nterms, &rows);
-        if (zag_add(&state, terms, (size_t)nterms, REAL(VECTOR_ELT(batch, 1)),
-                    REAL(VECTOR_ELT(batch, 2)), (size_t)rows) != ZAG_OK)
-            zag_abort("abort_data", "a batch holds a non-finite weight or response, or a level code outside its term");
-    }
+static void zag_add_checked(zag_accumulator *state, const zag_term *terms, size_t nterms,
+                            const double *w, const double *z, size_t rows)
+{
+    if (zag_add(state, terms, nterms, w, z, rows) != ZAG_OK)
+        zag_abort("abort_data", "a batch holds a non-finite weight or response, or a level code outside its term");
+}
 
+static SEXP zag_equations(const zag_accumulator *state, size_t k)
+{
     SEXP hessian = PROTECT(Rf_allocMatrix(REALSXP, (int)k, (int)k));
     SEXP rhs = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)k));
-    zag_finish(&state, REAL(hessian), REAL(rhs));
+    zag_finish(state, REAL(hessian), REAL(rhs));
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
     SET_VECTOR_ELT(out, 0, hessian);
     SET_VECTOR_ELT(out, 1, rhs);
@@ -165,6 +183,340 @@ SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP t
     Rf_setAttrib(out, R_NamesSymbol, names);
     UNPROTECT(4);
     return out;
+}
+
+SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP threads)
+{
+    zag_threads(threads);
+    size_t k;
+    const size_t *offsets = zag_layout(widths, strides, &k);
+    if (!Rf_isVectorList(batches))
+        zag_abort("abort_data", "batches must be a list");
+    R_xlen_t nterms = Rf_xlength(widths);
+    const int *w = INTEGER(widths), *s = INTEGER(strides);
+    zag_accumulator state;
+    zag_start(&state, k, budget);
+
+    R_xlen_t nbatches = Rf_xlength(batches);
+    for (R_xlen_t b = 0; b < nbatches; ++b) {
+        R_xlen_t rows;
+        SEXP batch = VECTOR_ELT(batches, b);
+        const zag_term *terms = zag_batch_terms(batch, w, s, offsets, nterms, &rows);
+        zag_add_checked(&state, terms, (size_t)nterms, REAL(VECTOR_ELT(batch, 1)),
+                        REAL(VECTOR_ELT(batch, 2)), (size_t)rows);
+    }
+    return zag_equations(&state, k);
+}
+
+/* The same equations over one set of columns read in consecutive batches of
+ * batch_rows rows. Each batch is a window onto the columns, added through
+ * zag_add exactly as a batch list of the same cut would be, so the result
+ * equals zag_accumulate's on the cut batches to the bit, and is the same
+ * at any batch size (D6, D7); no batch is copied. */
+SEXP zag_accumulate_rows(SEXP widths, SEXP strides, SEXP cols, SEXP weights, SEXP responses,
+                         SEXP batch_rows, SEXP budget, SEXP threads)
+{
+    zag_threads(threads);
+    size_t k;
+    const size_t *offsets = zag_layout(widths, strides, &k);
+    if (!Rf_isReal(weights) || !Rf_isReal(responses) ||
+        Rf_xlength(weights) != Rf_xlength(responses))
+        zag_abort("abort_data", "batch weights and responses must be real vectors of equal length");
+    if (Rf_xlength(batch_rows) != 1 || !Rf_isInteger(batch_rows) ||
+        INTEGER(batch_rows)[0] == NA_INTEGER || INTEGER(batch_rows)[0] < 1)
+        zag_abort("abort_data", "batch_rows must be one positive integer");
+    R_xlen_t nterms = Rf_xlength(widths);
+    R_xlen_t rows = Rf_xlength(weights);
+    const zag_term *all = zag_column_terms(cols, INTEGER(widths), INTEGER(strides), offsets,
+                                           nterms, rows);
+    zag_accumulator state;
+    zag_start(&state, k, budget);
+
+    zag_term *window = (zag_term *)R_alloc(nterms, sizeof(zag_term));
+    size_t step = (size_t)INTEGER(batch_rows)[0];
+    const double *w = REAL(weights), *z = REAL(responses);
+    for (size_t start = 0; start < (size_t)rows; start += step) {
+        size_t len = (size_t)rows - start < step ? (size_t)rows - start : step;
+        for (R_xlen_t t = 0; t < nterms; ++t) {
+            window[t] = all[t];
+            if (all[t].linear) window[t].linear = all[t].linear + start;
+            if (all[t].left) window[t].left = all[t].left + start;
+            if (all[t].right) window[t].right = all[t].right + start;
+            if (all[t].block) window[t].block = all[t].block + start;
+        }
+        zag_add_checked(&state, window, (size_t)nterms, w + start, z + start, len);
+    }
+    return zag_equations(&state, k);
+}
+
+/* The linear predictor base + X beta over one set of columns (see zag_eta
+ * in core/zag_accumulate.h), on up to `threads` threads with the same
+ * result at any count. */
+SEXP zag_eta_rows(SEXP widths, SEXP strides, SEXP cols, SEXP beta, SEXP base, SEXP threads)
+{
+    zag_threads(threads);
+    size_t k;
+    const size_t *offsets = zag_layout(widths, strides, &k);
+    if (!Rf_isReal(beta) || Rf_xlength(beta) != (R_xlen_t)k)
+        zag_abort("abort_data", "beta must be one real per coefficient");
+    if (!Rf_isReal(base))
+        zag_abort("abort_data", "the base of the linear predictor must be a real vector");
+    R_xlen_t nterms = Rf_xlength(widths);
+    R_xlen_t rows = Rf_xlength(base);
+    const zag_term *terms = zag_column_terms(cols, INTEGER(widths), INTEGER(strides), offsets,
+                                             nterms, rows);
+    SEXP eta = PROTECT(Rf_allocVector(REALSXP, rows));
+    zag_status status = zag_eta(terms, (size_t)nterms, REAL(beta), REAL(base), REAL(eta),
+                                (size_t)rows);
+    if (status != ZAG_OK) {
+        UNPROTECT(1);
+        zag_abort("abort_data", "a level code lies outside its term");
+    }
+    UNPROTECT(1);
+    return eta;
+}
+
+/* IRLS quantities of the families the engine computes here, both with the
+ * log link: 1 Poisson, 2 Gamma (act_family_code() in R/engine.R picks
+ * them, #39). Each value is formed as the family's R functions form it,
+ * one operation at a time, so the results equal theirs to the bit
+ * (tests/testthat/test-family-c.R): linkinv and mu.eta are
+ * pmax(exp(eta), .Machine$double.eps), the variance is mu or mu^2 (x * x
+ * in R), log is R's (log of a positive number, -Inf at zero, NaN below).
+ * A product that the R code then adds to something is stored in a loop of
+ * its own first, so that no compiler fuses the two into one multiply-add.
+ * Rows are independent, so the threads split them by block without
+ * changing a value (D7). */
+
+static int zag_family_code(SEXP code)
+{
+    if (Rf_xlength(code) != 1 || !Rf_isInteger(code) ||
+        (INTEGER(code)[0] != 1 && INTEGER(code)[0] != 2))
+        zag_abort("abort_data", "the family code must be 1 (Poisson) or 2 (Gamma)");
+    return INTEGER(code)[0];
+}
+
+static const double *zag_family_vector(SEXP x, R_xlen_t n, const char *message)
+{
+    if (!Rf_isReal(x) || Rf_xlength(x) != n) zag_abort("abort_data", message);
+    return REAL(x);
+}
+
+static double zag_r_log(double x)
+{
+    return x > 0 ? log(x) : (x == 0 ? R_NegInf : R_NaN);
+}
+
+static size_t zag_family_blocks(R_xlen_t n)
+{
+    return ((size_t)n + ZAG_BLOCK_ROWS - 1) / ZAG_BLOCK_ROWS;
+}
+
+SEXP zag_family_mu(SEXP code, SEXP eta, SEXP threads)
+{
+    zag_family_code(code);
+    zag_threads(threads);
+    if (!Rf_isReal(eta)) zag_abort("abort_data", "eta must be a real vector");
+    R_xlen_t n = Rf_xlength(eta);
+    SEXP mu = PROTECT(Rf_allocVector(REALSXP, n));
+    const double *e = REAL(eta);
+    double *m = REAL(mu);
+    size_t nblocks = zag_family_blocks(n);
+#ifdef _OPENMP
+    unsigned nt = zag_get_threads();
+#pragma omp parallel for num_threads((int)nt) schedule(static) if (nt > 1 && nblocks > 1)
+#endif
+    for (size_t b = 0; b < nblocks; ++b) {
+        size_t end = (b + 1) * ZAG_BLOCK_ROWS < (size_t)n ? (b + 1) * ZAG_BLOCK_ROWS : (size_t)n;
+        for (size_t r = b * ZAG_BLOCK_ROWS; r < end; ++r) {
+            double v = exp(e[r]);
+            m[r] = DBL_EPSILON > v ? DBL_EPSILON : v;
+        }
+    }
+    UNPROTECT(1);
+    return mu;
+}
+
+/* Working weights wk * mu_eta^2 / variance(mu) and responses
+ * eta + (y - mu) / mu_eta - offset, with mu_eta = mu under the log link. */
+SEXP zag_family_wz(SEXP code, SEXP y, SEXP wk, SEXP offset, SEXP eta, SEXP mu, SEXP threads)
+{
+    int c = zag_family_code(code);
+    zag_threads(threads);
+    if (!Rf_isReal(eta)) zag_abort("abort_data", "eta must be a real vector");
+    R_xlen_t n = Rf_xlength(eta);
+    const char *message = "y, weights, offset and mu must be real vectors as long as eta";
+    const double *yv = zag_family_vector(y, n, message), *wv = zag_family_vector(wk, n, message);
+    const double *ov = zag_family_vector(offset, n, message), *mv = zag_family_vector(mu, n, message);
+    const double *ev = REAL(eta);
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SEXP w = Rf_allocVector(REALSXP, n);
+    SET_VECTOR_ELT(out, 0, w);
+    SEXP z = Rf_allocVector(REALSXP, n);
+    SET_VECTOR_ELT(out, 1, z);
+    double *wo = REAL(w), *zo = REAL(z);
+    size_t nblocks = zag_family_blocks(n);
+#ifdef _OPENMP
+    unsigned nt = zag_get_threads();
+#pragma omp parallel for num_threads((int)nt) schedule(static) if (nt > 1 && nblocks > 1)
+#endif
+    for (size_t b = 0; b < nblocks; ++b) {
+        size_t end = (b + 1) * ZAG_BLOCK_ROWS < (size_t)n ? (b + 1) * ZAG_BLOCK_ROWS : (size_t)n;
+        for (size_t r = b * ZAG_BLOCK_ROWS; r < end; ++r) {
+            double me = mv[r];
+            double var = c == 1 ? me : me * me;
+            double sq = me * me;
+            double t = wv[r] * sq;
+            wo[r] = t / var;
+            double d = yv[r] - me;
+            double q = d / me;
+            double s = ev[r] + q;
+            zo[r] = s - ov[r];
+        }
+    }
+    UNPROTECT(1);
+    return out;
+}
+
+/* The family's dev.resids(y, mu, wt), row by row; R sums them. */
+SEXP zag_family_dev(SEXP code, SEXP y, SEXP mu, SEXP wt, SEXP threads)
+{
+    int c = zag_family_code(code);
+    zag_threads(threads);
+    if (!Rf_isReal(mu)) zag_abort("abort_data", "mu must be a real vector");
+    R_xlen_t n = Rf_xlength(mu);
+    const char *message = "y and weights must be real vectors as long as mu";
+    const double *yv = zag_family_vector(y, n, message), *wv = zag_family_vector(wt, n, message);
+    const double *mv = REAL(mu);
+    SEXP dev = PROTECT(Rf_allocVector(REALSXP, n));
+    double *dv = REAL(dev);
+    size_t nblocks = zag_family_blocks(n);
+#ifdef _OPENMP
+    unsigned nt = zag_get_threads();
+#pragma omp parallel for num_threads((int)nt) schedule(static) if (nt > 1 && nblocks > 1)
+#endif
+    for (size_t b = 0; b < nblocks; ++b) {
+        size_t start = b * ZAG_BLOCK_ROWS;
+        size_t end = start + ZAG_BLOCK_ROWS < (size_t)n ? start + ZAG_BLOCK_ROWS : (size_t)n;
+        if (c == 1) {
+            /* 2 * (wt * (y * log(y / mu) - (y - mu))) where y > 0, else
+             * 2 * (mu * wt); the product y * log(y / mu) first. */
+            double ylog[ZAG_BLOCK_ROWS];
+            for (size_t r = start; r < end; ++r)
+                ylog[r - start] = yv[r] > 0 ? yv[r] * zag_r_log(yv[r] / mv[r]) : 0;
+            for (size_t r = start; r < end; ++r) {
+                double v;
+                if (yv[r] > 0) {
+                    double d = yv[r] - mv[r];
+                    double e = ylog[r - start] - d;
+                    v = wv[r] * e;
+                } else {
+                    v = mv[r] * wv[r];
+                }
+                dv[r] = 2 * v;
+            }
+        } else {
+            /* -2 * wt * (log(ifelse(y == 0, 1, y / mu)) - (y - mu) / mu) */
+            for (size_t r = start; r < end; ++r) {
+                double q = yv[r] == 0 ? 1 : yv[r] / mv[r];
+                double l = zag_r_log(q);
+                double d = (yv[r] - mv[r]) / mv[r];
+                double e = l - d;
+                double f = -2 * wv[r];
+                dv[r] = f * e;
+            }
+        }
+    }
+    UNPROTECT(1);
+    return dev;
+}
+
+/* The small dense products of an IRLS step, in plain loops on the calling
+ * thread rather than through R's %*% (#39): a multi-threaded BLAS keeps
+ * its worker threads spinning for a while after each call, and on the
+ * fit's cores they competed with the accumulation's threads and slowed
+ * the serial steps between. Every sum runs over its index in order from
+ * zero, so a product is the same on every run of one build. */
+static const double *zag_square(SEXP x, R_xlen_t k, const char *message)
+{
+    if (!Rf_isMatrix(x) || !Rf_isReal(x) || Rf_nrows(x) != (int)k || Rf_ncols(x) != (int)k)
+        zag_abort("abort_data", message);
+    return REAL(x);
+}
+
+/* t(M) %*% H %*% M, exactly symmetric, and t(M) %*% g. */
+SEXP zag_map_quadratic(SEXP map, SEXP hessian, SEXP rhs)
+{
+    if (!Rf_isReal(rhs)) zag_abort("abort_data", "the gradient must be a real vector");
+    R_xlen_t k = Rf_xlength(rhs);
+    const char *message = "the map and the Hessian must be real square matrices matching the gradient";
+    const double *m = zag_square(map, k, message), *h = zag_square(hessian, k, message);
+    const double *g = REAL(rhs);
+    size_t n = (size_t)k;
+    double *hm = (double *)R_alloc(n * n > 0 ? n * n : 1, sizeof(double));
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SEXP q = Rf_allocMatrix(REALSXP, (int)k, (int)k);
+    SET_VECTOR_ELT(out, 0, q);
+    SEXP v = Rf_allocVector(REALSXP, k);
+    SET_VECTOR_ELT(out, 1, v);
+    double *qo = REAL(q), *vo = REAL(v);
+    /* hm = H M, column by column; a zero of M adds nothing. */
+    for (size_t j = 0; j < n; ++j) {
+        double *col = hm + j * n;
+        for (size_t i = 0; i < n; ++i) col[i] = 0;
+        for (size_t l = 0; l < n; ++l) {
+            double f = m[l + j * n];
+            if (f == 0) continue;
+            const double *hl = h + l * n;
+            for (size_t i = 0; i < n; ++i) {
+                double p = hl[i] * f;
+                col[i] = col[i] + p;
+            }
+        }
+    }
+    for (size_t j = 0; j < n; ++j) {
+        for (size_t i = 0; i <= j; ++i) {
+            const double *mi = m + i * n, *hmj = hm + j * n;
+            double s = 0;
+            for (size_t l = 0; l < n; ++l) {
+                double p = mi[l] * hmj[l];
+                s = s + p;
+            }
+            qo[i + j * n] = qo[j + i * n] = s;
+        }
+        const double *mj = m + j * n;
+        double s = 0;
+        for (size_t l = 0; l < n; ++l) {
+            double p = mj[l] * g[l];
+            s = s + p;
+        }
+        vo[j] = s;
+    }
+    UNPROTECT(1);
+    return out;
+}
+
+/* A %*% x for a square A. */
+SEXP zag_matvec(SEXP a, SEXP x)
+{
+    if (!Rf_isReal(x)) zag_abort("abort_data", "the vector must be real");
+    R_xlen_t k = Rf_xlength(x);
+    const double *av = zag_square(a, k, "the matrix must be real, square and match the vector");
+    const double *xv = REAL(x);
+    SEXP y = PROTECT(Rf_allocVector(REALSXP, k));
+    double *yo = REAL(y);
+    size_t n = (size_t)k;
+    for (size_t i = 0; i < n; ++i) yo[i] = 0;
+    for (size_t j = 0; j < n; ++j) {
+        double f = xv[j];
+        const double *aj = av + j * n;
+        for (size_t i = 0; i < n; ++i) {
+            double p = aj[i] * f;
+            yo[i] = yo[i] + p;
+        }
+    }
+    UNPROTECT(1);
+    return y;
 }
 
 /* Solve H beta = rhs for the SPD Hessian H, in place via LAPACK's Cholesky
