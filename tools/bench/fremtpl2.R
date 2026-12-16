@@ -12,8 +12,8 @@ source(file.path("tools", "fremtpl2-data.R"))
 d <- fremtpl2_prepare(fremtpl2_load()$freq)
 cores <- parallel::detectCores()
 info <- zuactglm_info()
-cat(sprintf("rows %d, cores %d, OpenMP %s, threads %d\n", nrow(d), cores,
-            info$openmp, info$threads))
+cat(sprintf("rows %d, cores %d, OpenMP %s, OpenMP maximum %d threads\n", nrow(d), cores,
+            info$openmp, info$omp_max_threads))
 
 # Peak resident memory of this process so far, from Linux's /proc.
 peak_mb <- function() {
@@ -28,13 +28,14 @@ t_path <- time_it(path <- act_fit(fremtpl2_formula, family = poisson(),
                                   lambda = "path", nlambda = 50,
                                   inner_maxit = fremtpl2_inner_maxit))
 mem_path <- peak_mb()
-cat(sprintf("50-λ path: %.1f s, peak memory %.0f MB\n", t_path, mem_path))
+threads <- path$threads # the count the fit resolved and used (D14)
+cat(sprintf("50-λ path: %.1f s on %d threads, peak memory %.0f MB\n", t_path, threads, mem_path))
 t_cv <- time_it(cv <- act_fit(fremtpl2_formula, family = poisson(),
                               offset = log(Exposure), data = d, lambda = "cv",
                               group = IDpol, k = 5, nlambda = 50,
                               inner_maxit = fremtpl2_inner_maxit))
 mem_cv <- peak_mb()
-cat(sprintf("5-fold CV: %.1f s, peak memory %.0f MB\n", t_cv, mem_cv))
+cat(sprintf("5-fold CV: %.1f s on %d threads, peak memory %.0f MB\n", t_cv, cv$threads, mem_cv))
 
 scale <- 8 / cores
 res <- data.frame(
@@ -51,7 +52,7 @@ summary_file <- Sys.getenv("GITHUB_STEP_SUMMARY")
 if (nzchar(summary_file)) {
   lines <- c(
     sprintf("## §8 benchmarks (%s, %d cores, %d threads, R %s)",
-            format(Sys.Date()), cores, info$threads, getRversion()),
+            format(Sys.Date()), cores, threads, getRversion()),
     "",
     "| Case | Target (8 cores) | Target (runner) | Seconds | Peak MB | Met |",
     "| --- | --- | --- | --- | --- | --- |",
