@@ -797,13 +797,16 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                       lambda = 0, max_coef = max_coef, maxit = maxit, tol = tol,
                       inner_maxit = inner_maxit, inner_tol = inner_tol,
                       threads = threads, batch_size = batch_size)
-      # The fit's own means: its terms, the fixed ones included, and the
-      # offset (#43).
-      enc <- act_encode(f$terms, f$structure, data, env, rep(0, n), rep(1, n))
-      mu <- f$family$linkinv(act_eta(enc, f$coefficients, rep(0, n)) + offset)
-      act_tweedie_profile_ll(y, mu, p, weights, length(f$coefficients))
+      # The fit's own means on its kept rows (#69): its terms, the fixed
+      # ones included, and the offset (#43).
+      enc <- act_encode(f$terms, f$structure, data, env, offset, weights)
+      keep <- enc$keep
+      mu <- f$family$linkinv(act_eta(enc, f$coefficients, offset[keep]))
+      act_tweedie_profile_ll(y[keep], mu, p, weights[keep], length(f$coefficients))
     }, numeric(1))
-    best <- grid[which.max(lls)]
+    if (!any(is.finite(lls)))
+      abort_data("the Tweedie profile log-likelihood is not finite at any power of the grid")
+    best <- grid[which.max(replace(lls, !is.finite(lls), -Inf))]
     tweedie <- list(power = best, grid = grid, loglik = lls)
     family <- act_tweedie(best)
   }

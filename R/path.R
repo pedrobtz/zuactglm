@@ -48,7 +48,8 @@ act_path <- function(fit) {
 # of mu) are concave in j, with their largest near j = y^(2-p) / (phi (2-p))
 # (Dunn and Smyth 2005). The series is summed from there outward on each
 # side until a term is below e^-40 of that one, relative to it, so no term
-# underflows and the window follows the data.
+# underflows and the window follows the data. A row whose mean or dispersion
+# gives no finite series term has a NaN log density (#69).
 act_tweedie_logdens <- function(y, mu, phi, p) {
   n <- length(y)
   mu <- rep_len(mu, n)
@@ -58,12 +59,15 @@ act_tweedie_logdens <- function(y, mu, phi, p) {
   tau <- phi * (p - 1) * mu^(p - 1)
   out <- -lam
   i <- which(y > 0)
+  cc <- log(lam[i]) + alpha * log(y[i] / tau[i])
+  jm <- pmax(1, round(y[i]^(2 - p) / (phi[i] * (2 - p))))
+  lw <- function(j, c) j * c - lgamma(j + 1) - lgamma(j * alpha)
+  top <- lw(jm, cc)
+  bad <- !is.finite(top)
+  out[i[bad]] <- NaN
+  i <- i[!bad]; cc <- cc[!bad]; jm <- jm[!bad]; top <- top[!bad]
   if (!length(i)) return(out)
   yi <- y[i]
-  cc <- log(lam[i]) + alpha * log(yi / tau[i])
-  lw <- function(j, c) j * c - lgamma(j + 1) - lgamma(j * alpha)
-  jm <- pmax(1, round(yi^(2 - p) / (phi[i] * (2 - p))))
-  top <- lw(jm, cc)
   s <- rep(1, length(i)) # the terms over the top one's, the top one itself first
   for (dir in c(1, -1)) {
     act <- seq_along(i)
@@ -88,10 +92,8 @@ act_tweedie_logdens <- function(y, mu, phi, p) {
 # Pearson's statistic with n - k degrees of freedom for k coefficients, as
 # summary.glm() takes it. A prior weight w gives its row the dispersion
 # phi / w. Chooses the power when act_tweedie(power = NULL) (D9, #55).
-act_tweedie_profile_ll <- function(y, mu, p, weights, k) {
-  w <- if (is.null(weights)) rep(1, length(y)) else weights
-  keep <- is.finite(w) & w > 0
-  y <- y[keep]; mu <- mu[keep]; w <- w[keep]
+# y, mu and w are the fit's kept rows (#69).
+act_tweedie_profile_ll <- function(y, mu, p, w, k) {
   phi <- sum(w * (y - mu)^2 / mu^p) / (length(y) - k)
   sum(act_tweedie_logdens(y, mu, phi / w, p))
 }

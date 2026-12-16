@@ -941,6 +941,9 @@ Marked **(M)** when the maintainer decided it in the conversation and
   test oracle had copied the formula; it is now the distribution's
   moments, a `dpois()`/`dgamma()` series in the tests, and
   `mgcv::ldTweedie()` at statmod's fits in tools/compare/tweedie.R.
+  Amended 2026-12-16 (#69): the profile is taken over the fit's kept rows,
+  with its offset and weights, so a dropped row never reaches it; a grid
+  with no finite log-likelihood is `zuactglm_error_data`.
 
 ## 14. Later versions, in the order they are expected
 

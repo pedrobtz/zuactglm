@@ -207,3 +207,30 @@ test_that("a Tweedie profile fit is identical at threads = 2 and threads = 1 (#5
   expect_identical(f2$coefficients, f1$coefficients)
   expect_identical(f2$tweedie, f1$tweedie)
 })
+
+test_that("act_tweedie(NULL) profiles the power over the fit's kept rows (#69)", {
+  withr::local_seed(69)
+  n <- 500L
+  d <- data.frame(x = runif(n), e = runif(n, 0.5, 1), w = runif(n, 0.5, 2))
+  d$y <- rtweedie_cpg(d$e * exp(d$x), 1, 1.5)
+  pos <- which(d$y > 0)
+  d$e[pos[1]] <- NA # the issue's case: a positive claim with an NA exposure
+  d$e[pos[2]] <- 0  # a zero exposure, offset -Inf
+  d$w[pos[3]] <- 0  # a zero weight
+  fit <- act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d, offset = log(e), weights = w)
+  expect_identical(fit$dropped, 3L)
+  # Oracle: the same fit on the data without the dropped rows.
+  ref <- act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d[-pos[1:3], ],
+                 offset = log(e), weights = w)
+  expect_true(all(is.finite(fit$tweedie$loglik)))
+  expect_identical(fit$tweedie, ref$tweedie)
+  expect_identical(coef(fit), coef(ref))
+})
+
+test_that("a Tweedie profile with no finite log-likelihood is refused as such (#69)", {
+  # Two rows and two coefficients: every grid fit is exact, so Pearson's
+  # dispersion is 0 / 0 at every power.
+  d <- data.frame(x = c(0, 1), y = c(1, 2))
+  expect_error(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d),
+               class = "zuactglm_error_data", regexp = "profile log-likelihood")
+})
