@@ -38,8 +38,11 @@ Initial release.
   record batches when zuarrow is installed), fitted through the same engine
   as in-memory data; a factor keeps one level order across batches that
   carry only their own levels. Accumulation runs in fixed row blocks on `threads`
-  worker threads (OpenMP when available), and results are bit-identical
-  across thread counts, batch sizes, and between streamed and in-memory data.
+  worker threads, and results are bit-identical across thread counts, batch
+  sizes, and between streamed and in-memory data. The threads are OpenMP,
+  built with R's own OpenMP flags on every platform, Windows included; on
+  macOS, whose R has none, `configure` looks for a libomp, and without one
+  the package builds serial. `zuactglm_info()$openmp` says which.
 * Pricing outputs: `act_groups()`, `act_relativities()` (with refit Wald
   intervals), `predict()` on the link, response or relativity scale,
   `act_lift()`, `act_gini()` and `act_compare()`. `act_tariff()` exports one

@@ -1,4 +1,5 @@
 #!/bin/sh
 # Remove the configure-generated src/Makevars (gitignored; src/Makevars.in
-# is the template).
+# is the template) and any probe directory an interrupted configure left.
 rm -f src/Makevars
+rm -rf zuactglm-omp.*

@@ -247,6 +247,8 @@ results (D7).
 Threads are OpenMP (D14): `$(SHLIB_OPENMP_CFLAGS)`, plus a `configure`
 probe for `-Xclang -fopenmp -lomp` on macOS, as data.table and `zurand`
 do; without OpenMP the same source builds serial with identical results.
+Windows builds with R's flags too, and the tests require OpenMP wherever
+R's flags are non-empty (D42).
 `threads =` and an option set the count; `OMP_THREAD_LIMIT` is
 respected, at most 2 threads under `_R_CHECK_LIMIT_CORES_`, one in a
 forked child. No BLAS or LAPACK call runs inside the threaded outer
@@ -617,6 +619,9 @@ Marked **(M)** when the maintainer decided it in the conversation and
   place of the byte formula.
 - **D14 (M, 2026-12-11).** OpenMP threads with a macOS `configure` probe;
   D7 narrowed to one platform build (§4.4).
+  Amended 2026-12-16 (#86): R's `$(SHLIB_OPENMP_CFLAGS)` on every
+  platform, Windows included, and the probe on macOS only, when R's flags
+  are empty (D42).
 - **D15 (M, 2026-12-11).** Refit Wald intervals only in v0.1.0, behind
   `interval = "refit"` (§6.5).
 - **D16 (M, 2026-12-11).** The inner-problem oracle is a base-R
@@ -1074,6 +1079,31 @@ Marked **(M)** when the maintainer decided it in the conversation and
   a count written as a double failed inside the C solver, `nlambda = 2.5`
   gave a path of three λ values and two columns, `lambda.min.ratio = 2` an
   increasing grid, and strings compared as numbers.
+- **D42 (C, 2026-12-16).** How OpenMP is built and how the tests know it
+  is on (#86, amends D14 and D21). `src/Makevars` is `src/Makevars.in`
+  with `$(SHLIB_OPENMP_CFLAGS)` in `PKG_CFLAGS` and `PKG_LIBS`, as Writing
+  R Extensions asks, and `src/Makevars.win` carries the same flags, so
+  Windows builds with OpenMP. `configure` probes only on macOS and only
+  when R's own flags are empty: it compiles and runs a call of
+  `omp_get_max_threads()` with `-Xclang -fopenmp -lomp`, using R's `CC`,
+  `CFLAGS`, `CPPFLAGS` and `LDFLAGS`, in a `mktemp -d` directory under the
+  build directory that it removes (and `cleanup` removes one an interrupted
+  run left). The tests take the expectation from R, not from the build:
+  where R's `Makeconf` has a non-empty `SHLIB_OPENMP_CFLAGS`, or
+  `ZUACTGLM_EXPECT_OPENMP=true` is set, `zuactglm_info()$openmp` must be
+  `TRUE`, and the build flags must hold R's. A test that needs a second
+  thread (bit-identity across thread counts, the `OMP_THREAD_LIMIT` and
+  `_R_CHECK_LIMIT_CORES_` caps, the forked child) skips visibly on a serial
+  build or one core and asserts that the fit ran on more than one thread
+  otherwise; its data spans more than one 1024-row block.
+  `tools/ci-run-tests.R` prints `zuactglm_info()`. `ctest/` stays serial,
+  since its mutation and allocation-failure jobs instrument one thread.
+  Reason: the probe hard-coded `-fopenmp`, ignored `CPPFLAGS` and
+  `LDFLAGS`, and wrote fixed paths in `/tmp`, which raced between installs
+  and failed on a `noexec` `/tmp`; and on a serial build every thread test
+  passed with one thread, so a probe that failed silently on Linux would
+  have left D7 untested while CI stayed green. R's `Makeconf` is set when R
+  is built, so a failed package build cannot make the expectation vanish.
 
 ## 14. Later versions, in the order they are expected
 

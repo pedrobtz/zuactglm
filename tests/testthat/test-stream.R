@@ -16,17 +16,31 @@ test_that("a function returning batches fits bit-identically to in-memory data",
   expect_identical(unname(coef(f_one)), unname(coef(f_mem)))
 })
 
-test_that("coefficients are bit-identical across thread counts and batch sizes", {
+test_that("coefficients are bit-identical across thread counts (#86)", {
+  # Threads split the rows by 1024-row block, so the data has five blocks,
+  # and the fits run on more than one thread wherever OpenMP is built.
+  skip_if_serial()
+  d <- stream_fixture(5000L)
+  form <- y ~ t_nominal(g) + t_linear(x1, penalty = "lasso") + t_linear(x2) +
+    t_linear(x3)
+  ref <- act_fit(form, poisson(), offset = log(exposure), data = d,
+                 lambda = 0.01, threads = 1L)
+  expect_identical(ref$threads, 1L)
+  for (th in c(2L, 8L)) {
+    f <- act_fit(form, poisson(), offset = log(exposure), data = d,
+                 lambda = 0.01, threads = th)
+    expect_gt(f$threads, 1L)
+    expect_identical(unname(coef(f)), unname(coef(ref)))
+    expect_identical(f$deviance, ref$deviance)
+  }
+})
+
+test_that("coefficients are bit-identical across batch sizes", {
   d <- stream_fixture()
   form <- y ~ t_nominal(g) + t_linear(x1, penalty = "lasso") + t_linear(x2) +
     t_linear(x3)
   ref <- act_fit(form, poisson(), offset = log(exposure), data = d,
                  lambda = 0.01, threads = 1L)
-  for (th in c(2L, 8L)) {
-    f <- act_fit(form, poisson(), offset = log(exposure), data = d,
-                 lambda = 0.01, threads = th)
-    expect_identical(unname(coef(f)), unname(coef(ref)))
-  }
   for (bs in c(50L, 137L, 4096L)) {
     f <- withr::with_options(list(zuactglm.batch_size = bs),
                              act_fit(form, poisson(), offset = log(exposure),

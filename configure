@@ -1,26 +1,55 @@
 #!/bin/sh
-# OpenMP probe (D14): try plain -fopenmp, then the macOS clang form
-# -Xclang -fopenmp -lomp (needs a libomp). Without OpenMP the package
-# builds serial with identical results.
-OPENMP_CFLAGS=""
-OPENMP_LIBS=""
-cat > /tmp/zuactglm_omp_probe.c <<'PROBE'
+# OpenMP (D14, #86). src/Makevars is src/Makevars.in with R's own
+# $(SHLIB_OPENMP_CFLAGS) for compiling and linking, as Writing R Extensions
+# asks; it is empty where R was built without OpenMP, and the package then
+# builds serial with identical results (D7). macOS's R has none, so there a
+# probe tries clang's -Xclang -fopenmp with a libomp, compiled with R's own
+# compiler and flags in a directory of its own, and run.
+: "${R_HOME:=$(R RHOME)}"
+RCMD="${R_HOME}/bin/R"
+# Make's reference, written into src/Makevars unexpanded.
+# shellcheck disable=SC2016
+OPENMP_CFLAGS='$(SHLIB_OPENMP_CFLAGS)'
+# shellcheck disable=SC2016
+OPENMP_LIBS='$(SHLIB_OPENMP_CFLAGS)'
+if [ "$(uname -s)" = Darwin ]; then
+  # R's value, as R CMD config would read it if it allowed this variable:
+  # make evaluates the Makeconf that builds packages. If make cannot, R's
+  # flags stay, unread, as everywhere else.
+  : "${R_SHARE_DIR:=${R_HOME}/share}"
+  # MAKE may carry arguments, split on purpose.
+  # shellcheck disable=SC2086
+  if R_OPENMP=$(${MAKE:-make} -s -f "${R_HOME}/etc${R_ARCH}/Makeconf" \
+       -f "${R_SHARE_DIR}/make/config.mk" print VAR=SHLIB_OPENMP_CFLAGS \
+       R_HOME="${R_HOME}" R_SHARE_DIR="${R_SHARE_DIR}" 2>/dev/null) &&
+     [ -z "${R_OPENMP}" ]; then
+    OPENMP_CFLAGS=""
+    OPENMP_LIBS=""
+    CC=${CC:-$("${RCMD}" CMD config CC)}
+    CFLAGS=${CFLAGS:-$("${RCMD}" CMD config CFLAGS)}
+    CPPFLAGS=${CPPFLAGS:-$("${RCMD}" CMD config CPPFLAGS)}
+    LDFLAGS=${LDFLAGS:-$("${RCMD}" CMD config LDFLAGS)}
+    PROBE=$(mktemp -d "./zuactglm-omp.XXXXXX") || PROBE=""
+    if [ -n "${PROBE}" ]; then
+      cat > "${PROBE}/probe.c" <<'PROBE_C'
 #include <omp.h>
 int main(void) { return omp_get_max_threads() > 0 ? 0 : 1; }
-PROBE
-if ${CC} ${CFLAGS} -fopenmp /tmp/zuactglm_omp_probe.c -o /tmp/zuactglm_omp_probe 2>/dev/null && /tmp/zuactglm_omp_probe; then
-  # Link the runtime too: gcc images get libgomp from R's link flags, clang
-  # needs -fopenmp on the link line or the .so keeps undefined __kmpc_*.
-  OPENMP_CFLAGS="-fopenmp"
-  OPENMP_LIBS="-fopenmp"
-elif ${CC} ${CFLAGS} -Xclang -fopenmp -lomp /tmp/zuactglm_omp_probe.c -o /tmp/zuactglm_omp_probe2 2>/dev/null && /tmp/zuactglm_omp_probe2; then
-  OPENMP_CFLAGS="-Xclang -fopenmp"
-  OPENMP_LIBS="-lomp"
+PROBE_C
+      # The flags are lists of words, split on purpose.
+      # shellcheck disable=SC2086
+      if ${CC} ${CPPFLAGS} ${CFLAGS} -Xclang -fopenmp "${PROBE}/probe.c" ${LDFLAGS} -lomp \
+           -o "${PROBE}/probe" >/dev/null 2>&1 && "${PROBE}/probe"; then
+        OPENMP_CFLAGS="-Xclang -fopenmp"
+        OPENMP_LIBS="-lomp"
+      fi
+      rm -rf "${PROBE}"
+    fi
+  fi
 fi
-rm -f /tmp/zuactglm_omp_probe.c /tmp/zuactglm_omp_probe /tmp/zuactglm_omp_probe2
-cat > src/Makevars <<MAKEVARS
-OBJECTS = zuactglm.o zag_glue.o core/zag_accumulate.o core/zag_cd.o
-PKG_CFLAGS = \$(C_VISIBILITY) ${OPENMP_CFLAGS}
-PKG_CPPFLAGS = '-DZAG_BUILD_FLAGS="\$(PKG_CFLAGS)"'
-PKG_LIBS = \$(LAPACK_LIBS) \$(BLAS_LIBS) \$(FLIBS) ${OPENMP_LIBS}
-MAKEVARS
+if [ -n "${OPENMP_CFLAGS}" ]; then
+  echo "zuactglm: OpenMP flags ${OPENMP_CFLAGS}"
+else
+  echo "zuactglm: no OpenMP; building serial"
+fi
+sed -e "s|@OPENMP_CFLAGS@|${OPENMP_CFLAGS}|" -e "s|@OPENMP_LIBS@|${OPENMP_LIBS}|" \
+  src/Makevars.in > src/Makevars
