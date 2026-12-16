@@ -84,8 +84,9 @@ act_term_coef_names <- function(fit, i) {
 #' Refit on the selected structure
 #'
 #' Fixes the structure of a penalised fit — levels merged by the lasso or
-#' tied by a constraint are collapsed, terms whose coefficients are all zero
-#' are dropped — and refits without penalty, so the published relativities are
+#' tied by a constraint are collapsed, nominal levels the lasso set to zero
+#' are merged with the base, terms whose coefficients are all zero are
+#' dropped — and refits without penalty, so the published relativities are
 #' unshrunk maximum-likelihood estimates on the chosen grouping (D5).
 #' Standard errors are Wald from the refit's Hessian (Pearson dispersion for
 #' gaussian, gamma and Tweedie).
@@ -131,10 +132,21 @@ act_refit <- function(fit, data = NULL) {
                                class = "act_term")
     } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
       terms2[[i]] <- NULL # lasso dropped the whole term
+    } else if (tm$kind == "nominal" && !identical(tm$penalty, "none")) {
+      # A level the lasso set to zero is merged with the base (#25).
+      zero <- setdiff(st$levels, st$base)[abs(coef[nms]) <= 1e-8]
+      if (length(zero)) {
+        f <- act_factor(eval(tm$f, data, env), "a nominal term")
+        f <- as.character(f)
+        f[f %in% zero] <- st$base
+        data2[[deparse(tm$f)]] <- factor(f, levels = setdiff(st$levels, zero))
+        terms2[[i]] <- structure(list(kind = "nominal", f = as.name(deparse(tm$f)),
+                                      penalty = "none", weight = 1, base = st$base),
+                                 class = "act_term")
+      }
     }
   }
   terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
-  if (!length(terms2)) abort_data("the refit has no surviving terms")
   fit2 <- act_engine(terms2, fit$family, y, data2, offset, weights, env,
                       lambda = 0, max_coef = 4000, maxit = 50, tol = 1e-12,
                       inner_maxit = 1000L, inner_tol = 1e-12,

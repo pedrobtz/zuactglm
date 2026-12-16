@@ -41,34 +41,66 @@ test_that("refit Wald intervals are exp(coef +/- 1.96 se) on the log link", {
   }
 })
 
-test_that("merged levels share one value; merged-with-base levels are flagged, not zero-width", {
-  d <- fused_pricing_fixture()
-  fit <- act_fit(fused_pricing_form, family = poisson(), offset = log(exposure),
-                 data = d, lambda = 60)
+test_that("fused groups and flags are aligned by level with a mid-order base (#25)", {
+  d <- fused_midbase_fixture()
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure),
+                 data = d, lambda = 20)
   g <- act_groups(fit)[[1]]
-  expect_gt(length(unique(g$group)), 1L)
-  st <- fit$structure[[1]]
-  base_grp <- g$group[g$level == st$base]
-  merged <- g$level[g$group == base_grp & g$level != st$base]
-  expect_gt(length(merged), 0L) # the fixture merges levels into the base
+  expect_equal(g$group, c(1L, 2L, 2L, 3L, 4L)) # a | b c | d | e, base c
   rel <- act_relativities(fit, "f")
-  grp_of <- stats::setNames(g$group, g$level)
-  # every level shares the relativity of its merged group
-  for (lv in levels(d$f)) {
-    same <- names(grp_of)[grp_of == grp_of[[lv]]]
-    vals <- rel$relativity[rel$level %in% same]
-    expect_true(all(vals == vals[1]))
-    expect_equal(vals[1], rel$relativity[rel$level == lv])
+  expect_equal(rel$level, levels(d$f))
+  expect_equal(rel$group, g$group[match(rel$level, g$level)])
+  expect_equal(rel$merged_with_base, rel$level == "b")
+  expect_equal(rel$base, rel$level == "c")
+  # merged-with-base and base levels: relativity 1 and NA intervals, not [1, 1]
+  expect_equal(rel$relativity[rel$level %in% c("b", "c")], c(1, 1))
+  expect_true(all(is.na(rel$lower[rel$level %in% c("b", "c")])))
+  expect_true(all(is.na(rel$upper[rel$level %in% c("b", "c")])))
+  # free groups: exp() of glm() on the collapsed factor, with genuine intervals
+  d$grp <- factor(g$group[match(as.character(d$f), g$level)])
+  d$grp <- stats::relevel(d$grp, ref = "2")
+  ref <- glm(y ~ grp, family = poisson(), offset = log(exposure), data = d)
+  for (lv in c("a", "d", "e")) {
+    k <- g$group[g$level == lv]
+    expect_equal(rel$relativity[rel$level == lv],
+                 exp(unname(coef(ref)[paste0("grp", k)])), tolerance = 1e-8)
+    expect_lt(rel$lower[rel$level == lv], rel$relativity[rel$level == lv])
+    expect_gt(rel$upper[rel$level == lv], rel$relativity[rel$level == lv])
   }
-  # merged-with-base levels carry the flag and NA intervals, not [1, 1]
-  expect_true(all(rel$merged_with_base[rel$level %in% merged]))
-  expect_true(all(is.na(rel$lower[rel$level %in% merged])))
-  expect_true(all(is.na(rel$upper[rel$level %in% merged])))
-  expect_equal(rel$relativity[rel$level %in% merged], rep(1, length(merged)))
-  expect_equal(rel$relativity[rel$level == st$base], 1)
-  # a level in its own group keeps a genuine Wald interval
-  solo <- setdiff(levels(d$f), names(grp_of)[grp_of == base_grp])
-  expect_false(any(rel$merged_with_base[rel$level %in% solo]))
+})
+
+test_that("a nominal level the lasso sets to zero is merged with the base (#25)", {
+  d <- nominal_drop_fixture()
+  fit <- act_fit(y ~ t_nominal(a, penalty = "lasso"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 20)
+  expect_equal(fit$structure[[1]]$base, "a")
+  expect_equal(unname(fit$coefficients[["a d"]]), 0)
+  expect_false(fit$coefficients[["a b"]] == 0)
+  rel <- act_relativities(fit, "a")
+  expect_equal(rel$merged_with_base, rel$level == "d")
+  expect_equal(rel$group[rel$level == "d"], rel$group[rel$level == "a"])
+  expect_equal(rel$relativity[rel$level == "d"], 1)
+  expect_true(is.na(rel$lower[rel$level == "d"]))
+  expect_true(is.na(rel$upper[rel$level == "d"]))
+  # oracle: glm() with d merged into the base a
+  d$a2 <- d$a
+  d$a2[d$a2 == "d"] <- "a"
+  d$a2 <- droplevels(d$a2)
+  ref <- glm(y ~ a2, family = poisson(), offset = log(exposure), data = d)
+  for (lv in c("b", "c"))
+    expect_equal(rel$relativity[rel$level == lv],
+                 exp(unname(coef(ref)[paste0("a2", lv)])), tolerance = 1e-8)
+})
+
+test_that("a fully fused term gives relativities of 1, all merged with the base (#25)", {
+  d <- fused_midbase_fixture()
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure),
+                 data = d, lambda = 120)
+  expect_length(unique(act_groups(fit)[[1]]$group), 1L)
+  rel <- act_relativities(fit, "f")
+  expect_equal(rel$relativity, rep(1, 5))
+  expect_equal(rel$merged_with_base, rel$level != "c")
+  expect_true(all(is.na(rel$lower)))
 })
 
 test_that("only interval = \"refit\" is accepted in v0.1.0 (D15)", {

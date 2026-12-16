@@ -6,6 +6,12 @@
   `act_groups()` lists fused levels in level order. The IRLS line search now
   uses the same penalty scale as the inner solver, so it no longer stops
   short of the penalised optimum.
+* `act_refit()` merges a nominal level the lasso set to zero with the base,
+  and refits a model whose terms were all dropped as intercept-only.
+  `act_relativities()` aligns fused groups with their levels by name and
+  flags lasso-zeroed nominal levels as merged with the base, with `NA`
+  intervals rather than `[1, 1]`; a fully fused term gives relativities of
+  1 instead of an error (#25).
 * Pricing outputs and tariff export: `act_relativities(fit, term, interval =
   "refit")` gives per-level relativities, merged groups, standard errors and
   refit Wald intervals (levels merged with the base are flagged, not given

@@ -78,3 +78,13 @@ direct_gini <- function(s, w) {
   prev_cs <- c(0, cs[-length(cs)])
   1 - sum((cw - prev_cw) * (cs + prev_cs))
 }
+
+# Nominal lasso fixture: at lambda = 20 the lasso sets level d to zero (the
+# base is a, the most exposed level), so the refit must merge d into a (#25).
+nominal_drop_fixture <- function(n = 2000L, seed = 99L) {
+  withr::local_seed(seed)
+  d <- data.frame(a = factor(sample(letters[1:4], n, TRUE, prob = c(.4, .2, .2, .2))),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, 0.3 * d$exposure * exp(0.6 * (d$a == "c")))
+  d
+}

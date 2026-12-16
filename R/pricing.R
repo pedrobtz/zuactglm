@@ -62,37 +62,40 @@ act_relativities <- function(fit, term, interval = "refit") {
   base_rate <- fit$family$linkinv(b0)
   levels <- st$levels
   base <- st$base
+  # The merged group of each level, aligned with `levels` by name (#25).
   if (tm$kind == "fused") {
     g <- NULL
     for (gg in act_groups(fit)) if (length(gg) && all(gg$term == var)) g <- gg
-    grp_of <- if (!is.null(g)) stats::setNames(g$group, g$level) else stats::setNames(seq_along(levels), levels)
-    base_grp <- unname(grp_of[base])
+    grp <- g$group[match(levels, g$level)]
   } else {
-    grp_of <- stats::setNames(seq_along(levels), levels)
-    base_grp <- match(base, levels)
+    # A level the lasso set to zero is merged with the base, as in act_refit().
+    pen <- !identical(tm$penalty, "none")
+    nz <- vapply(levels, function(lv) lv == base || !pen ||
+                   abs(fit$coefficients[[paste0(var, " ", lv)]]) > 1e-8, TRUE)
+    if (!any(nz[levels != base])) nz[] <- FALSE # whole term dropped
+    rep_lv <- ifelse(nz, levels, base)
+    grp <- match(rep_lv, unique(rep_lv))
   }
-  coef <- se <- numeric(length(levels))
-  for (j in seq_along(levels)) {
-    lv <- levels[j]
-    nm <- if (tm$kind == "fused") paste0(var, " ", grp_of[[lv]]) else paste0(var, " ", lv)
-    if (unname(grp_of[lv]) == base_grp || !nm %in% names(rf$coefficients)) {
-      coef[j] <- 0; se[j] <- 0 # base, merged with the base, or term dropped
-    } else {
-      coef[j] <- rf$coefficients[[nm]]; se[j] <- rf$se[[nm]]
-    }
-  }
+  base_grp <- grp[levels == base]
+  # The refit names a fused coefficient by its group, a nominal one by level.
+  rf_name <- if (tm$kind == "fused") paste0(var, " ", grp) else paste0(var, " ", levels)
+  merged <- grp == base_grp
+  if (any(!merged & !rf_name %in% names(rf$coefficients)))
+    abort_data(sprintf("the refit has no coefficient for a level of %s", var))
+  coef <- ifelse(merged, 0, unname(rf$coefficients[rf_name]))
+  se <- ifelse(merged, 0, unname(rf$se[rf_name]))
   eta_l <- b0 + coef
   rel <- fit$family$linkinv(eta_l) / base_rate
   se_rel <- fit$family$mu.eta(eta_l) * se / base_rate
   z <- stats::qnorm(0.975)
   lower <- fit$family$linkinv(b0 + coef - z * se) / base_rate
   upper <- fit$family$linkinv(b0 + coef + z * se) / base_rate
-  merged_with_base <- unname(grp_of == base_grp) & levels != base
+  merged_with_base <- merged & levels != base
   # the base and levels merged with it are flagged, not given [1, 1]
-  lower[levels == base | merged_with_base] <- NA_real_
-  upper[levels == base | merged_with_base] <- NA_real_
+  lower[merged] <- NA_real_
+  upper[merged] <- NA_real_
   data.frame(variable = var, level = levels, relativity = rel, se = se_rel,
-             lower = lower, upper = upper, group = unname(grp_of),
+             lower = lower, upper = upper, group = grp,
              base = levels == base, merged_with_base = merged_with_base,
              stringsAsFactors = FALSE)
 }
