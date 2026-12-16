@@ -163,7 +163,9 @@ test_that("a term longer than one deparse line is named whole everywhere (#76)",
       rf$coefficients[["(Intercept)"]])), tolerance = 1e-12)
   out <- withr::local_tempdir()
   act_tariff(fit, out)
-  expect_true(file.exists(file.path(out, paste0("tariff_", label, ".csv"))))
+  # The table is named by the term's position and its label made portable
+  # and cut to 32 bytes (#62, D45).
+  expect_true(file.exists(file.path(out, "tariff_1_cut_age__breaks___c_17__25__30__.csv")))
 })
 
 test_that("act_relativities() reaches a factor term behind an interaction of its variable (#76)", {
