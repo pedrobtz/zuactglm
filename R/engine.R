@@ -56,6 +56,10 @@ act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
     z <- eta + (yk - mu) / mu_eta - ok
     alpha <- sum(w * z) / sum(w)
     eta_new <- alpha + ok
+    # A non-finite step is not a fit (D12, #66), and would fail the test
+    # below with a base error.
+    if (!all(is.finite(eta_new)))
+      abort_converge("the intercept-only fit reached a non-finite linear predictor")
     if (max(abs(eta_new - eta)) < 1e-10 * (0.1 + max(abs(eta)))) {
       eta <- eta_new; converged <- TRUE; break
     }
@@ -97,6 +101,22 @@ act_lambda_max <- function(enc, family, yk, wk, ok, lasso_unit, M = NULL,
   max(abs(g[pen]) / lasso_unit[pen])
 }
 
+# A column of the design that is zero on every kept row has no rows to
+# estimate its coefficient from: a linear term whose values are all 0, or a
+# spline basis column whose span holds no value (user knots). Like a factor
+# term with fewer than two levels with rows (D25), it is a data error, never
+# a zero diagonal for the solver (D40, #66). Empty factor levels and empty
+# indicators are never columns (D25, D33).
+act_check_columns <- function(enc) {
+  for (s in enc$specs[-1L]) {
+    if (s$kind == "linear" && !any(s$values != 0))
+      abort_data(sprintf("the linear term %s is zero on every kept row", s$name))
+    if (s$kind == "spline" && length(s$block) && any(colSums(s$block != 0) == 0))
+      abort_data(sprintf(paste("a basis column of the spline term %s is zero on every kept",
+                               "row: its knots leave a span with no values"), s$name))
+  }
+}
+
 # Subset an encoding to kept-row indices (for CV folds).
 act_subset_enc <- function(enc, idx) {
   enc$specs <- lapply(enc$specs, function(s) {
@@ -123,10 +143,13 @@ act_fold_joins <- function(enc, mapped, tr, wk, fold) {
   copies <- list()
   for (j in seq_along(enc$specs)) {
     s <- enc$specs[[j]]
-    # A numeric term's missing-value indicator with no missing value in the
-    # fold's training rows is pinned at 0: its validation rows are priced
-    # with the term at 0, as an empty indicator is (D33, #68).
-    if (isTRUE(s$indicator) && !any(s$values[tr] != 0)) pinned[enc$offsets[j] + 1L] <- TRUE
+    # A linear column that is zero on every training row of the fold, such
+    # as a numeric term's missing-value indicator with no missing value
+    # there, is pinned at 0: its validation rows are priced with the column
+    # at 0, as an empty indicator is (D33, #68), and the solver never meets
+    # its zero diagonal (D40, #66). The intercept is never zero.
+    if (j > 1L && s$kind == "linear" && !any(s$values[tr] != 0))
+      pinned[enc$offsets[j] + 1L] <- TRUE
     if (!s$kind %in% c("nominal", "fused", "inter")) next
     width <- enc$widths[j]
     codes <- s$codes[tr]
@@ -198,6 +221,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   if (enc$k > max_coef)
     abort_size(sprintf("%d coefficients exceed max_coef = %d", enc$k, max_coef))
   if (enc$k == 0L) abort_data("the formula has no estimable columns")
+  act_check_columns(enc)
 
   keep <- enc$keep
   yk <- y[keep]; wk <- weights[keep]; ok <- offset[keep]
@@ -292,6 +316,13 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     sum(if (is.null(fam_code)) family$dev.resids(y, mu, wt)
         else .Call(C_zag_family_dev, fam_code, y, mu, wt, as.integer(threads)))
   }
+  # The family's domain of the linear predictor and the means, as glm.fit()
+  # checks them; the log-link means formed in C are always valid (#66).
+  fam_valid <- function(eta, mu) {
+    if (!is.null(fam_code)) return(TRUE)
+    (is.null(family$valideta) || isTRUE(family$valideta(eta))) &&
+      (is.null(family$validmu) || isTRUE(family$validmu(mu)))
+  }
   beta_in <- function(b) if (use_map) as.vector(solve(M, b)) else as.numeric(b)
 
   # One IRLS fit at a given λ in solver space, from beta_start.
@@ -338,7 +369,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
         eta <- from$eta; mu <- from$mu; base_dev <- from$base_dev
       }
       dev <- pen(beta, base_dev)
-      cold <- !is.finite(dev)
+      cold <- !is.finite(dev) || !fam_valid(eta, mu)
     }
     if (cold) {
       mustart <- act_initialize(family, yk_x, wk_x)
@@ -378,6 +409,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       if (is.null(pinned) && !use_map && lam == 0 && all(is.infinite(lo)) &&
           all(is.infinite(hi))) {
         beta_new <- .Call(C_zag_solve, H, g)
+        if (!all(is.finite(beta_new)))
+          abort_converge("the IRLS step gave a non-finite coefficient")
         kkt <- 0
       } else {
         # Warm start from the current coefficients: successive IRLS steps
@@ -391,6 +424,10 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                 if (is.null(qu)) NULL else qu[fr, fr, drop = FALSE], la[fr], ri[fr],
                 lo[fr], hi[fr], inner_maxit, inner_tol, beta[fr])
         }
+        # A non-finite coefficient is never converged: its quadratic was not
+        # finite (D12, #66).
+        if (!all(is.finite(inner$beta)))
+          abort_converge("coordinate descent gave a non-finite coefficient")
         if (!inner$converged)
           abort_converge(sprintf(
             "coordinate descent did not converge in inner_maxit = %d sweeps", inner_maxit))
@@ -408,17 +445,25 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
         mu_try <- fam_mu(eta_try)
         base_try <- fam_dev(yk_x, mu_try, wk_x)
         dev_try <- pen(beta_try, base_try)
+        # A step to a non-finite deviance, or to a linear predictor or means
+        # outside the family's domain, is halved, as glm.fit() halves it; the
+        # cold first step too (#66).
+        valid <- is.finite(dev_try) && fam_valid(eta_try, mu_try)
         # An increase below the convergence tolerance is round-off: take the
         # full step, so the returned beta solves the stored inner system and
         # its KKT conditions hold.
-        if ((cold && it == 1L) || dev_try <= dev + tol * (0.1 + abs(dev))) break
+        if (valid && ((cold && it == 1L) || dev_try <= dev + tol * (0.1 + abs(dev)))) break
         # No step lowers the penalised deviance: the fit has not converged,
         # and returning the current coefficients would say it had (D12, #37).
         if (t < 2^-30)
-          abort_converge("the IRLS line search found no step that lowers the penalised deviance")
+          abort_converge(if (valid) {
+            "the IRLS line search found no step that lowers the penalised deviance"
+          } else {
+            "the IRLS line search found no step with a finite deviance and means in the family's domain"
+          })
         t <- t / 2
       }
-      if (abs(dev_try - dev) < tol * (0.1 + abs(dev))) {
+      if (is.finite(dev) && abs(dev_try - dev) < tol * (0.1 + abs(dev))) {
         beta <- beta_try; dev <- dev_try; converged <- TRUE
         eta <- eta_try; mu <- mu_try; base_dev <- base_try
         break

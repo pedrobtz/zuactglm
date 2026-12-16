@@ -157,5 +157,13 @@ non-negative counts.
 Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
 IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step
 (\code{inner_maxit}), and the line search when no step lowers the penalised
-deviance.
+deviance. A step to a non-finite deviance, or to means outside the
+family's domain (a negative Poisson mean under the identity link, a
+probability above 1 under a log link), is halved, as \code{\link[stats:glm]{stats::glm()}}
+halves it; a fit whose steps never return to the domain, or that reaches
+a non-finite coefficient, is \code{zuactglm_error_converge} too. A
+\code{\link[=t_linear]{t_linear()}} term that is zero on every kept row, or a \code{\link[=t_spline]{t_spline()}}
+basis column whose span holds no value, has nothing to estimate it from
+and is refused with \code{zuactglm_error_data}; in a cross-validation fold
+whose training rows have such a linear column, it is held at 0.
 }

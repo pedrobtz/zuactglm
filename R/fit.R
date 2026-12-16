@@ -844,7 +844,15 @@ act_term_groups <- function(tm, st, coef) {
 #' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
 #' IRLS steps (`maxit`), coordinate-descent sweeps per inner step
 #' (`inner_maxit`), and the line search when no step lowers the penalised
-#' deviance.
+#' deviance. A step to a non-finite deviance, or to means outside the
+#' family's domain (a negative Poisson mean under the identity link, a
+#' probability above 1 under a log link), is halved, as [stats::glm()]
+#' halves it; a fit whose steps never return to the domain, or that reaches
+#' a non-finite coefficient, is `zuactglm_error_converge` too. A
+#' [t_linear()] term that is zero on every kept row, or a [t_spline()]
+#' basis column whose span holds no value, has nothing to estimate it from
+#' and is refused with `zuactglm_error_data`; in a cross-validation fold
+#' whose training rows have such a linear column, it is held at 0.
 #'
 #' @param formula terms of `t_*()` constructors, e.g.
 #'   `y ~ t_linear(x) + t_nominal(f)`. The terms, their arguments and the

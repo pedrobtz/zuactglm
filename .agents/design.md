@@ -171,7 +171,9 @@ problem, the structure glum and `glmnet` both use:
    `zuactglm_error_converge` (D12, D26).
 3. Line search on the true penalised deviance; stop when its relative
    change falls below `tol`. A line search that finds no step lowering
-   it is `zuactglm_error_converge` too (D26).
+   it is `zuactglm_error_converge` too (D26). A step to a non-finite
+   deviance or to means outside the family's domain is halved, as
+   `glm.fit()` halves it (D40).
 
 Only the outer step touches rows. The inner step works on a K × K
 matrix, so its cost is independent of the portfolio size.
@@ -1029,6 +1031,29 @@ Marked **(M)** when the maintainer decided it in the conversation and
   k asked for and from the k it stores for a later bootstrap (§6.5), while a
   group hash leaves a fold empty only when there are few groups per fold, too
   few for cross-validation to choose λ well.
+- **D40 (C, 2026-12-16).** Zero curvature, NaN and invalid means (#66,
+  extends D12 and D26). In the C solver a coordinate with no curvature
+  (H_jj + ridge_j ≤ 0, an all-zero column of X'WX, whose gradient is then 0
+  too) takes the projection of 0 onto its bounds rather than 0 / 0, and a
+  non-finite coefficient ends the solve unconverged, with a NaN KKT residual;
+  the IRLS reports either as `zuactglm_error_converge`. An IRLS step to a
+  non-finite deviance, or to a linear predictor or means outside the
+  family's domain (its `valideta()` and `validmu()`), is halved as
+  `glm.fit()` halves it, the cold first step too, and a step that never
+  returns to the domain is `zuactglm_error_converge`. An all-zero column
+  never reaches the solver from the data. In the fit's own kept rows a
+  `t_linear()` term whose values are all 0, or a spline basis column whose
+  span holds no value (user knots), is `zuactglm_error_data`, as D25
+  refuses a factor term with fewer than two levels with rows and §6.4's
+  scaling a constant penalised term. In a cross-validation fold whose
+  training rows hold a linear column at 0 throughout (a flag whose ones all
+  sit in the fold's validation rows), its coordinate is pinned at 0, as D33
+  pins an indicator, and the validation rows are scored with it at 0.
+  Reason: 0 / 0 passed every convergence test as NaN, so a fold without the
+  flag and links whose steps leave the domain ended in a base-R error; a
+  data error names the term, where a singular Hessian or a silent zero
+  coefficient would not; and a column the fold lacks but the data has is a
+  gap of the fold, not of the data.
 
 ## 14. Later versions, in the order they are expected
 
