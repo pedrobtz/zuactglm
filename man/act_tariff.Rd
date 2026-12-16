@@ -9,7 +9,12 @@ act_tariff(fit, path)
 \arguments{
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
-\item{path}{directory to write into; created if missing.}
+\item{path}{directory to write the tariff to: one that does not exist
+(it is created, with its parents), an empty one, or a previous tariff,
+which is replaced whole. A directory holding anything else (a file that
+is not one of a tariff's: a \code{tariff.json} that zuactglm wrote, a
+\code{base_rate.csv} and tables named by the rule above) is refused with
+\code{zuactglm_error_data} and left as it is.}
 }
 \value{
 Invisibly, a list with the written \code{files} and the JSON \code{document}.
@@ -48,4 +53,11 @@ rounded reader turns back into the same doubles; R's own
 \code{\link[utils:read.csv]{utils::read.csv()}} does so only on builds whose long double has a 64-bit
 mantissa, and can be one unit in the last place off elsewhere (arm64
 macOS, builds without long double).
+}
+\details{
+The files are written into a new directory beside \code{path} and renamed into
+place, so \code{path} never holds a partial export or a mix of two: a write
+that fails is \code{zuactglm_error_data} and leaves \code{path} as it was. A
+previous tariff at \code{path} is moved aside, then removed once the new one
+is in place, so for that moment \code{path} does not exist.
 }

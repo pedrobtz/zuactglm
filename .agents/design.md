@@ -474,7 +474,10 @@ has missing values by design, and dropping rows changes the exposure base.
 relativity) and the base rate, as CSV, or as one JSON document that also
 records the package version, family, formula, λ, whether the penalty
 was scaled (§6.4), the data's row count and exposure, a hash of the
-coefficient vector, and which file holds each term's table (D45). A rating engine
+coefficient vector, and which file holds each term's table (D45). The
+export is written beside its directory and renamed into place, replacing
+a previous tariff whole and refusing a directory that holds anything
+else (D46). A rating engine
 needs only the tables; a reviewer needs the rest.
 
 ## 7. Errors and messages
@@ -1226,6 +1229,26 @@ Marked **(M)** when the maintainer decided it in the conversation and
   a label with `/` or `"` could not be written. Appending k only on a
   collision would keep the common names but needs a rule for a sanitised
   label that equals another's, and a rating engine reads the map anyway.
+
+- **D46 (C, 2026-12-16).** How a tariff is written (#80, amends §6.8).
+  `act_tariff(fit, path)` writes every file into a new hidden directory
+  beside `path` (in its parent, so the rename stays on one filesystem) and
+  renames that directory to `path`. `path` may not exist (it is created,
+  with its parents), be an empty directory, or hold a previous tariff: a
+  `tariff.json` that starts `{"package":"zuactglm"`, a `base_rate.csv`
+  and files named by D45's rule, nothing else; that directory is renamed
+  aside, the new one renamed into place, and the old one removed (or put
+  back if the second rename fails), so for a moment `path` is absent but
+  it never holds a mix. Any other content, a file at `path` included, is
+  `zuactglm_error_data` before anything is written, and so is a write
+  that fails, which removes the new directory and leaves `path` untouched.
+  Reason: writing in place left a previous export's tables beside the new
+  ones, which a rating engine reading every CSV priced from, and an I/O
+  failure part-way left a new table next to the old `base_rate.csv`. Clearing
+  only the files the old `tariff.json` lists would need a JSON reader, and
+  would leave a directory that mixes a tariff with other files, which the
+  rule refuses instead; a refusal costs the caller one `unlink()`, a wrong
+  deletion costs their file.
 
 ## 14. Later versions, in the order they are expected
 

@@ -400,3 +400,100 @@ test_that("a tariff file name is built from the label's bytes, whatever the loca
     expect_identical(act_tariff_file(100000L, "a"), "tariff_100000_a.csv")
   })
 })
+
+# The files of a directory and their bytes, for asserting it is untouched.
+dir_snapshot <- function(dir) {
+  nm <- sort(list.files(dir, all.files = TRUE, no.. = TRUE))
+  stats::setNames(lapply(file.path(dir, nm), function(f) readBin(f, "raw", file.size(f))), nm)
+}
+
+test_that("a second export into a tariff's directory leaves only its own files (#80)", {
+  withr::local_seed(80)
+  n <- 3000L
+  d <- data.frame(zone = factor(sample(c("A", "B", "C"), n, TRUE)),
+                  fuel = factor(sample(c("x", "y"), n, TRUE)))
+  d$y <- rpois(n, exp(-1 + 0.3 * (d$zone == "B") + 0.5 * (d$fuel == "y")))
+  fit1 <- act_fit(y ~ t_nominal(zone, penalty = "lasso") + t_nominal(fuel, penalty = "lasso"),
+                  poisson(), data = d, lambda = 1e-3)
+  fit2 <- act_fit(y ~ t_nominal(zone, penalty = "lasso"), poisson(), data = d, lambda = 1e-3)
+  parent <- withr::local_tempdir()
+  out <- file.path(parent, "tariff")
+  act_tariff(fit1, out)
+  expect_setequal(list.files(out), c("tariff_1_zone.csv", "tariff_2_fuel.csv",
+                                     "base_rate.csv", "tariff.json"))
+  act_tariff(fit2, out)
+  # Exactly the second export's files, byte for byte, and nothing left in
+  # the parent beside the tariff.
+  fresh <- file.path(parent, "fresh")
+  act_tariff(fit2, fresh)
+  expect_identical(dir_snapshot(out), dir_snapshot(fresh))
+  expect_setequal(names(dir_snapshot(out)), c("tariff_1_zone.csv", "base_rate.csv", "tariff.json"))
+  expect_setequal(list.files(parent, all.files = TRUE, no.. = TRUE), c("tariff", "fresh"))
+  # An existing empty directory is written into.
+  empty <- file.path(parent, "empty")
+  dir.create(empty)
+  act_tariff(fit2, empty)
+  expect_identical(dir_snapshot(empty), dir_snapshot(fresh))
+})
+
+test_that("a directory that is not a previous tariff is refused and left untouched (#80)", {
+  f <- tariff_fixture_fit()
+  parent <- withr::local_tempdir()
+  # Someone else's files.
+  other <- file.path(parent, "other")
+  dir.create(other)
+  writeLines("keep me", file.path(other, "notes.txt"))
+  before <- dir_snapshot(other)
+  expect_error(act_tariff(f$fit, other), "not a tariff", class = "zuactglm_error_data")
+  expect_identical(dir_snapshot(other), before)
+  # A previous tariff with a file added beside it.
+  mixed <- file.path(parent, "mixed")
+  act_tariff(f$fit, mixed)
+  writeLines("keep me", file.path(mixed, "notes.txt"))
+  before <- dir_snapshot(mixed)
+  expect_error(act_tariff(f$fit, mixed), "not a tariff", class = "zuactglm_error_data")
+  expect_identical(dir_snapshot(mixed), before)
+  # A tariff.json that zuactglm did not write.
+  foreign <- file.path(parent, "foreign")
+  dir.create(foreign)
+  writeLines("{}", file.path(foreign, "tariff.json"))
+  writeLines("x", file.path(foreign, "base_rate.csv"))
+  before <- dir_snapshot(foreign)
+  expect_error(act_tariff(f$fit, foreign), "not a tariff", class = "zuactglm_error_data")
+  expect_identical(dir_snapshot(foreign), before)
+  # A file where the directory should be.
+  file <- file.path(parent, "file")
+  writeLines("x", file)
+  expect_error(act_tariff(f$fit, file), class = "zuactglm_error_data")
+  expect_identical(readLines(file), "x")
+  expect_setequal(list.files(parent, all.files = TRUE, no.. = TRUE),
+                  c("other", "mixed", "foreign", "file"))
+})
+
+test_that("a write failure part-way leaves the earlier export intact (#80)", {
+  f <- tariff_fixture_fit()
+  d <- pricing_fixture()
+  fit2 <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                  data = d, lambda = 0)
+  parent <- withr::local_tempdir()
+  out <- file.path(parent, "tariff")
+  act_tariff(f$fit, out)
+  before <- dir_snapshot(out)
+  real <- act_write_csv
+  calls <- 0L
+  local_mocked_bindings(act_write_csv = function(df, file) {
+    calls <<- calls + 1L
+    if (calls > 1L) stop("disk full")
+    real(df, file)
+  })
+  expect_error(act_tariff(fit2, out), "disk full", class = "zuactglm_error_data")
+  expect_identical(calls, 2L) # one table written, then the failure
+  expect_identical(dir_snapshot(out), before)
+  expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
+  # Into a directory that did not exist: nothing is left behind.
+  calls <- 0L
+  fresh <- file.path(parent, "fresh")
+  expect_error(act_tariff(fit2, fresh), "disk full", class = "zuactglm_error_data")
+  expect_false(file.exists(fresh))
+  expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
+})

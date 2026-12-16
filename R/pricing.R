@@ -423,6 +423,58 @@ act_tariff_file <- function(k, label) {
          rawToChar(b[seq_len(min(length(b), 32L))]), ".csv")
 }
 
+# What is at a tariff's path (#80, D46): "absent", "empty" (a directory with
+# no entries) or "tariff" (a previous export: a tariff.json that zuactglm
+# wrote, a base_rate.csv and tables named by D45's rule, nothing else, every
+# one a file). Anything else is refused.
+act_tariff_target <- function(path) {
+  if (!file.exists(path)) return("absent")
+  if (!dir.exists(path)) abort_data(sprintf("path %s exists and is not a directory", path))
+  entries <- list.files(path, all.files = TRUE, no.. = TRUE)
+  if (!length(entries)) return("empty")
+  json <- file.path(path, "tariff.json")
+  head <- charToRaw("{\"package\":\"zuactglm\"")
+  is_tariff <- all(c("tariff.json", "base_rate.csv") %in% entries) &&
+    all(entries %in% c("tariff.json", "base_rate.csv") |
+          grepl("^tariff_[0-9]+_[A-Za-z0-9_.-]+[.]csv$", entries)) &&
+    !any(dir.exists(file.path(path, entries))) &&
+    identical(readBin(json, "raw", length(head)), head)
+  if (!is_tariff)
+    abort_data(sprintf(paste("directory %s is not empty and not a tariff; act_tariff() replaces",
+                             "only a previous tariff, so give a new or empty directory"), path))
+  "tariff"
+}
+
+# Writes a tariff by write(dir) into a new directory beside path, then
+# renames it to path: a previous tariff or an empty directory there is moved
+# aside first and removed once the new one is in place, or put back if the
+# rename fails. A failure leaves path as it was and nothing beside it.
+act_tariff_replace <- function(path, write) {
+  target <- act_tariff_target(path)
+  full <- normalizePath(path, mustWork = FALSE)
+  parent <- dirname(full)
+  if (!dir.exists(parent) && !suppressWarnings(dir.create(parent, recursive = TRUE)))
+    abort_data(sprintf("cannot create directory %s", parent))
+  tmp <- tempfile(paste0(".", basename(full), ".new"), tmpdir = parent)
+  if (!suppressWarnings(dir.create(tmp)))
+    abort_data(sprintf("cannot create a directory in %s", parent))
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  tryCatch(write(tmp), error = function(e)
+    abort_data(sprintf("cannot write the tariff: %s", conditionMessage(e))))
+  old <- NULL
+  if (target != "absent") {
+    old <- tempfile(paste0(".", basename(full), ".old"), tmpdir = parent)
+    if (!suppressWarnings(file.rename(full, old)))
+      abort_data(sprintf("cannot replace %s", path))
+  }
+  if (!suppressWarnings(file.rename(tmp, full))) {
+    if (!is.null(old)) file.rename(old, full)
+    abort_data(sprintf("cannot move the tariff into %s", path))
+  }
+  if (!is.null(old)) unlink(old, recursive = TRUE)
+  invisible(target)
+}
+
 #' Export a tariff
 #'
 #' Writes one CSV table per factor term of the fit (variable, level, merged
@@ -459,8 +511,19 @@ act_tariff_file <- function(k, label) {
 #' mantissa, and can be one unit in the last place off elsewhere (arm64
 #' macOS, builds without long double).
 #'
+#' The files are written into a new directory beside `path` and renamed into
+#' place, so `path` never holds a partial export or a mix of two: a write
+#' that fails is `zuactglm_error_data` and leaves `path` as it was. A
+#' previous tariff at `path` is moved aside, then removed once the new one
+#' is in place, so for that moment `path` does not exist.
+#'
 #' @param fit an [act_fit()] object.
-#' @param path directory to write into; created if missing.
+#' @param path directory to write the tariff to: one that does not exist
+#'   (it is created, with its parents), an empty one, or a previous tariff,
+#'   which is replaced whole. A directory holding anything else (a file that
+#'   is not one of a tariff's: a `tariff.json` that zuactglm wrote, a
+#'   `base_rate.csv` and tables named by the rule above) is refused with
+#'   `zuactglm_error_data` and left as it is.
 #' @return Invisibly, a list with the written `files` and the JSON `document`.
 #' @export
 act_tariff <- function(fit, path) {
@@ -498,17 +561,6 @@ act_tariff <- function(fit, path) {
   # File names from the term's position and its label made portable, not
   # the label itself (#62, D45).
   table_files <- vapply(factor_idx, function(i) act_tariff_file(i, act_term_var(fit, i)), "")
-  if (!dir.exists(path) && !dir.create(path, recursive = TRUE))
-    abort_data(sprintf("cannot create directory %s", path))
-  files <- character(0)
-  for (j in seq_along(tables)) {
-    f <- file.path(path, table_files[j])
-    act_write_csv(tables[[j]], f)
-    files <- c(files, f)
-  }
-  fb <- file.path(path, "base_rate.csv")
-  act_write_csv(data.frame(base_rate = base_rate), fb)
-  files <- c(files, fb)
   doc <- list(
     package = "zuactglm",
     version = as.character(utils::packageVersion("zuactglm")),
@@ -528,8 +580,17 @@ act_tariff <- function(fit, path) {
       list(term = factor_idx[j], variable = names(tables)[j], file = table_files[j])),
     tables = tables
   )
-  fj <- file.path(path, "tariff.json")
-  writeLines(act_json_serialize(doc), fj, useBytes = TRUE) # UTF-8 bytes
-  files <- c(files, fj)
+  # The whole tariff is written into a new directory beside path and renamed
+  # into place, so path never holds a mix of two exports or a partial one;
+  # a previous tariff there is replaced whole, anything else refused (#80,
+  # D46).
+  names_out <- c(table_files, "base_rate.csv", "tariff.json")
+  act_tariff_replace(path, function(dir) {
+    for (j in seq_along(tables)) act_write_csv(tables[[j]], file.path(dir, table_files[j]))
+    act_write_csv(data.frame(base_rate = base_rate), file.path(dir, "base_rate.csv"))
+    writeLines(act_json_serialize(doc), file.path(dir, "tariff.json"),
+               useBytes = TRUE) # UTF-8 bytes
+  })
+  files <- file.path(path, names_out)
   invisible(list(files = files, document = doc))
 }

@@ -63,7 +63,10 @@ Initial release.
   package version, family, formula, λ, whether the penalty was scaled, row
   count, exposure and a coefficient hash. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
   or `t_fixed()` term are refused by `act_tariff()`, as the tables price as
-  a base rate times a product of relativities.
+  a base rate times a product of relativities. The export is written
+  beside its directory and renamed into place, so a failed write leaves the
+  directory as it was; it replaces a previous tariff whole and refuses a
+  directory holding anything else.
 * `policies`, a simulated motor portfolio with known bands, for the examples
   and the Get started vignette.
 * `zuactglm_info()` reports the BLAS and LAPACK libraries used by R and the
