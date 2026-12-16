@@ -9,12 +9,6 @@
 
 static unsigned zag_nthreads = 1;
 
-/* Each thread's row scratch holds 4 * max(ZAG_SCRATCH, k) cells, followed
- * by k + ZAG_TRASH trash cells that absorb the rows at a base level (#39).
- * ZAG_TRASH is a power of two. */
-#define ZAG_TRASH 16u
-#define ZAG_SCRATCH 2048u
-
 static size_t scratch_entries(size_t k)
 {
     return k > ZAG_SCRATCH ? k : ZAG_SCRATCH;
