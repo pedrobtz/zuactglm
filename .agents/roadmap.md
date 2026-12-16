@@ -19,7 +19,7 @@ with one sub-issue per stage.
 | 6 | [Streaming and threads](#stage-6--streaming-and-threads) | full | [#8](https://github.com/pedrobtz/zuactglm/issues/8) | [#22](https://github.com/pedrobtz/zuactglm/pull/22) | 2026-12-11 |
 | 7 | [Pricing outputs and tariff export](#stage-7--pricing-outputs-and-tariff-export) | quick | [#9](https://github.com/pedrobtz/zuactglm/issues/9) | [#23](https://github.com/pedrobtz/zuactglm/pull/23) | 2026-12-12 |
 | 8 | [Case study, benchmarks and vignette](#stage-8--case-study-benchmarks-and-vignette) | quick | [#10](https://github.com/pedrobtz/zuactglm/issues/10) | [#40](https://github.com/pedrobtz/zuactglm/pull/40), [#45](https://github.com/pedrobtz/zuactglm/pull/45) | 2026-12-16 |
-| 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | | 2026-12-16 |
+| 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | [#50](https://github.com/pedrobtz/zuactglm/pull/50) | 2026-12-16 |
 | 10 | [Full CI](#stage-10--full-ci) | full | [#12](https://github.com/pedrobtz/zuactglm/issues/12) | | |
 | 11 | [v0.1.0 readiness](#stage-11--v010-readiness) | full | [#13](https://github.com/pedrobtz/zuactglm/issues/13) | | |
 | 12 | [Review](#stage-12--review) | full | [#14](https://github.com/pedrobtz/zuactglm/issues/14) | | |
