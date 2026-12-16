@@ -175,3 +175,29 @@ test_that("predict() on the refit's fit scores a nominal level merged with the b
   bad$a <- factor(c("a", "z"))
   expect_error(predict(r$fit, bad), class = "zuactglm_error_data")
 })
+
+test_that("a dropped term does not shift the refit's later terms (#38)", {
+  withr::local_seed(38)
+  n <- 2000L
+  d <- data.frame(
+    f = factor(sample(letters[1:4], n, TRUE), levels = letters[1:4], ordered = TRUE),
+    b = factor(sample(c("p", "q", "r"), n, TRUE, prob = c(0.5, 0.3, 0.2))),
+    c = factor(sample(c("u", "v"), n, TRUE)),
+    exposure = runif(n, 0.5, 1)
+  )
+  # f has no effect, so it fuses away; b's level q equals the base p.
+  d$y <- rpois(n, d$exposure * exp(-1 + 0.6 * (d$b == "r") + 0.4 * (d$c == "v")))
+  fit <- act_fit(y ~ t_fused(f) + t_nominal(b, penalty = "lasso") + t_nominal(c),
+                 family = poisson(), offset = log(exposure), data = d, lambda = 30)
+  expect_length(unique(act_groups(fit)[[1]]$group), 1L) # f fully fused
+  expect_equal(unname(fit$coefficients[["b q"]]), 0)    # q merged with the base
+  expect_true(abs(fit$coefficients[["b r"]]) > 0)
+  rf <- act_refit(fit)
+  # Oracle: glm() on the selected structure, f dropped, q merged with p.
+  d$b2 <- factor(ifelse(d$b == "q", "p", as.character(d$b)))
+  ref <- glm(y ~ b2 + c, family = poisson(), offset = log(exposure), data = d)
+  expect_equal(rf$fit$deviance, ref$deviance, tolerance = 1e-8)
+  expect_equal(unname(predict(rf$fit, d)), unname(ref$linear.predictors - log(d$exposure)),
+               tolerance = 1e-8)
+  expect_identical(vapply(rf$fit$terms, function(tm) deparse(tm$f), ""), c("b", "c"))
+})

@@ -138,7 +138,7 @@ act_refit <- function(fit, data = NULL) {
       g <- NULL
       for (gg in groups) if (length(gg) && all(gg$term == deparse(tm$f))) g <- gg
       if (is.null(g)) next
-      if (length(unique(g$group)) <= 1L) { terms2[[i]] <- NULL; next } # fully fused: drop
+      if (length(unique(g$group)) <= 1L) { terms2[i] <- list(NULL); next } # fully fused: drop (#38: keep the slot)
       # The term becomes nominal on the groups; its map takes each raw level
       # to its group at encode time, so the data is never recoded (#30).
       base_grp <- as.character(g$group[g$level == st$base])
@@ -148,7 +148,7 @@ act_refit <- function(fit, data = NULL) {
                                     map_levels = as.character(sort(unique(g$group)))),
                                class = "act_term")
     } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
-      terms2[[i]] <- NULL # lasso dropped the whole term
+      terms2[i] <- list(NULL) # lasso dropped the whole term; the slot stays (#38)
     } else if (tm$kind == "nominal" && !identical(tm$penalty, "none")) {
       # A level the lasso set to zero is merged with the base (#25), through
       # the term's level map (#30).
