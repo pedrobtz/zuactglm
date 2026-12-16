@@ -355,32 +355,32 @@ static int valid_codes(const zag_term *term, size_t rows)
     return 1;
 }
 
-/* Rows [start, end) of eta, term by term. Products are rounded before they
- * are added (one statement each), as R's vector arithmetic rounds them. */
+/* Rows [start, end) of eta, term by term. Products are formed in a loop of
+ * their own and added in the next, as R's vector arithmetic does: within
+ * one loop GCC in its default GNU mode would fuse a product and a sum into
+ * one multiply-add, rounding once instead of twice (#39). */
 static void eta_rows(const zag_term *terms, size_t nterms, const double *beta,
                      const double *base, double *eta, size_t start, size_t end)
 {
-    double dot[ZAG_BLOCK_ROWS];
+    double dot[ZAG_BLOCK_ROWS], prod[ZAG_BLOCK_ROWS];
+    size_t m = end - start;
     for (size_t r = start; r < end; ++r) eta[r] = base[r];
     for (size_t t = 0; t < nterms; ++t) {
         const zag_term *term = &terms[t];
         if (term->stride == -1) {
             double b = beta[term->offset];
-            for (size_t r = start; r < end; ++r) {
-                double p = b * term->linear[r];
-                eta[r] = eta[r] + p;
-            }
+            const double *x = term->linear + start;
+            for (size_t r = 0; r < m; ++r) prod[r] = b * x[r];
+            for (size_t r = 0; r < m; ++r) eta[start + r] = eta[start + r] + prod[r];
         } else if (term->stride == -2) {
-            for (size_t r = start; r < end; ++r) dot[r - start] = 0;
+            for (size_t r = 0; r < m; ++r) dot[r] = 0;
             for (size_t c = 0; c < term->width; ++c) {
                 double b = beta[term->offset + c];
-                const double *col = term->block + c * term->nrows;
-                for (size_t r = start; r < end; ++r) {
-                    double p = col[r] * b;
-                    dot[r - start] = dot[r - start] + p;
-                }
+                const double *col = term->block + c * term->nrows + start;
+                for (size_t r = 0; r < m; ++r) prod[r] = col[r] * b;
+                for (size_t r = 0; r < m; ++r) dot[r] = dot[r] + prod[r];
             }
-            for (size_t r = start; r < end; ++r) eta[r] = eta[r] + dot[r - start];
+            for (size_t r = 0; r < m; ++r) eta[start + r] = eta[start + r] + dot[r];
         } else if (term->stride == 0) {
             /* The base row adds nothing: indexing beta one column early
              * by the level code, with the base taken out, keeps the loop
