@@ -28,7 +28,8 @@ Initial release.
   `fit$empty_levels` lists them.
 * `data` can be a function yielding batches (data frames, or `zuarrow`
   record batches when zuarrow is installed), fitted through the same engine
-  as in-memory data. Accumulation runs in fixed row blocks on `threads`
+  as in-memory data; a factor keeps one level order across batches that
+  carry only their own levels. Accumulation runs in fixed row blocks on `threads`
   worker threads (OpenMP when available), and results are bit-identical
   across thread counts, batch sizes, and between streamed and in-memory data.
 * Pricing outputs: `act_groups()`, `act_relativities()` (with refit Wald

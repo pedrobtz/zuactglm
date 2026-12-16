@@ -44,7 +44,68 @@ act_collect_batches <- function(source) {
     }
     abort_data("a batch is neither a data frame nor an arrow object zuarrow can convert")
   })
-  do.call(rbind, batches)
+  do.call(rbind, act_batch_levels(batches))
+}
+
+# Gives every batch's factor columns one level set before the batches are
+# bound, as rbind() would otherwise take the levels in order of appearance
+# and move a level the first batch lacks to the end (#60, D36). An ordered
+# factor must be ordered in every batch, and its levels are the one order
+# consistent with every batch's own: batches that order two levels both
+# ways, or that leave the order of two levels open, are refused. An
+# unordered factor takes an order consistent with every batch's where one
+# exists, any choice left open going to the level seen first.
+act_batch_levels <- function(batches) {
+  if (length(batches) < 2L) return(batches)
+  cols <- unique(unlist(lapply(batches, names)))
+  for (nm in cols) {
+    is_f <- vapply(batches, function(b) is.factor(b[[nm]]), TRUE)
+    if (!any(is_f)) next
+    blank <- vapply(batches, function(b) !is.null(b[[nm]]) && all(is.na(b[[nm]])), TRUE)
+    if (any(!is_f & !blank))
+      abort_data(sprintf("the column %s is a factor in some batches and not in others", nm))
+    ord <- vapply(batches[is_f], function(b) is.ordered(b[[nm]]), TRUE)
+    if (any(ord) && !all(ord))
+      abort_data(sprintf("the column %s is an ordered factor in some batches and not in others", nm))
+    sets <- lapply(batches[is_f], function(b) levels(b[[nm]]))
+    if (all(vapply(sets, identical, TRUE, sets[[1L]]))) next
+    lv <- act_merge_levels(sets, all(ord), nm)
+    batches <- lapply(batches, function(b) {
+      b[[nm]] <- factor(as.character(b[[nm]]), levels = lv, ordered = all(ord))
+      b
+    })
+  }
+  batches
+}
+
+# One level order consistent with each batch's (sets, each in its own
+# order), by a topological sort of the precedence its adjacent levels give.
+# With ordered, every step must be forced: two levels never ordered against
+# each other, or ordered both ways, are a data error. Otherwise an open
+# choice, or a cycle, takes the level seen first.
+act_merge_levels <- function(sets, ordered, name) {
+  all_lv <- unique(unlist(sets))
+  n <- length(all_lv)
+  from <- integer(0); to <- integer(0)
+  for (s in sets) if (length(s) > 1L) {
+    i <- match(s, all_lv)
+    from <- c(from, i[-length(i)]); to <- c(to, i[-1L])
+  }
+  indeg <- tabulate(to, nbins = n)
+  done <- logical(n)
+  out <- integer(0)
+  for (step in seq_len(n)) {
+    ready <- which(!done & indeg == 0L)
+    if (ordered && length(ready) != 1L)
+      abort_data(sprintf(if (length(ready)) {
+        "the batches do not fix the order of the levels of %s; declare every level in every batch"
+      } else "the batches order the levels of %s in conflicting ways", name))
+    nxt <- if (length(ready)) ready[1L] else which(!done)[1L]
+    done[nxt] <- TRUE
+    out <- c(out, nxt)
+    indeg <- indeg - tabulate(to[from == nxt], nbins = n)
+  }
+  all_lv[out]
 }
 
 # The response and prior weights the engine reads, from the response as
@@ -744,7 +805,11 @@ act_groups <- function(fit) {
 #'   function returning a list of batches (data frames, or arrow record
 #'   batches when zuarrow is installed). [act_refit()], [act_relativities()]
 #'   and [act_tariff()] call the function again, so it must yield the same
-#'   rows each time.
+#'   rows each time. A factor column may carry only the levels its batch
+#'   holds: the fit takes the level order consistent with every batch's.
+#'   For an ordered factor that order must be fixed by the batches, or the
+#'   fit is refused with `zuactglm_error_data`, so a batch should declare
+#'   every level when no other batch orders them.
 #' @param offset offset on the link scale, e.g. `log(exposure)`.
 #' @param weights prior weights. Rows with zero weight or a non-finite offset
 #'   are dropped and counted in the fit. For a binomial response

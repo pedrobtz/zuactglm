@@ -37,7 +37,11 @@ profile likelihood over a grid on (1, 2) (D9).}
 function returning a list of batches (data frames, or arrow record
 batches when zuarrow is installed). \code{\link[=act_refit]{act_refit()}}, \code{\link[=act_relativities]{act_relativities()}}
 and \code{\link[=act_tariff]{act_tariff()}} call the function again, so it must yield the same
-rows each time.}
+rows each time. A factor column may carry only the levels its batch
+holds: the fit takes the level order consistent with every batch's.
+For an ordered factor that order must be fixed by the batches, or the
+fit is refused with \code{zuactglm_error_data}, so a batch should declare
+every level when no other batch orders them.}
 
 \item{offset}{offset on the link scale, e.g. \code{log(exposure)}.}
 

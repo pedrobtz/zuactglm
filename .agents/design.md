@@ -961,6 +961,23 @@ Marked **(M)** when the maintainer decided it in the conversation and
   Gaussian had dispersion 1, so their intervals were too narrow
   (quasipoisson's standard errors 0.65 of glm()'s on the issue's data), and
   a monotone spline's covariance was Cov(δ) under β's names.
+- **D36 (C, 2026-12-16).** A streamed factor's levels (#60, amends D21).
+  Before the batches are bound, every factor column is given one level set:
+  the order consistent with each batch's own level order, by a topological
+  sort of the precedence each batch's adjacent levels give. An ordered
+  factor must be ordered in every batch, and every step of the sort must be
+  forced: batches that order two levels both ways, or that never order two
+  levels against each other (one batch with `low < mid`, another with
+  `mid < high` is enough; `low` alone and `high` alone is not), are
+  `zuactglm_error_data`. An unordered factor takes the level seen first at
+  an open choice or a cycle. A column that is a factor in one batch and not
+  in another, unless all missing, is refused. A declared level that no
+  batch carries is not in the streamed fit, as the batches cannot say it
+  exists. Reason: `rbind()` takes levels in order of appearance, so a level
+  the first batch lacked, as a per-batch arrow dictionary lacks it, moved to
+  the end of the chain and fused with the wrong neighbour, and the streamed
+  fit was not the in-memory fit (D7). Requiring the same levels in every
+  batch would refuse every per-batch dictionary.
 
 ## 14. Later versions, in the order they are expected
 
