@@ -13,8 +13,9 @@ act_refit(fit, data = NULL)
 data frame, or the batch source, the fit was called with).}
 }
 \value{
-An \code{act_refit} object: \code{coefficients}, \code{se}, \code{vcov}, the underlying
-\code{fit}, and the \code{groups} the structure was fixed from.
+An \code{act_refit} object: \code{coefficients}, \code{se}, \code{vcov} (named by the
+coefficients), the \code{dispersion}, \code{at_bound} (one flag per coefficient),
+the underlying \code{fit}, and the \code{groups} the structure was fixed from.
 }
 \description{
 Fixes the structure of a penalised fit — levels merged by the lasso or
@@ -24,10 +25,19 @@ dropped, and a numeric term whose own coefficients are zero but whose
 missing-value indicator (\code{na = "level"}) is not keeps the indicator alone
 — and refits without penalty, so the published relativities are
 unshrunk maximum-likelihood estimates on the chosen grouping (D5).
-Standard errors are Wald from the refit's Hessian (Pearson dispersion for
-gaussian, gamma and Tweedie).
 }
 \details{
+Standard errors are Wald, from the refit's Hessian, as
+\code{\link[stats:summary.glm]{stats::summary.glm()}} gives them: the dispersion is 1 for \code{\link[=poisson]{poisson()}}
+and \code{\link[=binomial]{binomial()}}, and Pearson's statistic over n - k degrees of freedom
+for every other family (the quasi families, gaussian, gamma, inverse
+Gaussian and Tweedie). A monotone \code{\link[=t_spline]{t_spline()}} keeps its bound in the
+refit; a step the bound holds at zero, or a signed \code{\link[=t_linear]{t_linear()}}
+coefficient held at its bound, is a constraint that binds, part of the
+selected structure (§6.5). It is held fixed in the covariance and not
+counted in k, so the standard errors are those of \code{glm()} with the tied
+basis columns merged, and \code{at_bound} flags the coefficient.
+
 The refit's collapsed terms map each raw level to its group, so
 \code{predict()} on the refit's \code{fit} scores raw data. For a streamed fit the
 batch source is called again and read through the same path as the fit

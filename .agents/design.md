@@ -422,7 +422,7 @@ had the 1 % level enter first in 2 % of replicates with unit weights and
   has no coverage guarantee for fused levels under a CV-chosen λ, and 200
   replicates at the streamed target would take days. Levels merged with
   the base carry a flag, not a zero-width interval; the dispersion of
-  gamma and Tweedie is Pearson's. The fit stores the λ grid, rule, k and
+  every family but Poisson and binomial is Pearson's (D35). The fit stores the λ grid, rule, k and
   group key so a later `interval = "bootstrap"` (group-hash Poisson
   weights, no generator) adds a value, not a break.
 
@@ -631,7 +631,7 @@ Marked **(M)** when the maintainer decided it in the conversation and
   from an intercept-only IRLS (gaussian: the prior weights exactly) and
   stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
   penalty is on the standardised coefficient (§6.4, D10).
-- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55).
+- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61).
 - **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
   (data frames rbind-ed, zuarrow stream handles converted with
   `zuarrow::arrow_to_r`) and run through the same engine as in-memory data —
@@ -944,6 +944,23 @@ Marked **(M)** when the maintainer decided it in the conversation and
   Amended 2026-12-16 (#69): the profile is taken over the fit's kept rows,
   with its offset and weights, so a dropped row never reaches it; a grid
   with no finite log-likelihood is `zuactglm_error_data`.
+- **D35 (C, 2026-12-16).** Refit standard errors (#61). `act_refit()`
+  estimates the dispersion by Pearson's statistic over n − k degrees of
+  freedom for every family but `poisson()` and `binomial()`, as
+  `summary.glm()` does: the quasi families, gaussian, gamma, inverse
+  Gaussian, Tweedie and any other family `act_family()` accepts. The
+  covariance is in the coefficients' own basis: where the refit keeps a
+  term split-coded (a monotone spline, D13), Cov(β) = M Cov(δ) M′. A solver
+  coordinate the refit holds at its bound (a monotone step at zero, a
+  signed linear coefficient at zero) is a constraint that binds, part of
+  the selected structure (§6.5): its row and column of Cov(δ) are zero, k
+  counts the free coordinates only, and `at_bound` flags the coefficient,
+  so the standard errors are those of `glm()` on the design with the tied
+  columns merged, conditional on the structure as D15's intervals are. The
+  refit stores its `dispersion`. Reason: the quasi families and the inverse
+  Gaussian had dispersion 1, so their intervals were too narrow
+  (quasipoisson's standard errors 0.65 of glm()'s on the issue's data), and
+  a monotone spline's covariance was Cov(δ) under β's names.
 
 ## 14. Later versions, in the order they are expected
 

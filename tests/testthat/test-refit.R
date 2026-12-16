@@ -228,3 +228,121 @@ test_that("act_refit() of a penalised cbind() fit equals glm() on the collapsed 
   rel <- act_relativities(fit, "a")
   expect_equal(rel$merged_with_base, rel$level %in% zero)
 })
+
+test_that("act_refit() takes Pearson's dispersion for every family that has one (#61)", {
+  withr::local_seed(8)
+  n <- 2000L
+  d <- data.frame(f = factor(sample(letters[1:3], n, TRUE)), x = rnorm(n),
+                  w = runif(n, 0.5, 2))
+  mu <- exp(0.5 + 0.3 * (d$f == "b") + 0.2 * d$x)
+  d$cnt <- rnbinom(n, mu = mu, size = 1.5) # overdispersed counts
+  d$amt <- rgamma(n, shape = 2, scale = mu / 2)
+  d$tw <- rtweedie_cpg(mu, 1.5, 1.5)
+  m <- rpois(n, 6) + 1
+  d$s <- rbinom(n, m, rbeta(n, 2, 3)) # overdispersed successes
+  d$fl <- m - d$s
+  d$w0 <- d$w
+  d$w0[1:9] <- 0 # dropped rows: the dispersion is over the others
+  ctl <- glm.control(epsilon = 1e-14, maxit = 100)
+  cases <- list(
+    list("quasipoisson", cnt ~ t_nominal(f, penalty = "lasso") + t_linear(x), quasipoisson(), NULL),
+    list("quasibinomial", cbind(s, fl) ~ t_nominal(f, penalty = "lasso") + t_linear(x),
+         quasibinomial(), "w"),
+    list("inverse.gaussian(log)", amt ~ t_nominal(f, penalty = "lasso") + t_linear(x),
+         inverse.gaussian(link = "log"), NULL),
+    list("Gamma(log), dropped rows", amt ~ t_nominal(f, penalty = "lasso") + t_linear(x),
+         Gamma(link = "log"), "w0"),
+    list("quasi(log, mu)", cnt ~ t_nominal(f, penalty = "lasso") + t_linear(x),
+         quasi(link = "log", variance = "mu"), "w"),
+    list("Tweedie", tw ~ t_nominal(f, penalty = "lasso") + t_linear(x), act_tweedie(1.5), "w")
+  )
+  for (cs in cases) {
+    d$pw <- if (is.null(cs[[4]])) rep(1, n) else d[[cs[[4]]]]
+    # tol as tight as glm()'s epsilon: at the default 1e-12 the IRLS of a
+    # non-canonical link (inverse.gaussian with log) stops one step short of
+    # it, about 5e-8 away. The refit runs under the fit's own limits.
+    fit <- act_fit(cs[[2]], family = cs[[3]], data = d, weights = pw, lambda = 1e-4,
+                   tol = 1e-14)
+    r <- act_refit(fit)
+    expect_length(r$coefficients, 4L) # nothing merged at this λ
+    # Oracle: glm() on the kept rows with the fit's base level; for the
+    # Tweedie, glm()'s IRLS with act_tweedie()'s family functions.
+    kept <- d[d$pw > 0, ]
+    kept$f <- relevel(kept$f, fit$structure[[1]]$base)
+    g <- glm(update(cs[[2]], . ~ f + x), family = cs[[3]], data = kept, weights = pw,
+             control = ctl)
+    expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8, label = cs[[1]])
+    expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8,
+                 label = cs[[1]])
+    expect_equal(r$dispersion, summary(g)$dispersion, tolerance = 1e-8, label = cs[[1]])
+    expect_false(any(r$at_bound))
+    if (cs[[1]] == "Tweedie") {
+      # The Tweedie's standard errors written out: Pearson's dispersion over
+      # n - k, times the inverse of X'WX with W = w mu^(2 - p) (log link).
+      mu_g <- fitted(g)
+      X <- model.matrix(~ f + x, kept)
+      phi <- sum(kept$pw * (kept$tw - mu_g)^2 / mu_g^1.5) / (nrow(kept) - ncol(X))
+      se <- sqrt(phi * diag(solve(crossprod(X, kept$pw * mu_g^0.5 * X))))
+      expect_equal(unname(r$se), unname(se), tolerance = 1e-8)
+      expect_equal(r$dispersion, phi, tolerance = 1e-8)
+    }
+  }
+  # poisson() and binomial() keep the dispersion at 1.
+  for (fam in list(poisson(), binomial())) {
+    form <- if (fam$family == "poisson") cnt ~ t_linear(x) else cbind(s, fl) ~ t_linear(x)
+    r <- act_refit(act_fit(form, family = fam, data = d))
+    expect_identical(r$dispersion, 1)
+  }
+})
+
+test_that("act_refit() gives a monotone spline's standard errors in the B-spline basis (#61)", {
+  withr::local_seed(611)
+  n <- 3000L
+  d <- data.frame(x = runif(n, 0, 10))
+  d$y <- rpois(n, exp(-1 + 0.3 * d$x)) # rising: the bound does not bind
+  fit <- act_fit(y ~ t_spline(x, df = 6, monotone = "increasing", penalty = "ridge"),
+                 family = poisson(), data = d, lambda = 0.01)
+  r <- act_refit(fit)
+  expect_false(any(r$at_bound))
+  # Oracle: glm() on the refit's own basis, its first column dropped.
+  B <- splines::splineDesign(r$fit$structure[[1]]$knots, d$x, 4L)[, -1L]
+  g <- glm(y ~ B, family = poisson(), data = d, control = glm.control(epsilon = 1e-14, maxit = 100))
+  expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8)
+  expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8)
+  expect_equal(unname(r$vcov), unname(vcov(g)), tolerance = 1e-8)
+  expect_identical(dimnames(r$vcov), list(names(r$coefficients), names(r$coefficients)))
+})
+
+test_that("act_refit() holds a binding monotone bound in its standard errors and flags it (#61)", {
+  withr::local_seed(612)
+  n <- 3000L
+  d <- data.frame(x = runif(n, 0, 10))
+  # Rises, then falls: "increasing" binds on the right.
+  d$y <- rnbinom(n, mu = exp(-1 + 0.3 * pmin(d$x, 4) - 0.1 * pmax(d$x - 6, 0)), size = 3)
+  fit <- act_fit(y ~ t_spline(x, df = 6, monotone = "increasing", penalty = "ridge"),
+                 family = quasipoisson(), data = d, lambda = 0.01)
+  r <- act_refit(fit)
+  # The bound holds each step of the B-spline coefficients, from the dropped
+  # first one at 0: a step at zero is the bound binding.
+  step <- diff(c(0, r$coefficients[-1L]))
+  tied <- c(FALSE, unname(abs(step) <= 1e-8))
+  expect_true(any(tied))
+  expect_identical(unname(r$at_bound), tied)
+  expect_identical(names(r$at_bound), names(r$coefficients))
+  # Oracle: the binding steps are part of the selected structure, so glm()
+  # on the basis with each tied column merged into the one before it: the
+  # columns of [1, B] M for the free steps, M the steps' map to coefficients.
+  B <- splines::splineDesign(r$fit$structure[[1]]$knots, d$x, 4L)[, -1L]
+  k <- ncol(B) + 1L
+  M <- diag(k)
+  M[-1L, -1L] <- lower.tri(diag(k - 1L), diag = TRUE)
+  free <- !tied
+  Z <- cbind(1, B) %*% M[, free]
+  g <- glm(d$y ~ 0 + Z, family = quasipoisson(),
+           control = glm.control(epsilon = 1e-14, maxit = 100))
+  V <- M[, free] %*% vcov(g) %*% t(M[, free])
+  expect_equal(unname(r$coefficients), as.vector(M[, free] %*% coef(g)), tolerance = 1e-8)
+  expect_equal(unname(r$vcov), V, tolerance = 1e-8)
+  expect_equal(unname(r$se), sqrt(diag(V)), tolerance = 1e-8)
+  expect_equal(r$dispersion, summary(g)$dispersion, tolerance = 1e-8)
+})

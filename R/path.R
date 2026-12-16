@@ -107,8 +107,17 @@ act_tweedie_profile_ll <- function(y, mu, p, w, k) {
 #' missing-value indicator (`na = "level"`) is not keeps the indicator alone
 #' — and refits without penalty, so the published relativities are
 #' unshrunk maximum-likelihood estimates on the chosen grouping (D5).
-#' Standard errors are Wald from the refit's Hessian (Pearson dispersion for
-#' gaussian, gamma and Tweedie).
+#'
+#' Standard errors are Wald, from the refit's Hessian, as
+#' [stats::summary.glm()] gives them: the dispersion is 1 for [poisson()]
+#' and [binomial()], and Pearson's statistic over n - k degrees of freedom
+#' for every other family (the quasi families, gaussian, gamma, inverse
+#' Gaussian and Tweedie). A monotone [t_spline()] keeps its bound in the
+#' refit; a step the bound holds at zero, or a signed [t_linear()]
+#' coefficient held at its bound, is a constraint that binds, part of the
+#' selected structure (§6.5). It is held fixed in the covariance and not
+#' counted in k, so the standard errors are those of `glm()` with the tied
+#' basis columns merged, and `at_bound` flags the coefficient.
 #'
 #' The refit's collapsed terms map each raw level to its group, so
 #' `predict()` on the refit's `fit` scores raw data. For a streamed fit the
@@ -119,8 +128,9 @@ act_tweedie_profile_ll <- function(y, mu, p, w, k) {
 #' @param fit an `act_fit` object with `lambda > 0`.
 #' @param data optional data frame; defaults to the fit's training data (the
 #'   data frame, or the batch source, the fit was called with).
-#' @return An `act_refit` object: `coefficients`, `se`, `vcov`, the underlying
-#'   `fit`, and the `groups` the structure was fixed from.
+#' @return An `act_refit` object: `coefficients`, `se`, `vcov` (named by the
+#'   coefficients), the `dispersion`, `at_bound` (one flag per coefficient),
+#'   the underlying `fit`, and the `groups` the structure was fixed from.
 #' @export
 act_refit <- function(fit, data = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_refit() needs an act_fit object")
@@ -206,22 +216,41 @@ act_refit <- function(fit, data = NULL) {
                       inner_maxit = ctl$inner_maxit, inner_tol = ctl$inner_tol,
                       call = fit$call, call_env = env)
   fit2$formula <- fit$formula
-  # Wald standard errors from the refit Hessian, with Pearson dispersion for
-  # the families that estimate one (§6.5).
+  # Wald standard errors from the refit Hessian (§6.5, #61).
   enc2 <- act_encode(terms2, fit2$structure, data, env, offset, weights)
   # The encoding holds the kept rows only, so every row vector is cut to them.
   keep <- enc2$keep
   eta <- act_eta(enc2, fit2$coefficients, offset[keep], include_fixed = TRUE)
   mu <- fit2$family$linkinv(eta)
+  # The solver's coordinates: the steps δ of a monotone spline, which the
+  # refit keeps split-coded (D13), and β elsewhere. A coordinate held at its
+  # bound is a constraint that binds, part of the selected structure (§6.5),
+  # so the covariance is the free coordinates', with those held fixed.
+  M <- fit2$map
+  coord <- if (is.null(M)) fit2$coefficients else solve(M, fit2$coefficients)
+  at_bound <- (is.finite(fit2$lower) & abs(coord - fit2$lower) <= 1e-8) |
+    (is.finite(fit2$upper) & abs(coord - fit2$upper) <= 1e-8)
+  free <- !at_bound
+  # Pearson's dispersion over n - k degrees of freedom, k the free
+  # coordinates, for every family but poisson and binomial, as summary.glm()
+  # takes it.
   disp <- 1
-  if (fit2$family$family %in% c("gaussian", "Gamma", "Tweedie")) {
-    df <- sum(keep) - length(fit2$coefficients)
-    disp <- sum(weights[keep] * (y[keep] - mu)^2 / fit2$family$variance(mu)) / df
+  if (!fit2$family$family %in% c("poisson", "binomial")) {
+    df <- sum(keep) - sum(free)
+    disp <- if (df > 0)
+      sum(weights[keep] * (y[keep] - mu)^2 / fit2$family$variance(mu)) / df else NaN
   }
-  vcov <- disp * solve(fit2$hessian)
+  k <- length(coord)
+  vc <- matrix(0, k, k)
+  vc[free, free] <- disp * solve(fit2$hessian[free, free, drop = FALSE])
+  # In the β basis: Cov(β) = M Cov(δ) M'.
+  vcov <- if (is.null(M)) vc else M %*% vc %*% t(M)
+  nms <- names(fit2$coefficients)
+  dimnames(vcov) <- list(nms, nms)
   se <- sqrt(diag(vcov))
-  names(se) <- names(fit2$coefficients)
+  names(se) <- nms
+  names(at_bound) <- nms
   structure(list(coefficients = fit2$coefficients, se = se, vcov = vcov,
-                 fit = fit2, groups = groups),
+                 dispersion = disp, at_bound = at_bound, fit = fit2, groups = groups),
             class = "act_refit")
 }

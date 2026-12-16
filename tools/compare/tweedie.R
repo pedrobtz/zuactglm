@@ -3,7 +3,8 @@
 # (never by the package's tests). At each grid power the fit's log-likelihood
 # must equal sum(mgcv::ldTweedie()) at statmod's fitted means and Pearson
 # dispersion, phi / w for a row of prior weight w (#55), and the power chosen
-# from data simulated at 1.5 must be 1.5.
+# from data simulated at 1.5 must be 1.5. The refit's standard errors and
+# dispersion must equal summary() of statmod's glm (#61).
 for (pkg in c("statmod", "mgcv"))
   if (!requireNamespace(pkg, quietly = TRUE))
     stop(sprintf("%s is required for tools/compare/tweedie.R", pkg))
@@ -55,4 +56,21 @@ for (case in c("unit weights", "prior weights")) {
   if (!isTRUE(all.equal(fit$tweedie$power, 1.5)))
     stop(sprintf("%s: the Tweedie power was not recovered", case))
 }
+
+# act_refit() of a lasso Tweedie fit: Pearson's dispersion and the Wald
+# standard errors of statmod's glm on the same terms (nothing merged at this
+# lambda), with prior weights. tol as tight as glm's epsilon.
+d$y <- rcpg(mu, 2 / d$w, 1.5)
+fit <- act_fit(y ~ t_nominal(a, penalty = "lasso") + t_linear(x), family = act_tweedie(1.5),
+               offset = log(exposure), weights = w, data = d, lambda = 1e-4, tol = 1e-14)
+r <- act_refit(fit)
+d$a <- relevel(d$a, fit$structure[[1]]$base)
+g <- glm(y ~ a + x, family = statmod::tweedie(1.5, link.power = 0), offset = log(exposure),
+         weights = w, data = d, control = glm.control(epsilon = 1e-14, maxit = 100))
+s <- summary(g)
+rel_se <- max(abs(r$se - s$coefficients[, 2]) / s$coefficients[, 2])
+rel_disp <- abs(r$dispersion - s$dispersion) / s$dispersion
+cat(sprintf("refit: max relative SE difference %.3g, dispersion %.3g\n", rel_se, rel_disp))
+if (length(r$se) != nrow(s$coefficients) || rel_se > 1e-8 || rel_disp > 1e-8)
+  stop("the Tweedie refit's standard errors differ from statmod")
 cat("tools/compare/tweedie.R: OK\n")
