@@ -71,11 +71,15 @@ act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
        alpha = alpha)
 }
 
-# λ_max = max |g_j| / w_j over penalised coordinates, g the deviance
-# gradient at the null fit (canonical link: X' diag(weights) (y - mu)).
-# null is act_null_fit() of the same rows; batch_size and threads are the
-# fit's, which leave the equations unchanged to the bit (D6, D7).
-act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL,
+# λ_max = max |g_j| / m_j over lasso coordinates, g the deviance gradient at
+# the null fit (canonical link: X' diag(weights) (y - mu)) and m_j the
+# coordinate's lasso multiplier, its term's weight times its §6.4 weight
+# w_j, so that every lasso coordinate is zero at λ_max whatever the term
+# weights (#77); a coordinate whose multiplier is 0 (a term weight of 0) is
+# not penalised and is left out. null is act_null_fit() of the same rows;
+# batch_size and threads are the fit's, which leave the equations unchanged
+# to the bit (D6, D7).
+act_lambda_max <- function(enc, family, yk, wk, ok, lasso_unit, M = NULL,
                            null = act_null_fit(family, yk, wk, ok),
                            batch_size = 4096L, threads = 1L) {
   # Gradient of the smooth objective at the intercept-only fit:
@@ -88,9 +92,9 @@ act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL,
   # The penalty is on the solver coefficients δ = M^-1 β, whose gradient is
   # M'g (#35).
   if (!is.null(M)) g <- as.vector(crossprod(M, g))
-  pen <- which(enc$lasso_mask)
-  if (!length(pen)) abort_data("the lambda path needs at least one penalised term")
-  max(abs(g[pen]) / unit_w[pen])
+  pen <- which(enc$lasso_mask & lasso_unit > 0)
+  if (!length(pen)) abort_data("the lambda path needs at least one lasso term with a positive weight")
+  max(abs(g[pen]) / lasso_unit[pen])
 }
 
 # Subset an encoding to kept-row indices (for CV folds).
@@ -464,7 +468,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.
   if (lambda == "cv" && is.null(group))
     abort_data("lambda = \"cv\" needs a group key")
-  lam_max <- act_lambda_max(enc, family, yk, wk, ok_null, unit_w, M, null = null,
+  lam_max <- act_lambda_max(enc, family, yk, wk, ok_null, lasso_unit, M, null = null,
                             batch_size = batch_size, threads = threads)
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
   path_dev <- numeric(nlambda); path_obj <- numeric(nlambda)

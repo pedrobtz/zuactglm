@@ -388,7 +388,10 @@ w_j = √(π_{j−1} + π_j) of Bondell–Reich and Gertheiss–Tutz, as the
 multi-type lasso uses: a rare level next to a large one is absorbed into
 it. Linear terms are standardised, and a spline term by one scale for
 the whole term, so that its bounds and its ridge stay on the B-spline
-coefficients (D30). λ_max = max |g_j| / w_j.
+coefficients (D30). λ_max = max |g_j| / (v_j w_j) over the lasso
+coordinates, v_j the `weight =` of the coordinate's term, so that every
+lasso coordinate is zero at λ_max whatever the term weights; a weight of 0
+leaves a term unpenalised and out of the maximum (2026-12-16, #77).
 The weights are computed once on the full data and held fixed across
 folds; they use no response, so nothing leaks. Unit weights
 (`scale = FALSE`) remain available.
@@ -631,7 +634,7 @@ Marked **(M)** when the maintainer decided it in the conversation and
   from an intercept-only IRLS (gaussian: the prior weights exactly) and
   stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
   penalty is on the standardised coefficient (§6.4, D10).
-- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61).
+- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61). Amended 2026-12-16 (#77): λ_max divides by each coordinate's whole lasso multiplier, the term's weight times w_j (§6.4); w_j alone was right only at weight 1, and a weight of 0.25 left two coefficients non-zero at "λ_max".
 - **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
   (data frames rbind-ed, zuarrow stream handles converted with
   `zuarrow::arrow_to_r`) and run through the same engine as in-memory data —

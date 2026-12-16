@@ -272,3 +272,43 @@ test_that("fit$deviance and act_path()$deviance are the model's deviance, the ob
   g <- act_fit(form, poisson(), data = d, offset = log(exposure))
   expect_identical(g$objective, g$deviance)
 })
+
+test_that("λ_max divides each gradient by its coordinate's full lasso multiplier, weight × w_j (#77)", {
+  withr::local_seed(21)
+  n <- 3000L
+  d <- data.frame(f = factor(sample(letters[1:4], n, TRUE)), x = rnorm(n))
+  d$y <- rpois(n, exp(-1 + 0.3 * as.integer(d$f) + 0.2 * d$x))
+  # Independent oracle: the deviance gradient X'(y - mu) at glm()'s null fit,
+  # over §6.4's weights from its working weights, times each term's weight.
+  g0 <- glm(y ~ 1, family = poisson(), data = d)
+  w0 <- weights(g0, type = "working")
+  r0 <- d$y - fitted(g0)
+  base <- names(which.max(table(d$f)))
+  lev <- setdiff(levels(d$f), base)
+  pi <- vapply(lev, function(l) sum(w0[d$f == l]) / sum(w0), 1)
+  g_f <- vapply(lev, function(l) sum(r0[d$f == l]), 1)
+  sd_x <- sqrt(sum(w0 * (d$x - sum(w0 * d$x) / sum(w0))^2) / sum(w0))
+  g_x <- sum(d$x * r0)
+  for (wt in list(c(1, 1), c(0.25, 1), c(4, 1), c(0.25, 4), c(4, 0.25))) {
+    form <- y ~ t_nominal(f, penalty = "lasso", weight = wt[1]) +
+      t_linear(x, penalty = "lasso", weight = wt[2])
+    lab <- sprintf("weights %g and %g", wt[1], wt[2])
+    p <- act_fit(form, poisson(), data = d, lambda = "path", nlambda = 5L)
+    lam_max <- act_path(p)$lambda[1]
+    hand <- max(abs(g_f) / (wt[1] * sqrt(pi * (1 - pi))), abs(g_x) / (wt[2] * sd_x))
+    expect_equal(lam_max, hand, tolerance = 1e-8, label = lab)
+    # At λ_max every penalised coefficient is zero, just below it one is not.
+    expect_true(all(abs(act_path(p)$coefficients[-1, 1]) <= 1e-10), label = lab)
+    below <- act_fit(form, poisson(), data = d, lambda = lam_max * 0.95)
+    expect_true(any(abs(below$coefficients[-1]) > 1e-6), label = lab)
+  }
+  # A term weight of 0 leaves the term unpenalised, so λ_max is the other
+  # term's, and a path whose lasso terms all have weight 0 is refused.
+  p0 <- act_fit(y ~ t_nominal(f, penalty = "lasso", weight = 0) +
+                  t_linear(x, penalty = "lasso"), poisson(), data = d,
+                lambda = "path", nlambda = 3L)
+  expect_equal(act_path(p0)$lambda[1], abs(g_x) / sd_x, tolerance = 1e-8)
+  expect_error(act_fit(y ~ t_nominal(f, penalty = "lasso", weight = 0), poisson(), data = d,
+                       lambda = "path", nlambda = 3L),
+               class = "zuactglm_error_data")
+})
