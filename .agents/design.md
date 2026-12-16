@@ -437,6 +437,23 @@ On a laptop with 8 cores, for orientation until stage 1 has numbers:
 | 50 million rows streamed from Parquet, Poisson, 30 terms, one λ | < 15 min |
 | Memory for the streamed case | < 1 GB |
 
+Measured 2026-12-16 by the dispatch-only `bench` job of `compare.yaml`
+([run 49765980822](https://github.com/pedrobtz/zuactglm/actions/runs/49765980822),
+`tools/bench/fremtpl2.R`), on the r-actions Linux runner: 4 cores,
+OpenMP, 4 threads resolved by the fits, the case study's ten-term model
+(D24) with `inner_maxit = 10000L` (#37). Targets scaled by 8 / 4 (D24).
+
+| Case | Target on 4 cores | Measured | Peak memory |
+| --- | --- | --- | --- |
+| 50-λ path | < 20 s | 134.9 s | 695 MB |
+| 5-fold CV | < 120 s | 728.3 s | 826 MB |
+
+Both are missed, by 6.7× and 6.1×; the targets stand and
+[#39](https://github.com/pedrobtz/zuactglm/issues/39) tracks meeting
+them. The streamed 50-million-row case is not measured in v0.1.0: a batch
+source is still assembled in memory before the fit (D21), so it would
+measure the assembly, not streaming.
+
 ## 9. Testing
 
 Oracles, not coverage:

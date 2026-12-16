@@ -516,6 +516,17 @@ targets are measured, and the Get started vignette is evaluated.
 - Every **Tests.** line exists, compares against its oracle, and was seen
   to fail.
 
+**Deviation (2026-12-16).** The dispatched benchmark job is red: on the
+4-core runner the 50-λ path took 134.9 s against a scaled target of 20 s,
+and 5-fold CV 728.3 s against 120 s
+([run 49765980822](https://github.com/pedrobtz/zuactglm/actions/runs/49765980822)).
+The numbers are in [§8](design.md#8-performance-targets); the targets are
+not weakened, and [#39](https://github.com/pedrobtz/zuactglm/issues/39)
+tracks the work, most of which is R-level work per IRLS step that threads
+cannot divide. The case study also found five engine defects: three fixed
+here with tests (#34, #35, #38), two left open (#36; #37, for which the
+case study passes `inner_maxit = 10000L`).
+
 **Design.** [§8](design.md#8-performance-targets),
 [§11](design.md#11-example-the-case-study-in-the-readme),
 [§12](design.md#12-acceptance-criteria-for-v010).
