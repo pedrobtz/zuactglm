@@ -6,22 +6,22 @@ test_that("unpenalised fits match stats::glm on four families", {
 
   f_pois <- act_fit(y ~ t_nominal(a) + t_nominal(b) + t_linear(x) + t_inter(a, b),
                     family = poisson(), offset = log(exposure), data = d)
-  g_pois <- glm(y ~ a + b + x + a:b, family = poisson(), offset = log(exposure), data = d)
+  g_pois <- glm_tight(y ~ a + b + x + a:b, family = poisson(), offset = log(exposure), data = d)
   expect_equal(f_pois$deviance, g_pois$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f_pois, d)), unname(g_pois$linear.predictors) - log(d$exposure), tolerance = 1e-8)
 
   f_gam <- act_fit(z ~ t_nominal(a) + t_linear(x), family = Gamma(), weights = exposure, data = d)
-  g_gam <- glm(z ~ a + x, family = Gamma(), weights = exposure, data = d)
+  g_gam <- glm_tight(z ~ a + x, family = Gamma(), weights = exposure, data = d)
   expect_equal(f_gam$deviance, g_gam$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f_gam, d)), unname(g_gam$linear.predictors), tolerance = 1e-8)
 
   f_gau <- act_fit(y ~ t_nominal(a) + t_nominal(b) + t_linear(x), family = gaussian(), data = d)
-  g_gau <- glm(y ~ a + b + x, family = gaussian(), data = d)
+  g_gau <- glm_tight(y ~ a + b + x, family = gaussian(), data = d)
   expect_equal(f_gau$deviance, g_gau$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f_gau, d)), unname(g_gau$linear.predictors), tolerance = 1e-8)
 
   f_bin <- act_fit(cbind(succ, 20 - succ) ~ t_nominal(a) + t_linear(x), family = binomial(), data = d)
-  g_bin <- glm(cbind(succ, 20 - succ) ~ a + x, family = binomial(), data = d)
+  g_bin <- glm_tight(cbind(succ, 20 - succ) ~ a + x, family = binomial(), data = d)
   expect_equal(f_bin$deviance, g_bin$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f_bin, d)), unname(g_bin$linear.predictors), tolerance = 1e-8)
 })
@@ -34,8 +34,8 @@ test_that("zero-exposure and zero-weight rows are dropped and counted", {
                  offset = log(exposure), weights = w, data = d)
   expect_equal(fit$dropped, 3L)
   kept <- d[-c(1, 2, 3), ]
-  g <- glm(y ~ a + x, family = poisson(), offset = log(exposure),
-           weights = rep(1, nrow(kept)), data = kept)
+  g <- glm_tight(y ~ a + x, family = poisson(), offset = log(exposure),
+                 weights = rep(1, nrow(kept)), data = kept)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
 })
 
@@ -45,11 +45,11 @@ test_that("the base level is the most-exposed one unless base = says otherwise",
   base <- fit$structure[[1]]$base
   expect_equal(base, names(which.max(tapply(rep(1, nrow(d)), d$a, sum))))
   # Same span as glm after releveling to that base.
-  g <- glm(y ~ relevel(a, base) + x, family = gaussian(), data = d)
+  g <- glm_tight(y ~ relevel(a, base) + x, family = gaussian(), data = d)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
   fit2 <- act_fit(y ~ t_nominal(a, base = "c") + t_linear(x), family = gaussian(), data = d)
   expect_equal(fit2$structure[[1]]$base, "c")
-  g2 <- glm(y ~ relevel(a, "c") + x, family = gaussian(), data = d)
+  g2 <- glm_tight(y ~ relevel(a, "c") + x, family = gaussian(), data = d)
   expect_equal(unname(predict(fit2, d)), unname(g2$linear.predictors), tolerance = 1e-8)
 })
 
@@ -79,8 +79,8 @@ test_that("the default base has the most summed prior weight, not the most rows 
   expect_identical(act_fit(y ~ t_nominal(f), family = poisson(), data = d)$structure[[1]]$base,
                    "a")
   # The nominal fit is glm() on the factor against that base.
-  g <- glm(y ~ relevel(factor(key), expected), family = poisson(), offset = log(w),
-           weights = w, data = d, control = glm.control(epsilon = 1e-12, maxit = 100))
+  g <- glm_tight(y ~ relevel(factor(key), expected), family = poisson(), offset = log(w),
+                 weights = w, data = d)
   expect_equal(unname(coef(nom)[["(Intercept)"]]), unname(coef(g)[[1]]), tolerance = 1e-8)
   expect_equal(unname(predict(nom, d)), unname(g$linear.predictors - log(d$w)),
                tolerance = 1e-8)
@@ -110,7 +110,7 @@ test_that("an integer linear column fits as its double (#34)", {
   d$xd <- as.double(d$xi)
   f_int <- act_fit(y ~ t_nominal(a) + t_linear(xi), family = poisson(),
                    offset = log(exposure), data = d)
-  g <- glm(y ~ a + xi, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ a + xi, family = poisson(), offset = log(exposure), data = d)
   expect_equal(f_int$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(f_int$coefficients[["xi"]]), unname(coef(g)[["xi"]]), tolerance = 1e-8)
   # Penalised, and through predict(): the same fit as the double column.
@@ -133,13 +133,12 @@ test_that("a cbind() binomial response multiplies the prior weights by its trial
   d <- data.frame(s, fl = m - s, x, pw = runif(n, 0.5, 2))
   d$s[1:3] <- 0
   d$fl[1:3] <- 0
-  ctl <- glm.control(epsilon = 1e-14, maxit = 100)
   # glm() warns of nothing here: the counts are integers.
   f_w <- expect_no_warning(act_fit(cbind(s, fl) ~ t_linear(x), family = binomial(),
                                    data = d, weights = pw))
-  g_w <- glm(cbind(s, fl) ~ x, family = binomial(), data = d, weights = pw, control = ctl)
+  g_w <- glm_tight(cbind(s, fl) ~ x, family = binomial(), data = d, weights = pw)
   f_1 <- expect_no_warning(act_fit(cbind(s, fl) ~ t_linear(x), family = binomial(), data = d))
-  g_1 <- glm(cbind(s, fl) ~ x, family = binomial(), data = d, control = ctl)
+  g_1 <- glm_tight(cbind(s, fl) ~ x, family = binomial(), data = d)
   for (cs in list(list(f_w, g_w), list(f_1, g_1))) {
     expect_equal(unname(coef(cs[[1]])), unname(coef(cs[[2]])), tolerance = 1e-8)
     expect_equal(cs[[1]]$deviance, cs[[2]]$deviance, tolerance = 1e-8)
@@ -238,7 +237,7 @@ test_that("terms and the response are evaluated in the formula's environment (#7
   resp <- function(v) v + 1
   fit <- act_fit(mkf(), poisson(), data = d)
   d$xc <- cut(d$x, c(-1, 3, 6, 11))
-  g <- glm(y ~ xc, family = poisson(), offset = log(c(u = 1, v = 2, w = 0.5)[d$b]), data = d)
+  g <- glm_tight(y ~ xc, family = poisson(), offset = log(c(u = 1, v = 2, w = 0.5)[d$b]), data = d)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-10)
   # The same environment in predict() and act_refit(), from a frame that has
   # no brks.

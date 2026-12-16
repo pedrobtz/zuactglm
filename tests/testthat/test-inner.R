@@ -43,7 +43,7 @@ test_that("penalty = \"none\" and lambda = 0 reproduce the glm() coefficients", 
                 offset = log(exposure), data = d, lambda = 0)
   f1 <- act_fit(y ~ t_nominal(a, penalty = "none") + t_linear(x, penalty = "none"),
                 family = poisson(), offset = log(exposure), data = d, lambda = 3)
-  g <- glm(y ~ a + x, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ a + x, family = poisson(), offset = log(exposure), data = d)
   expect_equal(f0$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(f1$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f1, d)), unname(g$linear.predictors - log(d$exposure)),

@@ -4,7 +4,7 @@ test_that("split coding with penalty off matches glm() on the factor", {
   d <- fused_fixture()
   f <- act_fit(y ~ t_fused(f) + t_linear(x), family = poisson(),
                offset = log(exposure), data = d)
-  g <- glm(y ~ f + x, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ f + x, family = poisson(), offset = log(exposure), data = d)
   expect_equal(f$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f, d)),
                unname(g$linear.predictors) - log(d$exposure), tolerance = 1e-8)

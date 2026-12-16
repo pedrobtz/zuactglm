@@ -208,7 +208,7 @@ test_that("prior weights are finite and non-negative; zero drops a row (#82)", {
   at0 <- run(0)
   expect_identical(at0$dropped, 1L)
   expect_equal(unname(coef(at0)),
-               unname(coef(glm(y ~ x, poisson(), data = d[-1, ], weights = w))),
+               unname(coef(glm_tight(y ~ x, poisson(), data = d[-1, ], weights = w))),
                tolerance = 1e-8)
   tiny <- run(1e-300)
   expect_identical(tiny$dropped, 0L)

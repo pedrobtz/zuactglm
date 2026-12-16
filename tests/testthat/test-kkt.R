@@ -29,8 +29,8 @@ test_that("a negative bound on a rising slope holds it at exactly 0, the fit wit
   fit <- act_fit(y ~ t_nominal(a) + t_linear(x, bound = "negative"), family = poisson(),
                  offset = log(exposure), data = d)
   expect_identical(unname(coef(fit)[["x"]]), 0)
-  g <- glm(y ~ relevel(a, fit$structure[[1]]$base), family = poisson(), offset = log(exposure),
-           data = d, control = glm.control(epsilon = 1e-12, maxit = 100))
+  g <- glm_tight(y ~ relevel(a, fit$structure[[1]]$base), family = poisson(), offset = log(exposure),
+                 data = d)
   expect_equal(unname(coef(fit)[1:3]), unname(coef(g)), tolerance = 1e-8)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-10)
   # Unbounded, the slope is clearly positive, so the bound is what holds it.

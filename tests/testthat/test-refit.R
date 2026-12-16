@@ -15,10 +15,10 @@ test_that("refit coefficients and SEs equal glm() on the collapsed design", {
   coll <- factor(g$group[match(as.character(d$f), g$level)], levels = sort(unique(g$group)))
   d2 <- d; d2$f <- coll
   gm <- if (nlevels(coll) > 1L)
-    glm(y ~ f + x, family = poisson(), offset = log(exposure), data = d2)
-  else glm(y ~ x, family = poisson(), offset = log(exposure), data = d2)
+    glm_tight(y ~ f + x, family = poisson(), offset = log(exposure), data = d2)
+  else glm_tight(y ~ x, family = poisson(), offset = log(exposure), data = d2)
   expect_equal(unname(r$coefficients), unname(coef(gm)), tolerance = 1e-8)
-  expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-5)
+  expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-8)
 })
 
 test_that("refit keeps surviving terms and drops zero ones", {
@@ -33,7 +33,7 @@ test_that("refit keeps surviving terms and drops zero ones", {
   r <- act_refit(fit)
   expect_false("x2" %in% names(r$coefficients))
   expect_true("x1" %in% names(r$coefficients))
-  gm <- glm(y ~ x1, family = poisson(), offset = log(exposure), data = d)
+  gm <- glm_tight(y ~ x1, family = poisson(), offset = log(exposure), data = d)
   expect_equal(unname(r$coefficients), unname(coef(gm)), tolerance = 1e-8)
   expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-5)
 })
@@ -50,7 +50,7 @@ test_that("refit standard errors use the kept rows' offset when rows are dropped
   r <- expect_no_warning(act_refit(fit))
   kept <- d[-(1:7), ]
   kept$a <- relevel(kept$a, fit$structure[[1]]$base) # the fit's base level
-  gm <- glm(y ~ a, family = gaussian(), offset = off, weights = w, data = kept)
+  gm <- glm_tight(y ~ a, family = gaussian(), offset = off, weights = w, data = kept)
   expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-8)
 })
 
@@ -146,7 +146,7 @@ test_that("predict() on the refit's fit scores raw fused levels (#30)", {
   r <- act_refit(fit)
   d2 <- d
   d2$f <- factor(g$group[match(as.character(d$f), g$level)])
-  gm <- glm(y ~ f + x, family = poisson(), offset = log(exposure), data = d2)
+  gm <- glm_tight(y ~ f + x, family = poisson(), offset = log(exposure), data = d2)
   expect_equal(unname(predict(r$fit, d)), unname(gm$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
   # new rows with the raw levels score through the same map
@@ -168,7 +168,7 @@ test_that("predict() on the refit's fit scores a nominal level merged with the b
   d2 <- d
   d2$a[d2$a == "d"] <- "a"
   d2$a <- droplevels(d2$a)
-  gm <- glm(y ~ a, family = poisson(), offset = log(exposure), data = d2)
+  gm <- glm_tight(y ~ a, family = poisson(), offset = log(exposure), data = d2)
   expect_equal(unname(predict(r$fit, d)), unname(gm$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
   bad <- d[1:2, ]
@@ -195,7 +195,7 @@ test_that("a dropped term does not shift the refit's later terms (#38)", {
   rf <- act_refit(fit)
   # Oracle: glm() on the selected structure, f dropped, q merged with p.
   d$b2 <- factor(ifelse(d$b == "q", "p", as.character(d$b)))
-  ref <- glm(y ~ b2 + c, family = poisson(), offset = log(exposure), data = d)
+  ref <- glm_tight(y ~ b2 + c, family = poisson(), offset = log(exposure), data = d)
   expect_equal(rf$fit$deviance, ref$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(rf$fit, d)), unname(ref$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
@@ -219,8 +219,7 @@ test_that("act_refit() of a penalised cbind() fit equals glm() on the collapsed 
   r <- act_refit(fit)
   # Oracle: glm() with the zero level merged with the base.
   d$a2 <- relevel(factor(ifelse(d$a %in% zero, st$base, as.character(d$a))), st$base)
-  g <- glm(cbind(s, fl) ~ x + a2, family = binomial(), data = d, weights = pw,
-           control = glm.control(epsilon = 1e-14, maxit = 100))
+  g <- glm_tight(cbind(s, fl) ~ x + a2, family = binomial(), data = d, weights = pw)
   expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8)
   expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8)
   expect_equal(r$fit$deviance, g$deviance, tolerance = 1e-8)
@@ -243,7 +242,6 @@ test_that("act_refit() takes Pearson's dispersion for every family that has one 
   d$fl <- m - d$s
   d$w0 <- d$w
   d$w0[1:9] <- 0 # dropped rows: the dispersion is over the others
-  ctl <- glm.control(epsilon = 1e-14, maxit = 100)
   cases <- list(
     list("quasipoisson", cnt ~ t_nominal(f, penalty = "lasso") + t_linear(x), quasipoisson(), NULL),
     list("quasibinomial", cbind(s, fl) ~ t_nominal(f, penalty = "lasso") + t_linear(x),
@@ -258,19 +256,17 @@ test_that("act_refit() takes Pearson's dispersion for every family that has one 
   )
   for (cs in cases) {
     d$pw <- if (is.null(cs[[4]])) rep(1, n) else d[[cs[[4]]]]
-    # tol as tight as glm()'s epsilon: at the default 1e-12 the IRLS of a
-    # non-canonical link (inverse.gaussian with log) stops one step short of
-    # it, about 5e-8 away. The refit runs under the fit's own limits.
-    fit <- act_fit(cs[[2]], family = cs[[3]], data = d, weights = pw, lambda = 1e-4,
-                   tol = 1e-14)
+    # The default tol: a non-canonical link (inverse.gaussian with log)
+    # stopped about 5e-8 from the optimum before its step test (D47, #123),
+    # and needed tol = 1e-14 here. The refit runs under the fit's own limits.
+    fit <- act_fit(cs[[2]], family = cs[[3]], data = d, weights = pw, lambda = 1e-4)
     r <- act_refit(fit)
     expect_length(r$coefficients, 4L) # nothing merged at this λ
     # Oracle: glm() on the kept rows with the fit's base level; for the
     # Tweedie, glm()'s IRLS with act_tweedie()'s family functions.
     kept <- d[d$pw > 0, ]
     kept$f <- relevel(kept$f, fit$structure[[1]]$base)
-    g <- glm(update(cs[[2]], . ~ f + x), family = cs[[3]], data = kept, weights = pw,
-             control = ctl)
+    g <- glm_tight(update(cs[[2]], . ~ f + x), family = cs[[3]], data = kept, weights = pw)
     expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8, label = cs[[1]])
     expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8,
                  label = cs[[1]])
@@ -306,6 +302,9 @@ test_that("act_refit() gives a monotone spline's standard errors in the B-spline
   expect_false(any(r$at_bound))
   # Oracle: glm() on the refit's own basis, its first column dropped.
   B <- splines::splineDesign(r$fit$structure[[1]]$knots, d$x, 4L)[, -1L]
+  # glm() rather than glm_tight(): the refit's covariance is from the
+  # Hessian of its last IRLS step, one step before its coefficients, as
+  # glm()'s is, and that step's 2e-8 shows in the covariance (#123).
   g <- glm(y ~ B, family = poisson(), data = d, control = glm.control(epsilon = 1e-14, maxit = 100))
   expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8)
   expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8)
@@ -338,6 +337,7 @@ test_that("act_refit() holds a binding monotone bound in its standard errors and
   M[-1L, -1L] <- lower.tri(diag(k - 1L), diag = TRUE)
   free <- !tied
   Z <- cbind(1, B) %*% M[, free]
+  # glm(), not glm_tight(), for the covariance, as above.
   g <- glm(d$y ~ 0 + Z, family = quasipoisson(),
            control = glm.control(epsilon = 1e-14, maxit = 100))
   V <- M[, free] %*% vcov(g) %*% t(M[, free])
@@ -430,7 +430,7 @@ test_that("act_refit() keeps a monotone fused term's bound on its groups (#78)",
   expect_false(any(g$type == "constraint"))
   # The unbounded MLE on those groups is not increasing.
   d$g <- factor(g$group[match(as.character(d$a), g$level)])
-  free <- glm(y ~ g, family = poisson(), data = d)
+  free <- glm_tight(y ~ g, family = poisson(), data = d)
   expect_lt(coef(free)[["g3"]], coef(free)[["g2"]])
   rf <- act_refit(fit)
   rel <- act_relativities(fit, "a")
@@ -438,13 +438,13 @@ test_that("act_refit() keeps a monotone fused term's bound on its groups (#78)",
   # Oracle: the bound ties groups 2 and 3, and the refit is glm() with them
   # merged, which is increasing; the refit meets its KKT conditions.
   d$h <- factor(c(1, 2, 2, 3)[as.integer(d$g)])
-  tied <- glm(y ~ h, family = poisson(), data = d, control = glm.control(epsilon = 1e-14))
+  tied <- glm_tight(y ~ h, family = poisson(), data = d)
   expect_true(all(diff(c(0, coef(tied)[-1])) > 0))
   expect_equal(unname(predict(rf$fit, d)), unname(tied$linear.predictors), tolerance = 1e-8)
   expect_kkt(rf$fit)
   expect_identical(unname(rf$at_bound), c(FALSE, FALSE, TRUE, FALSE))
   expect_equal(unname(rf$se[c(1, 2, 4)]), unname(summary(tied)$coefficients[, 2]),
-               tolerance = 1e-6)
+               tolerance = 1e-8)
   # Standard errors of the tied groups are the merged level's.
   expect_equal(rf$se[[2]], rf$se[[3]], tolerance = 1e-12)
 })

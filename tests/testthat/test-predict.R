@@ -2,7 +2,7 @@ test_that("predict matches predict.glm on both scales", {
   d <- fit_fixture(300L, 9L)
   fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
                  offset = log(exposure), data = d)
-  g <- glm(y ~ a + x, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ a + x, family = poisson(), offset = log(exposure), data = d)
   new <- fit_fixture(50L, 10L)
   # predict.act_fit excludes the offset (a rate per unit exposure), while
   # predict.glm re-evaluates log(exposure) in newdata; subtract it here.

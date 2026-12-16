@@ -11,7 +11,7 @@ test_that("λ_max zeroes every penalised coefficient, just below it does not", {
   expect_equal(lam_max, pth$lambda[1])
   # Independent oracle for λ_max = max |g_j| / w_j at the null fit: g is the
   # deviance gradient X'(y - mu_null), w the null-fit weighted sd.
-  g0 <- glm(y ~ 1, family = poisson(), offset = log(exposure), data = d)
+  g0 <- glm_tight(y ~ 1, family = poisson(), offset = log(exposure), data = d)
   w0 <- weights(g0, type = "working")
   X <- cbind(d$x1, d$x2, d$x3)
   g <- as.vector(crossprod(X, d$y - fitted(g0)))
@@ -164,7 +164,7 @@ test_that("λ_max of a fused term is taken in the δ basis (#35)", {
     lam_max <- act_path(p)$lambda[1]
     # Independent oracle: with base a, δ_j = β_j - β_(j-1), so the gradient
     # in δ is the tail sum of the level gradients X'(y - mu_null).
-    g0 <- glm(y ~ 1, family = poisson(), offset = log(exposure), data = d)
+    g0 <- glm_tight(y ~ 1, family = poisson(), offset = log(exposure), data = d)
     g_lev <- vapply(letters[2:5], function(l) sum((d$y - fitted(g0))[d$f == l]), 1)
     g_delta <- rev(cumsum(rev(g_lev)))
     w <- p$scale_weights[-1]
@@ -280,7 +280,7 @@ test_that("λ_max divides each gradient by its coordinate's full lasso multiplie
   d$y <- rpois(n, exp(-1 + 0.3 * as.integer(d$f) + 0.2 * d$x))
   # Independent oracle: the deviance gradient X'(y - mu) at glm()'s null fit,
   # over §6.4's weights from its working weights, times each term's weight.
-  g0 <- glm(y ~ 1, family = poisson(), data = d)
+  g0 <- glm_tight(y ~ 1, family = poisson(), data = d)
   w0 <- weights(g0, type = "working")
   r0 <- d$y - fitted(g0)
   base <- names(which.max(table(d$f)))
@@ -308,7 +308,7 @@ test_that("λ_max divides each gradient by its coordinate's full lasso multiplie
   p0 <- act_fit(y ~ t_nominal(f, penalty = "lasso", weight = 0) +
                   t_linear(x, penalty = "lasso"), poisson(), data = d,
                 lambda = "path", nlambda = 3L)
-  g1 <- glm(y ~ f, family = poisson(), data = d, control = glm.control(epsilon = 1e-14))
+  g1 <- glm_tight(y ~ f, family = poisson(), data = d)
   expect_equal(act_path(p0)$lambda[1], abs(sum(d$x * (d$y - fitted(g1)))) / sd_x,
                tolerance = 1e-8)
   expect_error(act_fit(y ~ t_nominal(f, penalty = "lasso", weight = 0), poisson(), data = d,
@@ -329,7 +329,7 @@ test_that("λ_max is taken at the fit of the intercept and every unpenalised ter
   d$x <- 0.8 * d$u + 0.6 * rnorm(n)
   d$y <- rpois(n, d$exposure * exp(-1 + d$u + 0.4 * (d$g == "q") + 0.3 * sin(d$s) +
                                      0.05 * as.integer(d$f)))
-  w0 <- weights(glm(y ~ 1, family = poisson(), offset = log(exposure), data = d),
+  w0 <- weights(glm_tight(y ~ 1, family = poisson(), offset = log(exposure), data = d),
                 type = "working")
   sd_x <- sqrt(sum(w0 * (d$x - sum(w0 * d$x) / sum(w0))^2) / sum(w0))
   oracle <- function(fit, null_glm, wt = c(1, 1)) {
@@ -349,15 +349,13 @@ test_that("λ_max is taken at the fit of the intercept and every unpenalised ter
   cases <- list(
     list(form = y ~ t_nominal(f, penalty = "lasso") + t_linear(x, penalty = "lasso") +
            t_linear(u) + t_nominal(g),
-         null = function(fit) glm(y ~ u + g, family = poisson(), offset = log(exposure), data = d,
-                                  control = glm.control(epsilon = 1e-14, maxit = 100))),
+         null = function(fit) glm_tight(y ~ u + g, family = poisson(), offset = log(exposure), data = d)),
     # An unpenalised spline, and a lasso term of weight 0, are in the null fit too.
     list(form = y ~ t_nominal(f, penalty = "lasso") + t_linear(x, penalty = "lasso") +
            t_linear(u, penalty = "lasso", weight = 0) + t_spline(s, df = 6, penalty = "none"),
          null = function(fit) {
            B <- splines::splineDesign(fit$structure[[4]]$knots, d$s, 4L)[, -1L]
-           glm(y ~ u + B, family = poisson(), offset = log(exposure), data = d,
-               control = glm.control(epsilon = 1e-14, maxit = 100))
+           glm_tight(y ~ u + B, family = poisson(), offset = log(exposure), data = d)
          }))
   for (i in seq_along(cases)) {
     cs <- cases[[i]]
@@ -367,7 +365,7 @@ test_that("λ_max is taken at the fit of the intercept and every unpenalised ter
     lab <- sprintf("case %d", i)
     expect_equal(lam_max, oracle(p, cs$null(p)), tolerance = 1e-8, label = lab)
     # The intercept-only gradient's λ_max is far higher, so the check bites.
-    old <- oracle(p, glm(y ~ 1, family = poisson(), offset = log(exposure), data = d))
+    old <- oracle(p, glm_tight(y ~ 1, family = poisson(), offset = log(exposure), data = d))
     expect_lt(lam_max, 0.5 * old)
     at <- act_fit(cs$form, poisson(), data = d, offset = log(exposure), lambda = lam_max)
     # Every lasso coefficient is zero at λ_max, on the path and in a fit at
@@ -421,8 +419,7 @@ test_that("λ_max fits the ridge terms under their ridge at λ_max itself (#122)
   # Oracle: the fit without the lasso terms at λ_max, its gradient in R.
   expect_equal(lam_max, h(rest(lam_max)), tolerance = 1e-8)
   # Neither holding the ridge terms at 0 nor fitting them unpenalised gives it.
-  held <- h(fitted(glm(y ~ u, family = poisson(), offset = log(exposure), data = d,
-                       control = glm.control(epsilon = 1e-14))))
+  held <- h(fitted(glm_tight(y ~ u, family = poisson(), offset = log(exposure), data = d)))
   expect_gt(abs(held / lam_max - 1), 1e-3)
   expect_gt(abs(h(rest(0)) / lam_max - 1), 1e-3)
   at <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = lam_max)

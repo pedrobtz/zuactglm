@@ -11,7 +11,7 @@ test_that("an empty fused level joins its more exposed neighbour and prices as i
   map <- stats::setNames(letters[1:6], letters[1:6])
   map["c"] <- "b"
   d$fc <- collapse_levels(d$f, map)
-  g <- glm(y ~ fc, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ fc, family = poisson(), offset = log(exposure), data = d)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
@@ -38,7 +38,7 @@ test_that("empty fused levels follow the rule: ties toward the base, runs, ends,
   p <- level_predictions(fit, names(map))
   expect_identical(unname(p[names(map)]), unname(p[unname(map)]))
   d$fc <- collapse_levels(d$f, map)
-  g <- glm(y ~ fc, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ fc, family = poisson(), offset = log(exposure), data = d)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
   nd <- data.frame(fc = factor(unname(map), levels = levels(d$fc)), exposure = 1)
@@ -82,7 +82,7 @@ test_that("an empty nominal level maps to the base (#36)", {
   expect_identical(fit$structure[[1]]$levels, letters[1:6])
   expect_identical(fit$empty_levels, list(g = "c"))
   base <- fit$structure[[1]]$base
-  gl <- glm(y ~ g, family = poisson(), offset = log(exposure), data = d) # drops c itself
+  gl <- glm_tight(y ~ g, family = poisson(), offset = log(exposure), data = d) # drops c itself
   expect_equal(fit$deviance, gl$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(fit, d)), unname(gl$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
@@ -114,7 +114,7 @@ test_that("an empty t_inter() cell maps to the base (#36)", {
   expect_identical(names(coef(fit)), c("(Intercept)", "a y", "a z", "b q", "a:b y:q"))
   # glm() with the one cell column that has rows.
   d$yq <- as.numeric(d$a == "y" & d$b == "q")
-  gl <- glm(y ~ a + b + yq, family = poisson(), offset = log(exposure), data = d)
+  gl <- glm_tight(y ~ a + b + yq, family = poisson(), offset = log(exposure), data = d)
   expect_equal(unname(predict(fit, d)), unname(gl$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
   nd <- data.frame(a = factor(c("z", "y"), levels = levels(d$a)),
@@ -193,7 +193,7 @@ test_that("the refit of a fit with an empty level equals glm() on the collapsed 
   expect_lt(length(unique(g$group)), 5L) # the lasso merged something besides c
   r <- act_refit(fit)
   d$coll <- factor(g$group[match(as.character(d$f), g$level)])
-  gm <- glm(y ~ coll, family = poisson(), offset = log(exposure), data = d)
+  gm <- glm_tight(y ~ coll, family = poisson(), offset = log(exposure), data = d)
   expect_equal(r$fit$deviance, gm$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(r$fit, d)), unname(gm$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)

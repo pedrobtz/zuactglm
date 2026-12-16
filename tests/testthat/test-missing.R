@@ -6,7 +6,7 @@ test_that("a missing factor value becomes a (missing) level", {
   expect_equal(fit$dropped, 0L)
   # Equal to glm with the level made explicit.
   d2 <- d; d2$a <- addNA(d2$a)
-  g <- glm(y ~ a + x, family = gaussian(), data = d2)
+  g <- glm_tight(y ~ a + x, family = gaussian(), data = d2)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
 })
 
@@ -41,7 +41,7 @@ test_that("a missing value keeps the declared levels, their order and empty leve
   d$g <- as.character(d$f)
   d$g[is.na(d$g)] <- "(missing)"
   d$g <- factor(d$g, levels = c(lev[1:3], "(missing)"))
-  g <- glm(y ~ g, family = poisson(), data = d)
+  g <- glm_tight(y ~ g, family = poisson(), data = d)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
   expect_equal(unname(p[1]), unname(predict(g, data.frame(g = factor("11", levels = levels(d$g))))),
@@ -68,7 +68,7 @@ test_that("a nominal or interaction term with a missing value keeps its declared
   for (la in setdiff(c("z", "m", "a", "(missing)"), st$base_f))
     for (lb in setdiff(st$levels_g, st$base_g))
       X <- cbind(X, (a == la & as.character(d$b) == lb) + 0)
-  g <- glm(d$y ~ X + d$x, family = poisson())
+  g <- glm_tight(d$y ~ X + d$x, family = poisson())
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
 })
@@ -100,7 +100,7 @@ test_that("an unpenalised fused fit with a missing value equals glm() (#41)", {
   expect_identical(st$base, "11")
   d$g <- relevel(factor(ifelse(is.na(d$f), "(missing)", as.character(d$f)),
                         levels = st$levels), ref = "11")
-  g <- glm(y ~ g, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ g, family = poisson(), offset = log(exposure), data = d)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
 })
@@ -147,7 +147,7 @@ test_that("(missing) with γ = 0 is in the base's group through refit and tariff
   r <- act_refit(fit)
   f <- ifelse(is.na(d$f), "(missing)", as.character(d$f))
   d$grp <- relevel(factor(tab$group[match(f, tab$level)]), ref = as.character(base_grp))
-  gm <- glm(y ~ grp, family = poisson(), offset = log(exposure), data = d)
+  gm <- glm_tight(y ~ grp, family = poisson(), offset = log(exposure), data = d)
   expect_equal(r$fit$deviance, gm$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(r$fit, d)), unname(gm$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
@@ -296,7 +296,7 @@ test_that("predict() gives a numeric term the fit's indicator, one NA term (#58)
                  family = poisson(), data = d)
   b <- coef(fit)
   expect_identical(names(b), c("(Intercept)", "x1(missing)", "x1", "x2"))
-  g <- glm(y ~ is.na(x1) + ifelse(is.na(x1), 0, x1) + x2, family = poisson(), data = d)
+  g <- glm_tight(y ~ is.na(x1) + ifelse(is.na(x1), 0, x1) + x2, family = poisson(), data = d)
   expect_equal(unname(b), unname(coef(g)), tolerance = 1e-8)
   hand <- function(nd) b[["(Intercept)"]] + b[["x1(missing)"]] * is.na(nd$x1) +
     b[["x1"]] * ifelse(is.na(nd$x1), 0, nd$x1) + b[["x2"]] * nd$x2
@@ -355,8 +355,7 @@ test_that("act_refit() keeps a live indicator whose slope the lasso dropped (#58
   expect_gt(abs(fit$coefficients[["x(missing)"]]), 0.5)
   rf <- act_refit(fit)
   expect_identical(names(rf$coefficients), c("(Intercept)", "f b", "f c", "x(missing)"))
-  g <- glm(y ~ f + is.na(x), family = poisson(), data = d,
-           control = glm.control(epsilon = 1e-12, maxit = 100))
+  g <- glm_tight(y ~ f + is.na(x), family = poisson(), data = d)
   expect_equal(unname(rf$coefficients), unname(coef(g)), tolerance = 1e-8)
   expect_equal(unname(predict(rf$fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
   # A tariff has no table for the indicator, so it refuses rather than
@@ -387,8 +386,7 @@ test_that("a spline with missing values takes its knots from the observed values
   # whole of its effect against the curve's reference.
   B <- splines::splineDesign(knots, ifelse(is.na(x), min(obs), x), 4L)[, -1L]
   expect_identical(max(abs(B[is.na(x), ])), 0)
-  g <- glm(d$y ~ is.na(x) + B, family = poisson(),
-           control = glm.control(epsilon = 1e-12, maxit = 100))
+  g <- glm_tight(d$y ~ is.na(x) + B, family = poisson())
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
@@ -438,8 +436,7 @@ test_that("a numeric indicator with no kept rows is dropped and recorded (#68)",
   # Hessian.
   lin <- act_fit(y ~ t_linear(z, na = "level"), family = poisson(), offset = log(exposure),
                  weights = w, data = d)
-  g <- glm(y ~ z, family = poisson(), offset = log(exposure), data = d[!is.na(d$z), ],
-           control = glm.control(epsilon = 1e-12, maxit = 100))
+  g <- glm_tight(y ~ z, family = poisson(), offset = log(exposure), data = d[!is.na(d$z), ])
   expect_equal(unname(coef(lin)), unname(coef(g)), tolerance = 1e-8)
 })
 

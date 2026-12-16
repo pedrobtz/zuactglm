@@ -86,7 +86,7 @@ test_that("an unpenalised fit on aliased columns is zuactglm_error_converge", {
   d <- fit_fixture(200L, 39L)
   d$x2 <- 2 * d$x
   # glm() finds the same design rank-deficient and aliases x2.
-  g <- glm(y ~ a + x + x2, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ a + x + x2, family = poisson(), offset = log(exposure), data = d)
   expect_true(is.na(coef(g)[["x2"]]))
   expect_error(act_fit(y ~ t_nominal(a) + t_linear(x) + t_linear(x2), family = poisson(),
                        offset = log(exposure), data = d),
@@ -189,7 +189,7 @@ test_that("a column that is zero on every kept row of the fit is refused as data
                class = "zuactglm_error_data", regexp = "zero on every kept row")
   d$z[21] <- 1
   fit <- act_fit(y ~ t_linear(x) + t_linear(z), poisson(), data = d, weights = w)
-  g <- glm(y ~ x + z, poisson(), data = d, weights = w)
+  g <- glm_tight(y ~ x + z, poisson(), data = d, weights = w)
   expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
   # A spline whose knots leave a span with no value has an all-zero basis
   # column; unpenalised it was a singular Hessian.

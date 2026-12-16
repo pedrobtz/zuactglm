@@ -59,7 +59,7 @@ test_that("fused groups and flags are aligned by level with a mid-order base (#2
   # free groups: exp() of glm() on the collapsed factor, with genuine intervals
   d$grp <- factor(g$group[match(as.character(d$f), g$level)])
   d$grp <- stats::relevel(d$grp, ref = "2")
-  ref <- glm(y ~ grp, family = poisson(), offset = log(exposure), data = d)
+  ref <- glm_tight(y ~ grp, family = poisson(), offset = log(exposure), data = d)
   for (lv in c("a", "d", "e")) {
     k <- g$group[g$level == lv]
     expect_equal(rel$relativity[rel$level == lv],
@@ -86,7 +86,7 @@ test_that("a nominal level the lasso sets to zero is merged with the base (#25)"
   d$a2 <- d$a
   d$a2[d$a2 == "d"] <- "a"
   d$a2 <- droplevels(d$a2)
-  ref <- glm(y ~ a2, family = poisson(), offset = log(exposure), data = d)
+  ref <- glm_tight(y ~ a2, family = poisson(), offset = log(exposure), data = d)
   for (lv in c("b", "c"))
     expect_equal(rel$relativity[rel$level == lv],
                  exp(unname(coef(ref)[paste0("a2", lv)])), tolerance = 1e-8)
@@ -155,7 +155,7 @@ test_that("a term longer than one deparse line is named whole everywhere (#76)",
   rf <- act_refit(fit)
   d$band <- factor(g$group[match(as.character(cut(d$age, c(17, 25, 30, 35, 40, 45, 50, 55, 60,
                                                          70, 80, 90))), g$level)])
-  gm <- glm(y ~ band + a, family = poisson(), data = d)
+  gm <- glm_tight(y ~ band + a, family = poisson(), data = d)
   expect_equal(unname(predict(rf$fit, d)), unname(gm$linear.predictors), tolerance = 1e-8)
   rel <- act_relativities(fit, label)
   expect_identical(unique(rel$variable), label)

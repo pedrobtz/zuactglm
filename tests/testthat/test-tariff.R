@@ -278,7 +278,7 @@ test_that("pricing from the tables of nominal and fused terms equals predict() (
   d$b2 <- as.character(d$b)
   d$b2[d$b2 %in% zero] <- fit$structure[[2]]$base
   d$b2 <- stats::relevel(factor(d$b2), ref = fit$structure[[2]]$base)
-  ref <- glm(y ~ fg + b2, family = poisson(), offset = log(exposure), data = d)
+  ref <- glm_tight(y ~ fg + b2, family = poisson(), offset = log(exposure), data = d)
   expect_equal(rate, unname(fitted(ref)) / d$exposure, tolerance = 1e-8)
 })
 

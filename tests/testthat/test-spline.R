@@ -5,6 +5,10 @@ test_that("with penalty off, fitted values equal glm() on the same splineDesign 
   f <- act_fit(y ~ t_spline(x, df = 6, penalty = "none") + t_nominal(f),
                family = poisson(), offset = log(exposure), data = d)
   B <- splines::splineDesign(f$structure[[1]]$knots, d$x, 4L)
+  # glm() at its defaults: the full basis with the intercept is singular, so
+  # its coefficients are not identified (they reach 1e13), and a tighter
+  # epsilon or a restart (glm_tight()) does not converge. Only its fitted
+  # values are compared.
   g <- glm(y ~ B + f, family = poisson(), offset = log(exposure), data = d)
   expect_equal(f$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f, d)),
@@ -141,7 +145,7 @@ test_that("an unpenalised spline fits beside penalised terms (#67)", {
   fit <- act_fit(y ~ t_spline(x, penalty = "none") + t_nominal(f, penalty = "lasso"),
                  family = poisson(), data = d)
   B <- splines::splineDesign(fit$structure[[1]]$knots, d$x, 4L)[, -1L]
-  g <- glm(y ~ B + f, family = poisson(), data = d)
+  g <- glm_tight(y ~ B + f, family = poisson(), data = d)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
   # Beside a fused term, lasso by default, and with the penalty on.
@@ -187,7 +191,7 @@ test_that("a fit refuses values outside its own boundary knots (#56)", {
   expect_identical(fit$dropped, sum(d$w == 0))
   kept <- d[d$w > 0, ]
   B <- splines::splineDesign(knots, kept$x, 4L)[, -1L]
-  g <- glm(kept$y ~ B, family = poisson(), control = glm.control(epsilon = 1e-12, maxit = 100))
+  g <- glm_tight(kept$y ~ B, family = poisson())
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(fit, kept)), unname(g$linear.predictors), tolerance = 1e-8)
   # The boundary knots are those of the sorted knots, as splineDesign()

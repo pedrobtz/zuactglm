@@ -181,7 +181,7 @@ test_that("with scale = FALSE every multiplier is λ·weight and λ_max is max |
     t_fused(o, weight = 2, base = "lo") + t_linear(x, penalty = "lasso", weight = 1.5)
   p <- act_fit(lasso_form, poisson(), data = d, offset = log(exposure), lambda = "path",
                nlambda = 4L, scale = FALSE)
-  g0 <- glm(y ~ 1, family = poisson(), offset = log(exposure), data = d)
+  g0 <- glm_tight(y ~ 1, family = poisson(), offset = log(exposure), data = d)
   r0 <- d$y - fitted(g0)
   base_f <- p$structure[[1]]$base
   g_f <- vapply(setdiff(levels(d$f), base_f), function(l) sum(r0[d$f == l]), 1)

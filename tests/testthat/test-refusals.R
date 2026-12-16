@@ -135,8 +135,8 @@ test_that("a character column is a factor of its sorted values, as glm() reads i
                  data = d)
   expect_identical(fit$structure[[1]]$levels, sort(unique(d$ch)))
   expect_identical(unname(coef(fit)), unname(coef(ref)))
-  g <- glm(y ~ relevel(factor(ch), fit$structure[[1]]$base) + x, family = poisson(),
-           offset = log(exposure), data = d, control = glm.control(epsilon = 1e-12, maxit = 100))
+  g <- glm_tight(y ~ relevel(factor(ch), fit$structure[[1]]$base) + x, family = poisson(),
+                 offset = log(exposure), data = d)
   expect_equal(unname(predict(fit, d)), unname(g$linear.predictors - log(d$exposure)),
                tolerance = 1e-8)
 })
