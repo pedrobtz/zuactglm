@@ -54,7 +54,14 @@ act_fit(
 
 - data:
 
-  data frame the terms and offset are evaluated in.
+  data frame the terms and offset are evaluated in, or a function
+  returning a list of batches (data frames, or arrow record batches when
+  zuarrow is installed).
+  [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+  [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+  and
+  [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  call the function again, so it must yield the same rows each time.
 
 - offset:
 

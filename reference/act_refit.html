@@ -70,13 +70,22 @@ gaussian, gamma and Tweedie).</p>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>optional data frame; defaults to the fit's training data.</p></dd>
+<dd><p>optional data frame; defaults to the fit's training data (the
+data frame, or the batch source, the fit was called with).</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An <code>act_refit</code> object: <code>coefficients</code>, <code>se</code>, <code>vcov</code>, the underlying
 <code>fit</code>, and the <code>groups</code> the structure was fixed from.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The refit's collapsed terms map each raw level to its group, so
+<code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> on the refit's <code>fit</code> scores raw data. For a streamed fit the
+batch source is called again and read through the same path as the fit
+(D6); a source that cannot be read again, or that no longer gives the
+fit's kept rows, is refused with <code>zuactglm_error_data</code>.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -84,7 +84,11 @@ profile likelihood over a grid on (1, 2) (D9).</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>data frame the terms and offset are evaluated in.</p></dd>
+<dd><p>data frame the terms and offset are evaluated in, or a
+function returning a list of batches (data frames, or arrow record
+batches when zuarrow is installed). <code><a href="act_refit.html">act_refit()</a></code>, <code><a href="act_relativities.html">act_relativities()</a></code>
+and <code><a href="act_tariff.html">act_tariff()</a></code> call the function again, so it must yield the same
+rows each time.</p></dd>
 
 
 <dt id="arg-offset">offset<a class="anchor" aria-label="anchor" href="#arg-offset"></a></dt>

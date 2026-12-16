@@ -22,9 +22,19 @@ act_refit(fit, data = NULL)
 
 - data:
 
-  optional data frame; defaults to the fit's training data.
+  optional data frame; defaults to the fit's training data (the data
+  frame, or the batch source, the fit was called with).
 
 ## Value
 
 An `act_refit` object: `coefficients`, `se`, `vcov`, the underlying
 `fit`, and the `groups` the structure was fixed from.
+
+## Details
+
+The refit's collapsed terms map each raw level to its group, so
+[`predict()`](https://rdrr.io/r/stats/predict.html) on the refit's `fit`
+scores raw data. For a streamed fit the batch source is called again and
+read through the same path as the fit (D6); a source that cannot be read
+again, or that no longer gives the fit's kept rows, is refused with
+`zuactglm_error_data`.

@@ -2,6 +2,19 @@
 
 ## zuactglm 0.0.0.9000
 
+- [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+  and so
+  [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+  and
+  [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md),
+  now work on a streamed fit: the batch source is called again and read
+  through the same path as the fit, so the refit and the exported tariff
+  are identical to the in-memory ones. A source that cannot be read
+  again is refused with `zuactglm_error_data`.
+  [`predict()`](https://rdrr.io/r/stats/predict.html) on the refit’s
+  `fit` now scores raw data when fused levels were collapsed or nominal
+  levels merged with the base
+  ([\#30](https://github.com/pedrobtz/zuactglm/issues/30)).
 - [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
   now fuses adjacent levels in level order whatever the base: with a
   base other than the first level the chain used to run from the base to
