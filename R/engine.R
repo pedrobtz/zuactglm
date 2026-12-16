@@ -215,7 +215,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                        nlambda = 100L, lambda.min.ratio = 0.01,
                        group = NULL, k = 10L, rule = "min", start = NULL,
                        call = NULL, call_env = NULL, unit_w_override = NULL,
-                       threads = 1L, batch_size = 4096L) {
+                       threads = 1L, batch_size = 4096L, scale = TRUE) {
   threads <- act_resolve_threads(threads)
   enc <- act_encode(terms, NULL, data, env, offset, weights)
   if (enc$k > max_coef)
@@ -234,11 +234,14 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # IRLS weights, computed once on the full data. A spline keeps its raw
   # B-spline basis, so its bounds and its ridge act on the B-spline
   # coefficients; its standardisation is one scale per term (D30, #57).
-  needs_scale <- any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), TRUE))
+  needs_scale <- scale && any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), TRUE))
   null <- act_null_fit(family, yk, wk, ok_null)
-  scale <- if (needs_scale) act_scale_weights(enc, null$w, terms)
-            else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])))
-  unit_w <- unlist(scale$unit, use.names = FALSE)
+  sc <- if (needs_scale) act_scale_weights(enc, null$w, terms)
+        else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])))
+  unit_w <- unlist(sc$unit, use.names = FALSE)
+  # scale = FALSE sets every unit weight to 1 through the override, so each
+  # multiplier is λ times the term's weight, the same in every fold (D43, #85).
+  if (!scale && is.null(unit_w_override)) unit_w_override <- rep(1, enc$k)
   if (!is.null(unit_w_override)) {
     if (length(unit_w_override) != enc$k) abort_data("unit_w_override must have one value per coefficient")
     unit_w <- unit_w_override # held fixed across folds (§6.4)
@@ -492,7 +495,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                    exposure_sum = if (identical(family$link, "log")) sum(exp(ok)) else NA_real_,
                    n_iter = res$it, kkt = res$kkt, lambda = lam,
                    hessian = res$H, rhs = res$g,
-                   quad = res$qu, map = M, scale_weights = unit_w,
+                   quad = res$qu, map = M, scale = scale, scale_weights = unit_w,
                    lasso = res$la, ridge = res$ri, lower = lo, upper = hi,
                    empty_levels = act_empty_levels(terms, enc$structure),
                    control = list(maxit = maxit, tol = tol, inner_maxit = inner_maxit,

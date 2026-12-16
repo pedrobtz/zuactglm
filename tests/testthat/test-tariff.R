@@ -92,6 +92,22 @@ test_that("JSON document round-trips via zujson; hash recomputed from coefficien
   coefs <- vapply(names(rf$coefficients), function(nm) doc$coefficients[[nm]], numeric(1))
   expect_identical(unname(coefs), unname(rf$coefficients))
   expect_equal(doc$coefficient_hash, hash_coef_vec(coefs))
+  expect_identical(doc$scale, TRUE)
+})
+
+test_that("tariff.json records whether the penalty was scaled (#85)", {
+  skip_if_not_installed("zujson")
+  d <- pricing_fixture()
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                 weights = exposure, data = d, lambda = 0.05, scale = FALSE)
+  dir <- tempfile("tariff")
+  out <- act_tariff(fit, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  expect_identical(doc$scale, FALSE)
+  expect_identical(out$document$scale, FALSE)
+  # A fit saved before fit$scale existed was scaled.
+  fit$scale <- NULL
+  expect_identical(act_tariff(fit, tempfile("tariff"))$document$scale, TRUE)
 })
 
 test_that("pricing from the exported tables alone equals predict(type = \"response\")", {

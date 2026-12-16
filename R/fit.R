@@ -891,7 +891,8 @@ act_term_groups <- function(tm, st, coef) {
 #' @param family a `stats` family (`poisson()`, `gaussian()`, `binomial()`,
 #'   `Gamma()`) or [act_tweedie()]. A Tweedie power of `NULL` is chosen by
 #'   profile likelihood over a grid on (1, 2) (D9).
-#' @param data data frame the terms and offset are evaluated in, or a
+#' @param data data frame the terms and offset are evaluated in (a matrix is
+#'   refused: convert it with [as.data.frame()]), or a
 #'   function returning a list of batches (data frames, or arrow record
 #'   batches when zuarrow is installed). [act_refit()], [act_relativities()]
 #'   and [act_tariff()] call the function again, so it must yield the same
@@ -943,6 +944,20 @@ act_term_groups <- function(tm, st, coef) {
 #'   the option `zuactglm.threads`, else the OpenMP maximum capped by
 #'   `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children. Results
 #'   are bit-identical at any thread count.
+#' @param scale `TRUE` (default) or `FALSE`; anything else is refused with
+#'   `zuactglm_error_data`. With `TRUE` a penalty acts on the standardised
+#'   coefficient u β, so that one λ means the same on every term: the lasso
+#'   multiplier is `lambda * weight * u` and a ridge's `lambda * weight * u^2`.
+#'   u is a linear column's sd under the intercept-only fit's IRLS weights;
+#'   `sqrt(p * (1 - p))` for a nominal level or interaction cell holding the
+#'   share p of those weights; `sqrt(p1 + p2)` for a fused step between
+#'   levels with shares p1 and p2; and, for a spline, one scale for the term,
+#'   the root mean of its basis columns' variances, its ridge being
+#'   `lambda * weight * u^2` times the squared second differences of its
+#'   coefficients. `FALSE` sets every u to 1, the multipliers then being
+#'   `lambda * weight`, as `glmnet`'s `standardize = FALSE`. Either way the
+#'   u are computed once on the whole data, held fixed across
+#'   cross-validation folds, and stored in `scale_weights`.
 #' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
 #'   the path and CV results (see [act_path()]). Its `deviance` is the model's
 #'   deviance at the fit's coefficients, as [stats::glm()] reports it, and
@@ -951,14 +966,17 @@ act_term_groups <- function(tm, st, coef) {
 #'   `empty_levels` lists,
 #'   per factor term, the declared levels (interaction cells) that had no
 #'   rows, and per numeric term with missing values `(missing)` when no kept
-#'   row had one; `dropped` counts the rows dropped.
+#'   row had one; `dropped` counts the rows dropped. `scale` and
+#'   `scale_weights` record the penalty's scaling, and `lasso` and `ridge`
+#'   the multipliers at the fit's λ, one per solver coordinate (the steps of a
+#'   fused term).
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
                     max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
                     inner_maxit = 100000L, inner_tol = 1e-12,
                     nlambda = 100L, lambda.min.ratio = 0.01,
                     group = NULL, k = 10L, rule = c("min", "1se"), start = NULL,
-                    threads = NULL) {
+                    threads = NULL, scale = TRUE) {
   family <- act_family(family)
   # The controls, checked before anything is read (#82); a count written as
   # a double is its integer.
@@ -981,10 +999,15 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   if (lambda_scalar) lambda <- act_check_real(lambda, "lambda", ">= 0", 0)
   if (!is.null(start) && (!is.numeric(start) || any(!is.finite(start))))
     abort_data("start must be a vector of finite numbers, one per coefficient")
+  if (!is.logical(scale) || length(scale) != 1L || is.na(scale))
+    abort_data("scale must be TRUE or FALSE")
   batch_size <- act_check_count(getOption("zuactglm.batch_size", 4096L),
                                 "the option zuactglm.batch_size")
   if (is.function(data)) data <- act_collect_batches(data)
-  if (!is.data.frame(data)) abort_data("data must be a data frame or a function yielding batches")
+  # A numeric matrix cannot hold the factors most terms need (D43, #85).
+  if (!is.data.frame(data))
+    abort_data(paste("data must be a data frame or a function yielding batches;",
+                     "use as.data.frame() for a matrix"))
   # The terms and the response are evaluated in the formula's environment,
   # as glm() evaluates them (#75); the call's own arguments (offset, weights,
   # group, data) in the caller's frame, where they were written.
@@ -1027,7 +1050,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
       f <- act_engine(terms, act_tweedie(p), y, data, offset, weights, env,
                       lambda = 0, max_coef = max_coef, maxit = maxit, tol = tol,
                       inner_maxit = inner_maxit, inner_tol = inner_tol,
-                      threads = threads, batch_size = batch_size)
+                      threads = threads, batch_size = batch_size, scale = scale)
       # The fit's own means on its kept rows (#69): its terms, the fixed
       # ones included, and the offset (#43).
       enc <- act_encode(f$terms, f$structure, data, env, offset, weights)
@@ -1048,7 +1071,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     nlambda = nlambda, lambda.min.ratio = lambda.min.ratio,
                     group = group_vec, k = k, rule = rule, start = start,
                     threads = threads,
-                    batch_size = batch_size,
+                    batch_size = batch_size, scale = scale,
                     call = match.call(), call_env = caller)
   fit$tweedie <- tweedie
   fit$formula <- formula # the evaluated formula, even when passed as a variable

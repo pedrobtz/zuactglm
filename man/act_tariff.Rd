@@ -19,7 +19,8 @@ Writes one CSV table per factor term of the fit (variable, level, merged
 group, relativity, s.e. and refit interval — exactly what
 \code{\link[=act_relativities]{act_relativities()}} returns), a \code{base_rate.csv}, and one JSON document
 \code{tariff.json} that also records the package version, family, formula, λ,
-the kept training rows' count and total exposure (the sum of
+whether the penalty was scaled (\code{scale}, see \code{\link[=act_fit]{act_fit()}}), the kept
+training rows' count and total exposure (the sum of
 \code{exp(offset)} over them, so the row count when there is no offset), the
 base rate, the exported coefficients and a hash of the
 coefficient vector, and per term the levels that had no rows in the fit

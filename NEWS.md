@@ -23,7 +23,8 @@ Initial release.
   descent engine in C. The lasso and the ridge both act on standardised
   coefficients, as `glmnet`'s `standardize = TRUE` does, so rescaling a
   variable changes nothing and a thin level is not shrunk harder for being
-  thin.
+  thin; `act_fit(scale = FALSE)` penalises the coefficients as they are,
+  as `standardize = FALSE` does.
 * `lambda` can be a single value, `"path"` (a warm-started path from the
   smallest λ that zeroes every penalised coefficient) or `"cv"` (grouped
   cross-validation with `act_folds()`, by the minimum or one-standard-error
@@ -50,8 +51,8 @@ Initial release.
   intervals), `predict()` on the link, response or relativity scale,
   `act_lift()`, `act_gini()` and `act_compare()`. `act_tariff()` exports one
   CSV table per factor term, `base_rate.csv` and a `tariff.json` with the
-  package version, family, formula, λ, row count, exposure and a coefficient
-  hash. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
+  package version, family, formula, λ, whether the penalty was scaled, row
+  count, exposure and a coefficient hash. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
   or `t_fixed()` term are refused by `act_tariff()`, as the tables price as
   a base rate times a product of relativities.
 * `policies`, a simulated motor portfolio with known bands, for the examples

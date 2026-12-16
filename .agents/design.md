@@ -100,9 +100,10 @@ Three facts from that table set the package's direction:
 - Monotone constraints on ordered factors and splines.
 - A regularisation path, cross-validation by group (policy, not row),
   and a refit without penalty on the selected structure (§6.5).
-- Data in memory (data frame, matrix) or streamed in batches
+- Data in memory (a data frame) or streamed in batches
   (Arrow record batches through `zuarrow`), with one pass over the data
-  per outer iteration (§4.3).
+  per outer iteration (§4.3). A matrix is refused with a pointer to
+  `as.data.frame()` (D43).
 - Pricing outputs: relativity tables, merged-level maps, lift and Gini,
   tariff export, and a comparison between two model versions.
 
@@ -317,9 +318,11 @@ fit <- act_fit(
 | `t_inter(f, g)` | interaction of two factors |
 | `t_fixed(f, relativities =)` | relativities set outside the model |
 
-Each constructor takes `penalty =` (`"lasso"`, `"ridge"`, a mix, or
-`"none"`) and `weight =` (its penalty's multiplier), so one variable can
-be left unpenalised while others are shrunk. `t_fixed()` covers filed
+Each constructor but `t_fixed()` takes `penalty =` (`"lasso"`, `"ridge"`
+or `"none"`; `"lasso"` or `"none"` for `t_fused()`, `"ridge"` or `"none"`
+for `t_spline()`) and `weight =` (its penalty's multiplier), so one
+variable can be left unpenalised while others are shrunk. A mix of the
+lasso and the ridge on one term is a later version (§14, D43). `t_fixed()` covers filed
 or regulated factors that the model must respect but not estimate: it
 enters as an offset, and `predict()` includes it (D29).
 
@@ -402,8 +405,11 @@ coordinates, v_j the `weight =` of the coordinate's term, so that every
 lasso coordinate is zero at λ_max whatever the term weights; a weight of 0
 leaves a term unpenalised and out of the maximum (2026-12-16, #77).
 The weights are computed once on the full data and held fixed across
-folds; they use no response, so nothing leaks. Unit weights
-(`scale = FALSE`) remain available.
+folds; they use no response, so nothing leaks. `act_fit(scale = FALSE)`
+gives unit weights instead: every w_j is 1, so the lasso multiplier is
+λ · v, a non-spline ridge's λ · v and a spline's ridge λ · v · ‖Dβ‖², and
+λ_max = max |g_j| / v_j, as `glmnet`'s `standardize = FALSE` and `smurf`'s
+`pen.weights = "eq"`; the fit records `scale` (D43).
 
 Unit weights already make thin levels the easiest to merge (shrinkage
 λ / (π_j h)); standardisation removes that bias rather than adding to it.
@@ -461,8 +467,9 @@ has missing values by design, and dropping rows changes the exposure base.
 
 `act_tariff()` writes one table per term (variable, level, merged group,
 relativity) and the base rate, as CSV, or as one JSON document that also
-records the package version, family, formula, λ, the data's row count
-and exposure, and a hash of the coefficient vector. A rating engine
+records the package version, family, formula, λ, whether the penalty
+was scaled (§6.4), the data's row count and exposure, and a hash of the
+coefficient vector. A rating engine
 needs only the tables; a reviewer needs the rest.
 
 ## 7. Errors and messages
@@ -1123,8 +1130,40 @@ Marked **(M)** when the maintainer decided it in the conversation and
   have left D7 untested while CI stayed green. R's `Makeconf` is set when R
   is built, so a failed package build cannot make the expectation vanish.
 
+- **D43 (C, 2026-12-16).** Unit penalty weights, matrix data and penalty
+  mixes (#85, decided from an expert review). `act_fit(scale = TRUE)` takes
+  one logical, anything else being `zuactglm_error_data`. `scale = FALSE`
+  sets every §6.4 unit weight to 1 through the engine's `unit_w_override`,
+  so the lasso multiplier is λ · v, a non-spline ridge's λ · v and a
+  spline's ridge λ · v · ‖Dβ‖², and λ_max = max |g_j| / v_j; `fit$scale_weights`
+  are then all 1, the same in every fold. The fit stores `scale`, and
+  tariff.json records it (true for a fit saved before it existed). Oracles:
+  the scaled fit with each linear term's weight 1/u, to 1e-10; the
+  multipliers equal to λ · weight exactly; λ_max from `glm()`'s null fit;
+  the Gaussian closed form; CV against fits on each training fold, which
+  need no weights carried over; tools/compare/glmnet.R against
+  `standardize = FALSE` directly, with no weight = 1/sd; and
+  tools/compare/smurf.R at equal λ against `pen.weights = "eq"`, the groups
+  exactly and the coefficients to smurf's precision, beside the merge
+  sequence of the scaled fit, which smurf cannot weight. Matrix data is
+  deleted from §2, and its refusal says to use `as.data.frame()`: every term
+  but `t_linear()` and `t_spline()` needs factors, which a numeric matrix
+  cannot hold, and a design-matrix interface is §15's "Not taken". Penalty
+  mixes move to §14 with the planned API `penalty = c(lasso = a, ridge = b)`
+  for linear, nominal and interaction terms, and §5.1 offers `"lasso"`,
+  `"ridge"` or `"none"`: the engine already applies both penalties to one
+  coordinate, but the ridge scaling had to be right first (#121), and a
+  ridge on fused steps δ and a lasso on a spline are undefined. Reason:
+  §2, §5.1 and §6.4 promised all three and the code had none of them.
+
 ## 14. Later versions, in the order they are expected
 
+- **Penalty mixes** (an elastic net on one term), deferred by D43:
+  `penalty = c(lasso = a, ridge = b)` on `t_linear()`, `t_nominal()` and
+  `t_inter()`, the multipliers a · λ · v · w_j and b · λ · v · w_j² on each
+  coordinate, which the solver already takes together. Not on `t_fused()`,
+  where a ridge on the steps δ is undefined, nor on `t_spline()`, where a
+  lasso on the B-spline coefficients is.
 - **Fusion of nominal factors** by R2VF ranking then fusion, the order
   stored in the model.
 - **Random effects** (credibility) for factors with thousands of levels,

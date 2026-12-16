@@ -11,7 +11,8 @@ t_inter(f, g, penalty = "none", weight = 1)
 \code{(missing)} level.}
 
 \item{penalty}{\code{"none"} (default), \code{"lasso"} or \code{"ridge"}, towards the
-base.}
+base: one of them, a mix of the two is not offered. Both act on the
+standardised coefficient unless \code{\link[=act_fit]{act_fit()}} says \code{scale = FALSE}.}
 
 \item{weight}{penalty multiplier for the term: one finite number >= 0,
 0 leaving the term unpenalised.}

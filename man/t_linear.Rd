@@ -15,7 +15,9 @@ t_linear(
 \arguments{
 \item{x}{numeric variable, evaluated in \code{data}.}
 
-\item{penalty}{\code{"none"}, \code{"lasso"} or \code{"ridge"}.}
+\item{penalty}{\code{"none"} (default), \code{"lasso"} or \code{"ridge"}: one of them, a
+mix of the two is not offered. Both act on the standardised coefficient
+unless \code{\link[=act_fit]{act_fit()}} says \code{scale = FALSE}.}
 
 \item{weight}{penalty multiplier for the term: one finite number >= 0,
 0 leaving the term unpenalised.}

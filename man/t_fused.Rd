@@ -20,7 +20,9 @@ Missing values become a \code{(missing)} level.}
 \item{monotone}{\code{"none"} (default), \code{"increasing"} (δ >= 0) or
 \code{"decreasing"} (δ <= 0).}
 
-\item{penalty}{\code{"lasso"} (default) or \code{"none"}.}
+\item{penalty}{\code{"lasso"} (default) or \code{"none"}; the lasso is on the
+steps δ, each scaled by its two levels' shares unless \code{\link[=act_fit]{act_fit()}} says
+\code{scale = FALSE}.}
 
 \item{weight}{penalty multiplier for the term: one finite number >= 0,
 0 leaving the term unpenalised.}

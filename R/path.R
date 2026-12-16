@@ -267,6 +267,7 @@ act_refit <- function(fit, data = NULL) {
                       inner_maxit = ctl$inner_maxit, inner_tol = ctl$inner_tol,
                       threads = fit$threads,
                       batch_size = if (is.null(fit$batch_size)) 4096L else fit$batch_size,
+                      scale = !isFALSE(fit$scale),
                       call = fit$call, call_env = call_env)
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian (§6.5, #61).

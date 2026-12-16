@@ -392,7 +392,8 @@ act_write_csv <- function(df, file) {
 #' group, relativity, s.e. and refit interval — exactly what
 #' [act_relativities()] returns), a `base_rate.csv`, and one JSON document
 #' `tariff.json` that also records the package version, family, formula, λ,
-#' the kept training rows' count and total exposure (the sum of
+#' whether the penalty was scaled (`scale`, see [act_fit()]), the kept
+#' training rows' count and total exposure (the sum of
 #' `exp(offset)` over them, so the row count when there is no offset), the
 #' base rate, the exported coefficients and a hash of the
 #' coefficient vector, and per term the levels that had no rows in the fit
@@ -467,6 +468,7 @@ act_tariff <- function(fit, path) {
     family = fit$family$family,
     formula = paste(deparse(fit$formula), collapse = " "),
     lambda = fit$lambda,
+    scale = !isFALSE(fit$scale), # a fit saved before fit$scale was scaled
     nrow = fit$nobs,
     exposure = fit$exposure_sum,
     base_rate = base_rate,

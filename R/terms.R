@@ -8,7 +8,9 @@ act_check_weight <- function(weight) act_check_real(weight, "weight", ">= 0", 0)
 #' A linear term
 #'
 #' @param x numeric variable, evaluated in `data`.
-#' @param penalty `"none"`, `"lasso"` or `"ridge"`.
+#' @param penalty `"none"` (default), `"lasso"` or `"ridge"`: one of them, a
+#'   mix of the two is not offered. Both act on the standardised coefficient
+#'   unless [act_fit()] says `scale = FALSE`.
 #' @param weight penalty multiplier for the term: one finite number >= 0,
 #'   0 leaving the term unpenalised.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
@@ -34,7 +36,8 @@ t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
 #' @param f factor, evaluated in `data`. Missing values become a
 #'   `(missing)` level, an ordinary level placed after the declared ones.
 #' @param penalty `"none"` (default), `"lasso"` or `"ridge"`, towards the
-#'   base.
+#'   base: one of them, a mix of the two is not offered. Both act on the
+#'   standardised coefficient unless [act_fit()] says `scale = FALSE`.
 #' @param weight penalty multiplier for the term: one finite number >= 0,
 #'   0 leaving the term unpenalised.
 #' @param base base level; the most-exposed level other than `(missing)` by
@@ -53,7 +56,8 @@ t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
 #' @param f,g factors, evaluated in `data`. Missing values become a
 #'   `(missing)` level.
 #' @param penalty `"none"` (default), `"lasso"` or `"ridge"`, towards the
-#'   base.
+#'   base: one of them, a mix of the two is not offered. Both act on the
+#'   standardised coefficient unless [act_fit()] says `scale = FALSE`.
 #' @param weight penalty multiplier for the term: one finite number >= 0,
 #'   0 leaving the term unpenalised.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
@@ -100,7 +104,9 @@ t_fixed <- function(f, relativities) {
 #'   Missing values become a `(missing)` level.
 #' @param monotone `"none"` (default), `"increasing"` (δ >= 0) or
 #'   `"decreasing"` (δ <= 0).
-#' @param penalty `"lasso"` (default) or `"none"`.
+#' @param penalty `"lasso"` (default) or `"none"`; the lasso is on the
+#'   steps δ, each scaled by its two levels' shares unless [act_fit()] says
+#'   `scale = FALSE`.
 #' @param weight penalty multiplier for the term: one finite number >= 0,
 #'   0 leaving the term unpenalised.
 #' @param base base level; the most-exposed level other than `(missing)` by
@@ -124,7 +130,8 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #' basis column is dropped, its coefficient 0, as the basis sums to one and
 #' the intercept carries the level. The ridge is scaled for the whole term
 #' by the mean variance of its basis columns in the fit's data, so that one
-#' `lambda` means a similar strength on every spline.
+#' `lambda` means a similar strength on every spline, unless [act_fit()] says
+#' `scale = FALSE`.
 #'
 #' Beyond the boundary knots the curve is held at its value at the nearer
 #' one: [predict()] prices a value above the fit's range as the range's

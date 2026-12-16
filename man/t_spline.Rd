@@ -49,7 +49,8 @@ second-difference ridge penalty on the B-spline coefficients. The first
 basis column is dropped, its coefficient 0, as the basis sums to one and
 the intercept carries the level. The ridge is scaled for the whole term
 by the mean variance of its basis columns in the fit's data, so that one
-\code{lambda} means a similar strength on every spline.
+\code{lambda} means a similar strength on every spline, unless \code{\link[=act_fit]{act_fit()}} says
+\code{scale = FALSE}.
 }
 \details{
 Beyond the boundary knots the curve is held at its value at the nearer

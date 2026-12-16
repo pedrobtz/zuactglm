@@ -15,19 +15,12 @@ d$y <- rpois(n, 0.4 * d$exposure * exp(0.5 * d$x1 - 0.3 * d$x2))
 X <- cbind(d$x1, d$x2, d$x3)
 lambda_g <- 0.05 # glmnet scale; zuactglm minimises deviance / 2 + lambda * penalty,
 # glmnet's poisson objective is (deviance / 2) / n + lambda * penalty, so lambda = n * lambda_g.
-# zuactglm scales lasso weights by each column's null-fit weighted sd (§6.4);
-# divide it out with weight = so the objective is glmnet's standardize = FALSE.
-g0 <- glm(y ~ 1, family = poisson(), offset = log(exposure), data = d)
-w0 <- weights(g0, type = "working") # null-fit IRLS weights, computed by glm
-sd_x <- sapply(d[c("x1", "x2", "x3")], function(v) {
-  m <- sum(w0 * v) / sum(w0)
-  sqrt(sum(w0 * (v - m)^2) / sum(w0))
-})
-fit <- act_fit(y ~ t_linear(x1, penalty = "lasso", weight = 1 / sd_x[1]) +
-                 t_linear(x2, penalty = "lasso", weight = 1 / sd_x[2]) +
-                 t_linear(x3, penalty = "lasso", weight = 1 / sd_x[3]),
-               family = poisson(), offset = log(exposure), data = d,
-               lambda = n * lambda_g)
+# scale = FALSE gives every coordinate the unit weight 1, so the lasso is
+# glmnet's standardize = FALSE (D43, #85).
+lasso_form <- y ~ t_linear(x1, penalty = "lasso") + t_linear(x2, penalty = "lasso") +
+  t_linear(x3, penalty = "lasso")
+fit <- act_fit(lasso_form, family = poisson(), offset = log(exposure), data = d,
+               lambda = n * lambda_g, scale = FALSE)
 ref <- glmnet::glmnet(X, d$y, family = "poisson", offset = log(d$exposure),
                       lambda = lambda_g, standardize = FALSE, intercept = TRUE,
                       maxit = 10000, thresh = 1e-12)
@@ -38,16 +31,20 @@ cat(sprintf("glmnet lambda %.3g: max relative coefficient difference %.3g\n",
 if (rel > 1e-6)
   stop(sprintf("penalised fit differs from glmnet by %.3g", rel))
 
-# The whole λ path: with §6.4 weights divided out and the same grid shape,
-# coefficients along the path equal glmnet's (λ_ours = n * λ_glmnet).
-path <- act_fit(y ~ t_linear(x1, penalty = "lasso", weight = 1 / sd_x[1]) +
-                   t_linear(x2, penalty = "lasso", weight = 1 / sd_x[2]) +
-                   t_linear(x3, penalty = "lasso", weight = 1 / sd_x[3]),
-                 family = poisson(), offset = log(exposure), data = d,
-                 lambda = "path", nlambda = 50L, lambda.min.ratio = 0.01)
+# The whole λ path, unscaled, starts at glmnet's own λ_max (times n), and its
+# coefficients equal glmnet's along the grid (λ_ours = n * λ_glmnet).
+path <- act_fit(lasso_form, family = poisson(), offset = log(exposure), data = d,
+                lambda = "path", nlambda = 50L, lambda.min.ratio = 0.01, scale = FALSE)
 pth <- act_path(path)
-# glmnet on our λ grid (λ_ours = n * λ_glmnet), so the paths are compared at
-# matched λ rather than at each package's own λ_max.
+own <- glmnet::glmnet(X, d$y, family = "poisson", offset = log(d$exposure),
+                      standardize = FALSE, intercept = TRUE)
+rel_max <- abs(pth$lambda[1] - n * own$lambda[1]) / (n * own$lambda[1])
+cat(sprintf("lambda_max %.6g, glmnet's %.6g: relative difference %.3g\n",
+            pth$lambda[1], n * own$lambda[1], rel_max))
+if (rel_max > 1e-6)
+  stop(sprintf("lambda_max differs from glmnet's by %.3g", rel_max))
+# glmnet on our λ grid, so the paths are compared at matched λ rather than at
+# each package's own grid.
 ref_path <- glmnet::glmnet(X, d$y, family = "poisson", offset = log(d$exposure),
                            lambda = pth$lambda / n,
                            standardize = FALSE, intercept = TRUE,
