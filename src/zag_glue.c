@@ -2,6 +2,7 @@
 #include <Rinternals.h>
 #include <R_ext/Arith.h>
 #include <R_ext/Lapack.h>
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -273,6 +274,161 @@ SEXP zag_eta_rows(SEXP widths, SEXP strides, SEXP cols, SEXP beta, SEXP base, SE
     }
     UNPROTECT(1);
     return eta;
+}
+
+/* IRLS quantities of the families the engine computes here, both with the
+ * log link: 1 Poisson, 2 Gamma (act_family_code() in R/engine.R picks
+ * them, #39). Each value is formed as the family's R functions form it,
+ * one operation at a time, so the results equal theirs to the bit
+ * (tests/testthat/test-family-c.R): linkinv and mu.eta are
+ * pmax(exp(eta), .Machine$double.eps), the variance is mu or mu^2 (x * x
+ * in R), log is R's (log of a positive number, -Inf at zero, NaN below).
+ * A product that the R code then adds to something is stored in a loop of
+ * its own first, so that no compiler fuses the two into one multiply-add.
+ * Rows are independent, so the threads split them by block without
+ * changing a value (D7). */
+
+static int zag_family_code(SEXP code)
+{
+    if (Rf_xlength(code) != 1 || !Rf_isInteger(code) ||
+        (INTEGER(code)[0] != 1 && INTEGER(code)[0] != 2))
+        zag_abort("abort_data", "the family code must be 1 (Poisson) or 2 (Gamma)");
+    return INTEGER(code)[0];
+}
+
+static const double *zag_family_vector(SEXP x, R_xlen_t n, const char *message)
+{
+    if (!Rf_isReal(x) || Rf_xlength(x) != n) zag_abort("abort_data", message);
+    return REAL(x);
+}
+
+static double zag_r_log(double x)
+{
+    return x > 0 ? log(x) : (x == 0 ? R_NegInf : R_NaN);
+}
+
+static size_t zag_family_blocks(R_xlen_t n)
+{
+    return ((size_t)n + ZAG_BLOCK_ROWS - 1) / ZAG_BLOCK_ROWS;
+}
+
+SEXP zag_family_mu(SEXP code, SEXP eta, SEXP threads)
+{
+    zag_family_code(code);
+    zag_threads(threads);
+    if (!Rf_isReal(eta)) zag_abort("abort_data", "eta must be a real vector");
+    R_xlen_t n = Rf_xlength(eta);
+    SEXP mu = PROTECT(Rf_allocVector(REALSXP, n));
+    const double *e = REAL(eta);
+    double *m = REAL(mu);
+    size_t nblocks = zag_family_blocks(n);
+#ifdef _OPENMP
+    unsigned nt = zag_get_threads();
+#pragma omp parallel for num_threads((int)nt) schedule(static) if (nt > 1 && nblocks > 1)
+#endif
+    for (size_t b = 0; b < nblocks; ++b) {
+        size_t end = (b + 1) * ZAG_BLOCK_ROWS < (size_t)n ? (b + 1) * ZAG_BLOCK_ROWS : (size_t)n;
+        for (size_t r = b * ZAG_BLOCK_ROWS; r < end; ++r) {
+            double v = exp(e[r]);
+            m[r] = DBL_EPSILON > v ? DBL_EPSILON : v;
+        }
+    }
+    UNPROTECT(1);
+    return mu;
+}
+
+/* Working weights wk * mu_eta^2 / variance(mu) and responses
+ * eta + (y - mu) / mu_eta - offset, with mu_eta = mu under the log link. */
+SEXP zag_family_wz(SEXP code, SEXP y, SEXP wk, SEXP offset, SEXP eta, SEXP mu, SEXP threads)
+{
+    int c = zag_family_code(code);
+    zag_threads(threads);
+    if (!Rf_isReal(eta)) zag_abort("abort_data", "eta must be a real vector");
+    R_xlen_t n = Rf_xlength(eta);
+    const char *message = "y, weights, offset and mu must be real vectors as long as eta";
+    const double *yv = zag_family_vector(y, n, message), *wv = zag_family_vector(wk, n, message);
+    const double *ov = zag_family_vector(offset, n, message), *mv = zag_family_vector(mu, n, message);
+    const double *ev = REAL(eta);
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SEXP w = Rf_allocVector(REALSXP, n);
+    SET_VECTOR_ELT(out, 0, w);
+    SEXP z = Rf_allocVector(REALSXP, n);
+    SET_VECTOR_ELT(out, 1, z);
+    double *wo = REAL(w), *zo = REAL(z);
+    size_t nblocks = zag_family_blocks(n);
+#ifdef _OPENMP
+    unsigned nt = zag_get_threads();
+#pragma omp parallel for num_threads((int)nt) schedule(static) if (nt > 1 && nblocks > 1)
+#endif
+    for (size_t b = 0; b < nblocks; ++b) {
+        size_t end = (b + 1) * ZAG_BLOCK_ROWS < (size_t)n ? (b + 1) * ZAG_BLOCK_ROWS : (size_t)n;
+        for (size_t r = b * ZAG_BLOCK_ROWS; r < end; ++r) {
+            double me = mv[r];
+            double var = c == 1 ? me : me * me;
+            double sq = me * me;
+            double t = wv[r] * sq;
+            wo[r] = t / var;
+            double d = yv[r] - me;
+            double q = d / me;
+            double s = ev[r] + q;
+            zo[r] = s - ov[r];
+        }
+    }
+    UNPROTECT(1);
+    return out;
+}
+
+/* The family's dev.resids(y, mu, wt), row by row; R sums them. */
+SEXP zag_family_dev(SEXP code, SEXP y, SEXP mu, SEXP wt, SEXP threads)
+{
+    int c = zag_family_code(code);
+    zag_threads(threads);
+    if (!Rf_isReal(mu)) zag_abort("abort_data", "mu must be a real vector");
+    R_xlen_t n = Rf_xlength(mu);
+    const char *message = "y and weights must be real vectors as long as mu";
+    const double *yv = zag_family_vector(y, n, message), *wv = zag_family_vector(wt, n, message);
+    const double *mv = REAL(mu);
+    SEXP dev = PROTECT(Rf_allocVector(REALSXP, n));
+    double *dv = REAL(dev);
+    size_t nblocks = zag_family_blocks(n);
+#ifdef _OPENMP
+    unsigned nt = zag_get_threads();
+#pragma omp parallel for num_threads((int)nt) schedule(static) if (nt > 1 && nblocks > 1)
+#endif
+    for (size_t b = 0; b < nblocks; ++b) {
+        size_t start = b * ZAG_BLOCK_ROWS;
+        size_t end = start + ZAG_BLOCK_ROWS < (size_t)n ? start + ZAG_BLOCK_ROWS : (size_t)n;
+        if (c == 1) {
+            /* 2 * (wt * (y * log(y / mu) - (y - mu))) where y > 0, else
+             * 2 * (mu * wt); the product y * log(y / mu) first. */
+            double ylog[ZAG_BLOCK_ROWS];
+            for (size_t r = start; r < end; ++r)
+                ylog[r - start] = yv[r] > 0 ? yv[r] * zag_r_log(yv[r] / mv[r]) : 0;
+            for (size_t r = start; r < end; ++r) {
+                double v;
+                if (yv[r] > 0) {
+                    double d = yv[r] - mv[r];
+                    double e = ylog[r - start] - d;
+                    v = wv[r] * e;
+                } else {
+                    v = mv[r] * wv[r];
+                }
+                dv[r] = 2 * v;
+            }
+        } else {
+            /* -2 * wt * (log(ifelse(y == 0, 1, y / mu)) - (y - mu) / mu) */
+            for (size_t r = start; r < end; ++r) {
+                double q = yv[r] == 0 ? 1 : yv[r] / mv[r];
+                double l = zag_r_log(q);
+                double d = (yv[r] - mv[r]) / mv[r];
+                double e = l - d;
+                double f = -2 * wv[r];
+                dv[r] = f * e;
+            }
+        }
+    }
+    UNPROTECT(1);
+    return dev;
 }
 
 /* Solve H beta = rhs for the SPD Hessian H, in place via LAPACK's Cholesky

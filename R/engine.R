@@ -245,6 +245,18 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # Under a log link mu.eta is linkinv itself, so the means serve as
   # d mu / d eta and are not computed twice (#39).
   mu_eta_is_mu <- identical(family$mu.eta, family$linkinv)
+  # Poisson and Gamma with the log link have their means, deviance and
+  # working values formed in C, to the bit as their R functions form them
+  # and without R's intermediate vectors (#39).
+  fam_code <- act_family_code(family)
+  fam_mu <- function(eta) {
+    if (is.null(fam_code)) family$linkinv(eta)
+    else .Call(C_zag_family_mu, fam_code, eta, as.integer(threads))
+  }
+  fam_dev <- function(y, mu, wt) {
+    sum(if (is.null(fam_code)) family$dev.resids(y, mu, wt)
+        else .Call(C_zag_family_dev, fam_code, y, mu, wt, as.integer(threads)))
+  }
   beta_in <- function(b) if (use_map) as.vector(solve(M, b)) else as.numeric(b)
 
   # One IRLS fit at a given λ in solver space, from beta_start.
@@ -264,6 +276,10 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NULL,
                        warm = FALSE, from = NULL) {
     base_x <- ok_x + enc_x$fixed_offset
+    if (!is.null(fam_code)) {
+      # The C kernels take doubles; an integer response converts exactly.
+      yk_x <- as.double(yk_x); wk_x <- as.double(wk_x); ok_x <- as.double(ok_x)
+    }
     la <- lam * lasso_unit; ri <- lam * ridge_unit
     qu <- if (is.null(quad_unit) || lam == 0) NULL else lam * quad_unit
     # Penalised deviance for the line search: twice the objective the inner
@@ -279,8 +295,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (warm) {
       if (is.null(from)) {
         eta <- act_eta_at(enc_x, beta_of(beta), base_x, threads)
-        mu <- family$linkinv(eta)
-        base_dev <- sum(family$dev.resids(yk_x, mu, wk_x))
+        mu <- fam_mu(eta)
+        base_dev <- fam_dev(yk_x, mu, wk_x)
       } else {
         eta <- from$eta; mu <- from$mu; base_dev <- from$base_dev
       }
@@ -310,9 +326,14 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       } else {
         # eta and mu are the current coefficients' (the line search's last
         # trial, or the start's), so no pass over the rows is repeated.
-        mu_eta <- if (mu_eta_is_mu) mu else family$mu.eta(eta)
-        w <- wk_x * mu_eta^2 / family$variance(mu)
-        z <- eta + (yk_x - mu) / mu_eta - ok_x
+        if (is.null(fam_code)) {
+          mu_eta <- if (mu_eta_is_mu) mu else family$mu.eta(eta)
+          w <- wk_x * mu_eta^2 / family$variance(mu)
+          z <- eta + (yk_x - mu) / mu_eta - ok_x
+        } else {
+          wz <- .Call(C_zag_family_wz, fam_code, yk_x, wk_x, ok_x, eta, mu, as.integer(threads))
+          w <- wz[[1L]]; z <- wz[[2L]]
+        }
         acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
         H <- if (use_map) unname(t(M) %*% acc$hessian %*% M) else acc$hessian
         g <- if (use_map) as.vector(t(M) %*% acc$rhs) else acc$rhs
@@ -347,8 +368,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       repeat {
         beta_try <- beta + t * (beta_new - beta)
         eta_try <- act_eta_at(enc_x, beta_of(beta_try), base_x, threads)
-        mu_try <- family$linkinv(eta_try)
-        base_try <- sum(family$dev.resids(yk_x, mu_try, wk_x))
+        mu_try <- fam_mu(eta_try)
+        base_try <- fam_dev(yk_x, mu_try, wk_x)
         dev_try <- pen(beta_try, base_try)
         # An increase below the convergence tolerance is round-off: take the
         # full step, so the returned beta solves the stored inner system and
