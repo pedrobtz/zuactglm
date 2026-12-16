@@ -481,7 +481,8 @@ Oracles, not coverage:
   version (OpenML 41214); the 2024 one is chosen because a pure-premium
   case study needs counts that agree with amounts. CRAN-checked examples
   and the vignette use a synthetic stand-in with known bands, built by a
-  base-R script, which also tests that a fit recovers its structure.
+  base-R script, which also tests that a fit recovers its structure (the
+  data set `policies`, D24).
 
 ## 10. Roadmap
 
@@ -608,6 +609,24 @@ Marked **(M)** when the maintainer decided it in the conversation and
   time, so `predict()` on the refit's fit scores raw data and refuses a raw
   level the map lacks (#30). Reason: recoding a stream would need a second
   data path, and a recoded fit cannot price new rows.
+- **D24 (C, 2026-12-16).** Stage 8. The synthetic stand-in is the data set
+  `policies` (20 000 policy-years, Poisson claims with four driver-age
+  bands, two regional effects, a vehicle-age curve and a bonus-malus slope),
+  built by the base-R script `inst/scripts/policies.R`. The script is
+  installed, so `tests/testthat/test-policies.R` can check that the shipped
+  data is its output and that a cross-validated fit recovers the bands.
+  Shipping a data set rather than generating it in each vignette chunk lets
+  the examples and the vignette share one documented truth. The case study
+  caps exposure at one year, as the published work does. It writes §11's
+  "driver age fused and monotone above age 30" as two fused terms on
+  `pmin(age, 30)` and `pmax(age, 30)` with the shared base level 30, the
+  second monotone decreasing. The model has ten terms: those two, a
+  vehicle-age spline, bonus-malus and log density linear, region and brand
+  nominal with a lasso, area and power fused, and fuel nominal. §8's
+  targets are for 8 cores, so on a runner with c cores the target is
+  scaled to target × 8 / c. Reason: §12 asks for
+  the targets "scaled to its core count" without saying how, and threads
+  divide the accumulation's time by the core count at best.
 
 ## 14. Later versions, in the order they are expected
 
