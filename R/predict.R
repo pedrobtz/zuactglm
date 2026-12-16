@@ -6,7 +6,9 @@
 #'   declared level that had no rows in the fit is predicted as the level it
 #'   joined (see [act_fit()]). A numeric term with `na = "level"` keeps the
 #'   fit's missing-value indicator whether or not `newdata` has a missing
-#'   value, and a missing value of a term whose fit had none is refused.
+#'   value, and a missing value of a term whose fit had none is refused. A
+#'   column a term reads that `newdata` lacks is refused with
+#'   `zuactglm_error_data` naming the term; zero rows give `numeric(0)`.
 #' @param type `"link"` (default), `"response"` or `"relativity"`. The
 #'   relativity scale is the response prediction divided by the base rate
 #'   `linkinv(intercept)`, so a rate is the base rate times the product of the

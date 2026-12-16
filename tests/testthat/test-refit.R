@@ -447,3 +447,12 @@ test_that("act_refit() keeps a monotone fused term's bound on its groups (#78)",
   # Standard errors of the tied groups are the merged level's.
   expect_equal(rf$se[[2]], rf$se[[3]], tolerance = 1e-12)
 })
+
+test_that("act_refit() of a fit whose data is gone is a data error (#84)", {
+  d_gone <- pricing_fixture()
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                 data = d_gone, lambda = 0.05)
+  rm(d_gone)
+  expect_error(act_refit(fit), class = "zuactglm_error_data")
+  expect_error(act_relativities(fit, "a"), class = "zuactglm_error_data")
+})

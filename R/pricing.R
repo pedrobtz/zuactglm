@@ -130,10 +130,11 @@ act_holdout <- function(fit, data, exposure) {
   env <- act_call_env(fit)
   eta <- stats::predict(fit, data, type = "link")
   off <- if (is.null(fit$call$offset)) rep(0, n) else
-    rep_len(as.numeric(eval(fit$call$offset, data, env)), n)
+    rep_len(as.numeric(act_eval(fit$call$offset, data, env, "the offset")), n)
   # The response is finite, but a holdout is scored, not fitted, so the
   # family's domain is not checked (#83).
-  resp <- act_response(eval(fit$formula[[2]], data, act_formula_env(fit$formula, env)),
+  resp <- act_response(act_eval(fit$formula[[2]], data, act_formula_env(fit$formula, env),
+                                "the response"),
                        rep(1, n), fit$family,
                        domain = FALSE)
   y <- as.numeric(resp$total)
@@ -150,7 +151,7 @@ act_holdout <- function(fit, data, exposure) {
 
 # Evaluates a caller's exposure argument in data, then the caller's frame.
 act_exposure_arg <- function(expr, data, env) {
-  if (is.null(expr)) NULL else eval(expr, data, env)
+  if (is.null(expr)) NULL else act_eval(expr, data, env, "the exposure")
 }
 
 #' Lift and double-lift tables
@@ -261,7 +262,8 @@ act_gini_of <- function(h) {
 #'
 #' Per level of every factor term the two fits share, the relativity under
 #' each model (from [act_relativities()]) and a status: `"unchanged"` when
-#' they agree, `"moved"` otherwise. Identical models report no change.
+#' they agree, `"moved"` otherwise. Identical models report no change. A
+#' shared term whose two tables have no level in common has no rows.
 #'
 #' @param old,new [act_fit()] objects.
 #' @param data data frame both are scored on for the Gini comparison.
@@ -285,6 +287,7 @@ act_compare <- function(old, new, data, exposure = NULL) {
     r1 <- act_relativities(old, v)
     r2 <- act_relativities(new, v)
     lv <- intersect(r1$level, r2$level)
+    if (!length(lv)) next # no level in common: the term has no rows (#84)
     o <- r1$relativity[match(lv, r1$level)]
     nw <- r2$relativity[match(lv, r2$level)]
     status <- ifelse(abs(nw - o) <= 1e-8 * pmax(1, abs(o)), "unchanged", "moved")

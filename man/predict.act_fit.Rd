@@ -14,7 +14,9 @@ levels unseen in the fit are refused with \code{zuactglm_error_data}; a
 declared level that had no rows in the fit is predicted as the level it
 joined (see \code{\link[=act_fit]{act_fit()}}). A numeric term with \code{na = "level"} keeps the
 fit's missing-value indicator whether or not \code{newdata} has a missing
-value, and a missing value of a term whose fit had none is refused.}
+value, and a missing value of a term whose fit had none is refused. A
+column a term reads that \code{newdata} lacks is refused with
+\code{zuactglm_error_data} naming the term; zero rows give \code{numeric(0)}.}
 
 \item{type}{\code{"link"} (default), \code{"response"} or \code{"relativity"}. The
 relativity scale is the response prediction divided by the base rate

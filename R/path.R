@@ -175,25 +175,26 @@ act_refit <- function(fit, data = NULL) {
   own <- is.null(data)
   if (own) {
     if (is.null(fit$call_env)) abort_data("the fit carries no training data; pass data =")
-    data <- eval(fit$call$data, envir = call_env)
+    data <- act_eval(fit$call$data, NULL, call_env, paste(
+      "the fit's data", act_term_label(fit$call$data), "(pass data =)"))
     # A streamed fit's source is read again through the same assembly as the
     # fit (D6, #30); a source that cannot be read again is a data error.
     if (is.function(data)) data <- tryCatch(
       act_collect_batches(data),
-      zuactglm_error = function(e) stop(e),
-      error = function(e) abort_data(paste0(
+      zuactglm_error_data = function(e) abort_data(paste0(
         "the fit's batch source could not be read again (", conditionMessage(e),
         "); pass data =")))
     if (!is.data.frame(data))
       abort_data("the fit's data is not a data frame or a batch source; pass data =")
   }
   offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else
-    eval(fit$call$offset, data, call_env)
+    act_eval(fit$call$offset, data, call_env, "the offset")
   weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
-    eval(fit$call$weights, data, call_env)
+    act_eval(fit$call$weights, data, call_env, "the weights")
   # The response and weights as the fit read them: a cbind() response's
   # trials in the weights (#59).
-  resp <- act_response(eval(fit$formula[[2]], data, env), weights, fit$family, quiet = TRUE)
+  resp <- act_response(act_eval(fit$formula[[2]], data, env, "the response"), weights,
+                       fit$family, quiet = TRUE)
   y <- resp$y
   weights <- resp$weights
   if (own && sum(is.finite(offset) & is.finite(weights) & weights > 0) != fit$nobs)

@@ -63,3 +63,22 @@ test_that("act_compare passes the exposure on to both Ginis (#29)", {
                                        act_gini(fit2, d, exposure = other)))
   expect_false(isTRUE(all.equal(unname(cmp$gini[1]), act_gini(fit1, d))))
 })
+
+test_that("a shared term with no common level is reported with no rows (#84)", {
+  withr::local_seed(84)
+  n <- 400L
+  d1 <- data.frame(a = factor(sample(c("p", "q"), n, TRUE)), b = factor(sample(c("u", "v"), n, TRUE)))
+  d1$y <- rpois(n, 1)
+  d2 <- d1
+  d2$a <- factor(ifelse(d1$a == "p", "r", "s"))
+  old <- act_fit(y ~ t_nominal(a) + t_nominal(b), family = poisson(), data = d1)
+  new <- act_fit(y ~ t_nominal(a) + t_nominal(b), family = poisson(), data = d2)
+  # No data scores both fits, as each refuses the other's levels.
+  expect_error(act_compare(old, new, d1), class = "zuactglm_error_data")
+  # The table itself, with the Gini set aside: b's rows, none for a.
+  local_mocked_bindings(act_holdout = function(fit, data, exposure) NULL,
+                        act_gini_of = function(h) 0)
+  cmp <- act_compare(old, new, d1)
+  expect_identical(unique(cmp$changes$variable), "b")
+  expect_identical(cmp$changes$level, c("u", "v"))
+})

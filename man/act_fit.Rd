@@ -45,7 +45,9 @@ rows each time. A factor column may carry only the levels its batch
 holds: the fit takes the level order consistent with every batch's.
 For an ordered factor that order must be fixed by the batches, or the
 fit is refused with \code{zuactglm_error_data}, so a batch should declare
-every level when no other batch orders them.}
+every level when no other batch orders them. Batches must have the
+same columns; a batch with others, or a source that fails, is refused
+with \code{zuactglm_error_data}.}
 
 \item{offset}{offset on the link scale, e.g. \code{log(exposure)}.}
 

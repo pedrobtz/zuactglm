@@ -5,6 +5,16 @@
 # expression, so a term never splits into several names (#76).
 act_term_label <- function(expr) deparse1(expr, collapse = " ")
 
+# Evaluates an expression of the model (a term's variable, the response, an
+# offset) in data, then env. A base-R error, a missing column above all, is a
+# data error that names the expression (#84); the package's own pass.
+act_eval <- function(expr, data, env, what = act_term_label(expr)) {
+  tryCatch(eval(expr, data, env),
+           zuactglm_error = function(e) stop(e),
+           error = function(e) abort_data(sprintf("cannot evaluate %s: %s", what,
+                                                  conditionMessage(e))))
+}
+
 # The environment a fit's terms and response are evaluated in: the
 # formula's, as for glm(), or fallback when it has none (#75).
 act_formula_env <- function(formula, fallback) {
@@ -24,7 +34,7 @@ act_parse_terms <- function(formula, env) {
     if (!is.call(p) || !as.character(p[[1]]) %in%
         c("t_linear", "t_nominal", "t_inter", "t_fixed", "t_fused", "t_spline"))
       abort_data("each formula term must be a t_*() constructor")
-    eval(p, envir = env)
+    act_eval(p, NULL, env)
   })
 }
 
@@ -46,7 +56,11 @@ act_factor <- function(x, what) {
 # assembled and run through the same engine as in-memory data. act_fit() and
 # act_refit() both read a source through here (#30).
 act_collect_batches <- function(source) {
-  batches <- source()
+  # A source that fails is a data error carrying its message (#84).
+  batches <- tryCatch(source(),
+                      zuactglm_error = function(e) stop(e),
+                      error = function(e) abort_data(sprintf("the batch source failed: %s",
+                                                             conditionMessage(e))))
   if (!is.list(batches) || is.data.frame(batches)) batches <- list(batches)
   batches <- lapply(batches, function(b) {
     if (is.data.frame(b)) return(b)
@@ -56,6 +70,12 @@ act_collect_batches <- function(source) {
     }
     abort_data("a batch is neither a data frame nor an arrow object zuarrow can convert")
   })
+  # rbind() matches columns by name, and refuses other names with a base
+  # error (#84).
+  for (k in seq_along(batches)[-1L])
+    if (length(names(batches[[k]])) != length(names(batches[[1L]])) ||
+        !setequal(names(batches[[k]]), names(batches[[1L]])))
+      abort_data(sprintf("batch %d has other columns than batch 1", k))
   do.call(rbind, act_batch_levels(batches))
 }
 
@@ -161,7 +181,7 @@ act_response <- function(y, weights, family, domain = TRUE, quiet = FALSE) {
 # group, so the refit scores raw data (#30). A raw level the map lacks is
 # unseen in the fit.
 act_term_factor <- function(tm, data, env, what) {
-  f <- act_factor(eval(tm$f, data, env), what)
+  f <- act_factor(act_eval(tm$f, data, env), what)
   if (is.null(tm$map)) return(f)
   raw <- as.character(f)
   if (any(!raw %in% names(tm$map)))
@@ -345,7 +365,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       abort_data("penalty must be \"none\", \"lasso\" or \"ridge\"")
     st <- if (is.null(structure)) NULL else structure[[i]]
     if (tm$kind == "linear") {
-      x <- eval(tm$x, data, env)
+      x <- act_eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a linear term is one numeric column")
       x <- as.double(x) # the C core reads doubles; an integer column is its double (#34)
       na <- act_numeric_na(tm, st, x, keep)
@@ -393,7 +413,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       if (tm$kind == "fused") spec$monotone <- tm$monotone
       specs[[length(specs) + 1L]] <- c(spec, list(penalty = tm$penalty, weight = tm$weight))
     } else if (tm$kind == "spline") {
-      x <- eval(tm$x, data, env)
+      x <- act_eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a spline term is one numeric column")
       na <- act_numeric_na(tm, st, x, keep)
       if (na == "level")
@@ -444,15 +464,17 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       # unchanged) and the fit stays identified without a penalty. Dropping
       # the first also makes monotone bounds on the kept coefficients a bound
       # on every first difference of the full coefficient vector.
-      block <- splines::splineDesign(knots, xk, ord)[, -1L, drop = FALSE]
+      # splineDesign() refuses no values; zero rows are a basis with none (#84).
+      block <- if (length(xk)) splines::splineDesign(knots, xk, ord)[, -1L, drop = FALSE]
+               else matrix(0, 0L, tm$df - 1L)
       struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
                           monotone = tm$monotone, na = na)
       specs[[length(specs) + 1L]] <- list(
         kind = "spline", name = act_term_label(tm$x), block = block, df = tm$df - 1L,
         monotone = tm$monotone, penalty = tm$penalty, weight = tm$weight)
     } else if (tm$kind == "inter") {
-      f <- act_factor(eval(tm$f, data, env), "an interaction term")
-      g <- act_factor(eval(tm$g, data, env), "an interaction term")
+      f <- act_factor(act_eval(tm$f, data, env), "an interaction term")
+      g <- act_factor(act_eval(tm$g, data, env), "an interaction term")
       lf <- if (is.null(st)) levels(f) else st$levels_f
       lg <- if (is.null(st)) levels(g) else st$levels_g
       if (!is.null(st) && (any(!as.character(f) %in% c(lf, NA)) ||
@@ -486,7 +508,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
     } else if (tm$kind == "fixed") {
       # The relativities enter as an offset of their logs (§4.2, §5.1, #43);
       # a missing value is the (missing) level and needs its own relativity.
-      f <- act_factor(eval(tm$f, data, env), "a fixed term")
+      f <- act_factor(act_eval(tm$f, data, env), "a fixed term")
       rel <- tm$relativities
       if (!is.numeric(rel) || is.null(names(rel)) || !all(levels(f) %in% names(rel)))
         abort_data(sprintf("t_fixed() relativities must be named by every level of %s",
@@ -841,7 +863,9 @@ act_term_groups <- function(tm, st, coef) {
 #'   holds: the fit takes the level order consistent with every batch's.
 #'   For an ordered factor that order must be fixed by the batches, or the
 #'   fit is refused with `zuactglm_error_data`, so a batch should declare
-#'   every level when no other batch orders them.
+#'   every level when no other batch orders them. Batches must have the
+#'   same columns; a batch with others, or a source that fails, is refused
+#'   with `zuactglm_error_data`.
 #' @param offset offset on the link scale, e.g. `log(exposure)`.
 #' @param weights prior weights. Rows with zero weight or a non-finite offset
 #'   are dropped and counted in the fit. For a binomial response
@@ -898,20 +922,20 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   env <- act_formula_env(formula, caller)
   terms <- act_parse_terms(formula, env)
   n <- nrow(data)
-  y <- eval(formula[[2]], data, env)
+  y <- act_eval(formula[[2]], data, env, "the response")
   weights_call <- substitute(weights)
   offset_call <- substitute(offset)
   if (is.null(offset_call)) {
     offset <- rep(0, n)
   } else {
-    offset <- eval(offset_call, data, caller)
+    offset <- act_eval(offset_call, data, caller, "the offset")
     if (!is.numeric(offset) || length(offset) != n)
       abort_data("offset must be numeric, one per row")
   }
   if (is.null(weights_call)) {
     weights <- rep(1, n)
   } else {
-    weights <- eval(weights_call, data, caller)
+    weights <- act_eval(weights_call, data, caller, "the weights")
     if (!is.numeric(weights) || length(weights) != n || anyNA(weights))
       abort_data("weights must be numeric, one per row")
   }
@@ -921,7 +945,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   weights <- resp$weights
   group_call <- substitute(group)
   group_vec <- if (is.null(group_call)) NULL else {
-    g <- eval(group_call, data, caller)
+    g <- act_eval(group_call, data, caller, "the group key")
     if (length(g) != n) abort_data("group must be one key per row")
     g
   }

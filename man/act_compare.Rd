@@ -21,5 +21,6 @@ values on \code{data}.
 \description{
 Per level of every factor term the two fits share, the relativity under
 each model (from \code{\link[=act_relativities]{act_relativities()}}) and a status: \code{"unchanged"} when
-they agree, \code{"moved"} otherwise. Identical models report no change.
+they agree, \code{"moved"} otherwise. Identical models report no change. A
+shared term whose two tables have no level in common has no rows.
 }

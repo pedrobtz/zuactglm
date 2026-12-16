@@ -119,3 +119,18 @@ test_that("batches whose ordered levels conflict or leave the order open are ref
   expect_error(act_fit(form, poisson(), data = function() mixed),
                class = "zuactglm_error_data")
 })
+
+test_that("batches with other columns, and a source that fails, are data errors (#84)", {
+  d <- stream_fixture()
+  form <- y ~ t_linear(x1) + t_linear(x2)
+  other <- d[101:200, ]
+  names(other)[names(other) == "x2"] <- "x2b"
+  err <- expect_error(act_fit(form, poisson(), offset = log(exposure),
+                              data = function() list(d[1:100, ], other)),
+                      class = "zuactglm_error_data")
+  expect_match(conditionMessage(err), "batch 2", fixed = TRUE)
+  err <- expect_error(act_fit(form, poisson(), offset = log(exposure),
+                              data = function() stop("disk gone")),
+                      class = "zuactglm_error_data")
+  expect_match(conditionMessage(err), "disk gone", fixed = TRUE)
+})
