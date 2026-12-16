@@ -21,3 +21,21 @@ test_that("a sign-bounded coefficient whose unconstrained optimum is negative si
   expect_equal(unname(coef(fit)[["x"]]), 0)
   expect_kkt(fit)
 })
+
+test_that("a negative bound on a rising slope holds it at exactly 0, the fit without it (#88)", {
+  withr::local_seed(88)
+  d <- fit_fixture(600L, 88L)
+  d$y <- stats::rpois(nrow(d), d$exposure * exp(-1 + 0.5 * d$x + 0.4 * (d$a == "b")))
+  fit <- act_fit(y ~ t_nominal(a) + t_linear(x, bound = "negative"), family = poisson(),
+                 offset = log(exposure), data = d)
+  expect_identical(unname(coef(fit)[["x"]]), 0)
+  g <- glm(y ~ relevel(a, fit$structure[[1]]$base), family = poisson(), offset = log(exposure),
+           data = d, control = glm.control(epsilon = 1e-12, maxit = 100))
+  expect_equal(unname(coef(fit)[1:3]), unname(coef(g)), tolerance = 1e-8)
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-10)
+  # Unbounded, the slope is clearly positive, so the bound is what holds it.
+  free <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(), offset = log(exposure),
+                  data = d)
+  expect_gt(coef(free)[["x"]], 0.3)
+  expect_kkt(fit)
+})

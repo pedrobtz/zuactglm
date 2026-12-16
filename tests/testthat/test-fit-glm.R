@@ -53,6 +53,39 @@ test_that("the base level is the most-exposed one unless base = says otherwise",
   expect_equal(unname(predict(fit2, d)), unname(g2$linear.predictors), tolerance = 1e-8)
 })
 
+test_that("the default base has the most summed prior weight, not the most rows (#88)", {
+  # Level a has the most rows and b the most weight; (missing) has more
+  # weight than either, and is never the default base (D28).
+  withr::local_seed(88)
+  n <- c(a = 500L, b = 300L, c = 200L, "NA" = 150L)
+  w <- c(a = 0.2, b = 1, c = 0.8, "NA" = 4)
+  lv <- rep(names(n), n)
+  d <- data.frame(f = factor(ifelse(lv == "NA", NA, lv), levels = c("a", "b", "c")),
+                  w = unname(w[lv]) * stats::runif(length(lv), 0.9, 1.1))
+  d$o <- factor(d$f, levels = levels(d$f), ordered = TRUE)
+  d$y <- stats::rpois(nrow(d), d$w * exp(0.3 * (d$f %in% "c")))
+  key <- ifelse(is.na(d$f), "(missing)", as.character(d$f))
+  wsum <- tapply(d$w, key, sum)
+  expect_identical(names(which.max(table(key))), "a")
+  expect_identical(names(which.max(wsum)), "(missing)")
+  expected <- names(which.max(wsum[names(wsum) != "(missing)"]))
+  expect_identical(expected, "b")
+  nom <- act_fit(y ~ t_nominal(f), family = poisson(), offset = log(w), weights = w, data = d)
+  fus <- act_fit(y ~ t_fused(o), family = poisson(), offset = log(w), weights = w, data = d,
+                 lambda = 1e-3)
+  expect_identical(nom$structure[[1]]$base, expected)
+  expect_identical(fus$structure[[1]]$base, expected)
+  # Unit weights: the level with the most rows is the base.
+  expect_identical(act_fit(y ~ t_nominal(f), family = poisson(), data = d)$structure[[1]]$base,
+                   "a")
+  # The nominal fit is glm() on the factor against that base.
+  g <- glm(y ~ relevel(factor(key), expected), family = poisson(), offset = log(w),
+           weights = w, data = d, control = glm.control(epsilon = 1e-12, maxit = 100))
+  expect_equal(unname(coef(nom)[["(Intercept)"]]), unname(coef(g)[[1]]), tolerance = 1e-8)
+  expect_equal(unname(predict(nom, d)), unname(g$linear.predictors - log(d$w)),
+               tolerance = 1e-8)
+})
+
 test_that("a separable binomial with maxit = 2 is zuactglm_error_converge", {
   d <- data.frame(x = c(0, 0, 1, 1), y = c(0, 0, 1, 1))
   expect_error(

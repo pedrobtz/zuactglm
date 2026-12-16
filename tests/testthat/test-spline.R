@@ -199,3 +199,45 @@ test_that("a fit refuses values outside its own boundary knots (#56)", {
                        weights = w, data = d),
                class = "zuactglm_error_data")
 })
+
+test_that("a decreasing spline is non-increasing on a dense grid where the data rise (#88)", {
+  withr::local_seed(88)
+  n <- 2000L
+  d <- data.frame(x = stats::runif(n, 0, 10), exposure = stats::runif(n, 0.5, 1))
+  # Falling overall, with a rise in the middle that the bound must flatten.
+  d$y <- stats::rpois(n, d$exposure * exp(0.5 - 0.15 * d$x + 0.6 * exp(-(d$x - 5)^2)))
+  fit <- act_fit(y ~ t_spline(x, df = 8, monotone = "decreasing"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 0.01)
+  grid <- seq(-1, 11, length.out = 2000L)
+  curve <- predict(fit, data.frame(x = grid, exposure = 1), type = "link")
+  expect_true(all(diff(curve) <= 1e-12))
+  expect_gt(curve[1] - curve[length(curve)], 1)
+  # Unbounded, the curve rises somewhere, so the bound binds.
+  free <- act_fit(y ~ t_spline(x, df = 8), family = poisson(), offset = log(exposure),
+                  data = d, lambda = 0.01)
+  expect_gt(max(diff(predict(free, data.frame(x = grid, exposure = 1), type = "link"))), 1e-4)
+  g <- act_groups(fit)[[1]]
+  expect_true(any(g$type == "constraint"))
+  expect_true(all(g$first_diff <= 1e-12))
+  expect_kkt(fit)
+})
+
+test_that("an unpenalised spline beside a ridge spline is the closed form with no penalty on it (#88)", {
+  withr::local_seed(88)
+  n <- 600L
+  d <- data.frame(x = stats::runif(n, 0, 10), v = stats::rnorm(n), w = stats::runif(n, 0.5, 1.5))
+  d$y <- sin(d$x) + 0.5 * d$v^2 + stats::rnorm(n, sd = 0.3)
+  lam <- 3
+  fit <- act_fit(y ~ t_spline(x, df = 7, penalty = "none") + t_spline(v, df = 6),
+                 family = gaussian(), weights = w, data = d, lambda = lam)
+  Bx <- splines::splineDesign(fit$structure[[1]]$knots, d$x, 4L)[, -1L]
+  Bv <- splines::splineDesign(fit$structure[[2]]$knots, d$v, 4L)[, -1L]
+  m <- colSums(d$w * Bv) / sum(d$w)
+  s2 <- mean(colSums(d$w * Bv^2) / sum(d$w) - m^2)
+  D <- diff(diag(6), differences = 2L)[, -1L]
+  P <- matrix(0, 1 + 6 + 5, 1 + 6 + 5)
+  P[8:12, 8:12] <- s2 * crossprod(D)
+  X <- cbind(1, Bx, Bv)
+  beta <- solve(crossprod(X, d$w * X) + lam * P, crossprod(X, d$w * d$y))
+  expect_equal(unname(coef(fit)), as.vector(beta), tolerance = 1e-8)
+})

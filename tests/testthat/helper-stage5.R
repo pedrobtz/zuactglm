@@ -67,3 +67,27 @@ cv_weak_fixture <- function(n = 300L, seed = 31L) {
   d$y <- rpois(n, 0.4 * d$exposure * exp(0.3 * d$x1))
   d
 }
+
+# The per-fold validation deviances of a lambda = "cv" fit, rebuilt from
+# fits on each training fold at every lambda of its grid, the §6.4 weights
+# held at the full fit's (they are computed once on the full data). Rows
+# are lambda values, columns folds.
+cv_fold_deviances <- function(fit, d, form, k) {
+  folds <- act_folds(d$g, k)
+  grid <- fit$path$lambda
+  terms <- zuactglm:::act_parse_terms(form, environment(form))
+  dev_mat <- matrix(0, length(grid), k)
+  for (f in seq_len(k)) {
+    tr <- which(folds != f); va <- which(folds == f)
+    for (i in seq_along(grid)) {
+      ff <- zuactglm:::act_engine(terms, poisson(), d$y[tr], d[tr, ],
+                                   log(d$exposure[tr]), rep(1, length(tr)),
+                                   environment(form), lambda = grid[i], max_coef = 4000,
+                                   maxit = 50, tol = 1e-12, inner_maxit = 1000L,
+                                   inner_tol = 1e-12, unit_w_override = fit$scale_weights)
+      eta_va <- stats::predict(ff, d[va, ], type = "link") + log(d$exposure[va])
+      dev_mat[i, f] <- sum(poisson()$dev.resids(d$y[va], exp(eta_va), rep(1, length(va))))
+    }
+  }
+  dev_mat
+}
