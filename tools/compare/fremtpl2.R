@@ -79,6 +79,17 @@ for (i in seq_along(f2$terms)) {
   if (tm$kind == "nominal") {
     v <- as.character(eval(tm$f, train))
     cols[[name]] <- if (is.null(tm$map)) factor(v) else factor(tm$map[v], levels = tm$map_levels)
+  } else if (tm$kind == "fused") {
+    # A monotone fused term stays fused on its groups in the refit (D38,
+    # #78): glm() fits the groups, those its bound ties merged into one, as
+    # tests/testthat/test-refit.R's oracle does.
+    v <- as.character(eval(tm$f, train))
+    g <- if (is.null(tm$map)) v else unname(tm$map[v])
+    lev <- if (is.null(tm$map)) st$levels else tm$map_levels
+    lab <- paste(deparse(tm$f), collapse = " ")
+    b <- vapply(lev, function(l) if (l == st$base) 0 else f2$coefficients[[paste0(lab, " ", l)]], 0)
+    run <- cumsum(c(TRUE, abs(diff(b)) > 1e-10))
+    cols[[name]] <- factor(run[match(g, lev)])
   } else if (tm$kind == "spline") {
     cols[[name]] <- splines::splineDesign(st$knots, eval(tm$x, train), st$ord,
                                           outer.ok = TRUE)[, -1L, drop = FALSE]
