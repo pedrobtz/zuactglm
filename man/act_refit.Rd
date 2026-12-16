@@ -32,7 +32,9 @@ Standard errors are Wald, from the refit's Hessian, as
 and \code{\link[=binomial]{binomial()}}, and Pearson's statistic over n - k degrees of freedom
 for every other family (the quasi families, gaussian, gamma, inverse
 Gaussian and Tweedie). A monotone \code{\link[=t_spline]{t_spline()}} keeps its bound in the
-refit; a step the bound holds at zero, or a signed \code{\link[=t_linear]{t_linear()}}
+refit, and so does a monotone \code{\link[=t_fused]{t_fused()}} term, refitted as a fused term
+on its groups in level order, so its published relativities keep the
+declared order; a step the bound holds at zero, or a signed \code{\link[=t_linear]{t_linear()}}
 coefficient held at its bound, is a constraint that binds, part of the
 selected structure (§6.5). It is held fixed in the covariance and not
 counted in k, so the standard errors are those of \code{glm()} with the tied

@@ -365,7 +365,8 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       if (tm$kind == "nominal") {
         f <- act_term_factor(tm, data, env, "a nominal term")
       } else {
-        f <- act_factor(eval(tm$f, data, env), "a fused term")
+        # A refit's fused term on its groups reads them through its map (#78).
+        f <- act_term_factor(tm, data, env, "a fused term")
         if (!is.ordered(f)) f <- factor(f, levels = levels(f), ordered = TRUE)
       }
       levels <- if (is.null(st)) levels(f) else st$levels
@@ -713,6 +714,17 @@ act_groups <- function(fit) {
     if (!is.null(g)) out[[length(out) + 1L]] <- g
   }
   out
+}
+
+# The label of each level's group in a fused term's refit (g from
+# act_term_groups()): the group number in level order, and "(missing)" for
+# a (missing) level in a group of its own, so that it stays off the chain
+# when the refit keeps the term fused (D28, #78).
+act_fused_group_labels <- function(g) {
+  lab <- as.character(g$group)
+  miss <- g$level == "(missing)" & g$group != g$group[g$type == "base"]
+  lab[miss] <- "(missing)"
+  lab
 }
 
 # The group table of one term of a fit, NULL for a term without one, taken

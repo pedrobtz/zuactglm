@@ -113,7 +113,9 @@ act_tweedie_profile_ll <- function(y, mu, p, w, k) {
 #' and [binomial()], and Pearson's statistic over n - k degrees of freedom
 #' for every other family (the quasi families, gaussian, gamma, inverse
 #' Gaussian and Tweedie). A monotone [t_spline()] keeps its bound in the
-#' refit; a step the bound holds at zero, or a signed [t_linear()]
+#' refit, and so does a monotone [t_fused()] term, refitted as a fused term
+#' on its groups in level order, so its published relativities keep the
+#' declared order; a step the bound holds at zero, or a signed [t_linear()]
 #' coefficient held at its bound, is a constraint that binds, part of the
 #' selected structure (§6.5). It is held fixed in the covariance and not
 #' counted in k, so the standard errors are those of `glm()` with the tied
@@ -197,13 +199,19 @@ act_refit <- function(fit, data = NULL) {
     if (tm$kind == "fused") {
       g <- act_term_groups(tm, st, coef)
       if (length(unique(g$group)) <= 1L) { terms2[i] <- list(NULL); next } # fully fused: drop (#38: keep the slot)
-      # The term becomes nominal on the groups; its map takes each raw level
-      # to its group at encode time, so the data is never recoded (#30).
-      base_grp <- as.character(g$group[g$level == st$base])
-      terms2[[i]] <- structure(list(kind = "nominal", f = tm$f,
-                                    penalty = "none", weight = 1, base = base_grp,
-                                    map = stats::setNames(as.character(g$group), g$level),
-                                    map_levels = as.character(sort(unique(g$group)))),
+      # The term is refitted on its groups; its map takes each raw level to
+      # its group at encode time, so the data is never recoded (#30). A
+      # monotone term stays a fused term on the groups, in level order, so
+      # the refit keeps its bound, and a bound that binds there ties two
+      # groups as a binding constraint (#78, D38); any other becomes
+      # nominal.
+      lab <- act_fused_group_labels(g)
+      terms2[[i]] <- structure(list(kind = if (tm$monotone == "none") "nominal" else "fused",
+                                    f = tm$f, monotone = tm$monotone,
+                                    penalty = "none", weight = 1,
+                                    base = lab[g$level == st$base],
+                                    map = stats::setNames(lab, g$level),
+                                    map_levels = unique(lab)),
                                class = "act_term")
     } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
       terms2[i] <- list(NULL) # lasso dropped the whole term; the slot stays (#38)

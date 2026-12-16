@@ -415,3 +415,35 @@ test_that("the data fingerprint is FNV-1a-64 over a tagged byte stream (#74)", {
   expect_identical(act_fingerprint(list(x, i)), act_fnv1a64(bytes))
   expect_identical(act_fingerprint(list()), "cbf29ce484222325")
 })
+
+test_that("act_refit() keeps a monotone fused term's bound on its groups (#78)", {
+  withr::local_seed(29)
+  n <- 1500L
+  lv <- paste0("L", 1:4)
+  a <- factor(sample(lv, n, TRUE, prob = c(0.4, 0.1, 0.4, 0.1)), levels = lv, ordered = TRUE)
+  d <- data.frame(a = a, y = rpois(n, exp(-1 + c(0, 0.5, 0.35, 0.6)[as.integer(a)])))
+  fit <- act_fit(y ~ t_fused(a, monotone = "increasing"), family = poisson(), data = d,
+                 lambda = 10)
+  g <- act_groups(fit)[[1]]
+  expect_identical(g$group, 1:4) # four groups, no bound binds in the penalised fit
+  expect_false(any(g$type == "constraint"))
+  # The unbounded MLE on those groups is not increasing.
+  d$g <- factor(g$group[match(as.character(d$a), g$level)])
+  free <- glm(y ~ g, family = poisson(), data = d)
+  expect_lt(coef(free)[["g3"]], coef(free)[["g2"]])
+  rf <- act_refit(fit)
+  rel <- act_relativities(fit, "a")
+  expect_true(all(diff(rel$relativity) >= 0))
+  # Oracle: the bound ties groups 2 and 3, and the refit is glm() with them
+  # merged, which is increasing; the refit meets its KKT conditions.
+  d$h <- factor(c(1, 2, 2, 3)[as.integer(d$g)])
+  tied <- glm(y ~ h, family = poisson(), data = d, control = glm.control(epsilon = 1e-14))
+  expect_true(all(diff(c(0, coef(tied)[-1])) > 0))
+  expect_equal(unname(predict(rf$fit, d)), unname(tied$linear.predictors), tolerance = 1e-8)
+  expect_kkt(rf$fit)
+  expect_identical(unname(rf$at_bound), c(FALSE, FALSE, TRUE, FALSE))
+  expect_equal(unname(rf$se[c(1, 2, 4)]), unname(summary(tied)$coefficients[, 2]),
+               tolerance = 1e-6)
+  # Standard errors of the tied groups are the merged level's.
+  expect_equal(rf$se[[2]], rf$se[[3]], tolerance = 1e-12)
+})

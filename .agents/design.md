@@ -996,6 +996,20 @@ Marked **(M)** when the maintainer decided it in the conversation and
   size through, and the tariff then described another model; recomputing
   the deviance at the fit's coefficients, the cheaper alternative, cannot
   be compared to the bit with the fit's own.
+- **D38 (C, 2026-12-16).** A monotone fused term in the refit (#78, amends
+  D23). `act_refit()` refits a collapsed `t_fused()` term with a monotone
+  constraint as a fused term on its groups, unpenalised, with the same
+  bound: the groups in level order are its chain, its map takes each raw
+  level to its group, and a `(missing)` level in a group of its own is the
+  group `(missing)`, off the chain and unbounded (D28). A step the bound
+  holds at zero in the refit ties two groups, a binding constraint that D35
+  holds fixed in the covariance and flags in `at_bound`, so the refit is the
+  maximum-likelihood fit with the tied groups merged. A collapsed term
+  without a constraint stays a nominal term on its groups, as D23 says, and
+  its `(missing)` group is labelled the same way. Reason: §6.5 has the refit
+  fix "which constraints bind", and a nominal refit published relativities
+  that broke the declared order whenever the lasso's shrinkage, not the
+  bound, had kept the penalised fit monotone.
 
 ## 14. Later versions, in the order they are expected
 

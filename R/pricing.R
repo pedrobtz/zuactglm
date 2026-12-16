@@ -82,8 +82,11 @@ act_relativities <- function(fit, term, interval = "refit") {
     grp <- match(rep_lv, unique(rep_lv))
   }
   base_grp <- grp[levels == base]
-  # The refit names a fused coefficient by its group, a nominal one by level.
-  rf_name <- if (tm$kind == "fused") paste0(var, " ", grp) else paste0(var, " ", levels)
+  # The refit names a fused coefficient by its group's label, a nominal one
+  # by level.
+  rf_name <- if (tm$kind == "fused") {
+    paste0(var, " ", act_fused_group_labels(g)[match(levels, g$level)])
+  } else paste0(var, " ", levels)
   merged <- grp == base_grp
   if (any(!merged & !rf_name %in% names(rf$coefficients)))
     abort_data(sprintf("the refit has no coefficient for a level of %s", var))
