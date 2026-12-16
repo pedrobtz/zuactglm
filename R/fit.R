@@ -327,34 +327,25 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
        fixed_offset = fixed_offset)
 }
 
-# The batch the C core reads: list(per-term vectors, weights, responses).
-act_batch <- function(enc, w, z) {
-  cols <- lapply(enc$specs, function(s) {
+# The per-term columns the C core reads: a linear term's values, a spline's
+# basis block, and the level codes of nominal, fused and interaction terms.
+act_cols <- function(enc) {
+  lapply(enc$specs, function(s) {
     if (s$kind == "linear") s$values
     else if (s$kind == "spline") s$block
     else s$codes # nominal, fused and interaction codes
   })
-  list(cols, w, z)
 }
 
-# eta = offset + X beta from the sparse encoding, never a dense matrix.
+# eta = offset + X beta from the sparse encoding, never a dense matrix, in C
+# (zag_eta: term by term, a spline's products summed in column order, each
+# row on its own, so the thread count never changes a value; #39).
 # include_fixed adds the t_fixed() offsets (fitting yes, prediction no, as in
 # predict.glm where the offset is not part of the prediction).
-act_eta <- function(enc, beta, offset, include_fixed = TRUE) {
-  eta <- offset + if (include_fixed) enc$fixed_offset else 0
-  for (j in seq_along(enc$specs)) {
-    s <- enc$specs[[j]]
-    b0 <- enc$offsets[j]
-    if (s$kind == "linear") {
-      eta <- eta + beta[b0 + 1L] * s$values
-    } else if (s$kind == "spline") {
-      eta <- eta + as.vector(s$block %*% beta[(b0 + 1L):(b0 + enc$widths[j])])
-    } else { # nominal, fused and interaction codes
-      sel <- s$codes > 0L
-      eta[sel] <- eta[sel] + beta[b0 + s$codes[sel]]
-    }
-  }
-  eta
+act_eta <- function(enc, beta, offset, include_fixed = TRUE, threads = 1L) {
+  base <- offset + if (include_fixed) enc$fixed_offset else 0
+  .Call(C_zag_eta_rows, enc$widths, enc$strides, act_cols(enc), as.double(beta),
+        as.double(base), as.integer(threads))
 }
 
 act_coef_names <- function(enc) {

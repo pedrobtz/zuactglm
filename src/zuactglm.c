@@ -9,6 +9,9 @@ static SEXP zag_build_flags(void)
 }
 
 SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP threads);
+SEXP zag_accumulate_rows(SEXP widths, SEXP strides, SEXP cols, SEXP weights, SEXP responses,
+                         SEXP batch_rows, SEXP budget, SEXP threads);
+SEXP zag_eta_rows(SEXP widths, SEXP strides, SEXP cols, SEXP beta, SEXP base, SEXP threads);
 SEXP zag_thread_info(void);
 SEXP zag_solve(SEXP hessian, SEXP rhs);
 SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
@@ -17,6 +20,8 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
 static const R_CallMethodDef call_methods[] = {
     {"zag_build_flags", (DL_FUNC) &zag_build_flags, 0},
     {"zag_accumulate", (DL_FUNC) &zag_accumulate, 5},
+    {"zag_accumulate_rows", (DL_FUNC) &zag_accumulate_rows, 8},
+    {"zag_eta_rows", (DL_FUNC) &zag_eta_rows, 6},
     {"zag_thread_info", (DL_FUNC) &zag_thread_info, 0},
     {"zag_solve", (DL_FUNC) &zag_solve, 2},
     {"zag_inner", (DL_FUNC) &zag_inner, 10},

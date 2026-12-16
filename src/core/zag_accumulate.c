@@ -234,6 +234,81 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
     return ZAG_OK;
 }
 
+static int valid_codes(const zag_term *term, size_t rows)
+{
+    if (term->stride < 0) return 1;
+    for (size_t r = 0; r < rows; ++r) {
+        if ((size_t)term->left[r] > (term->stride == 0 ? term->width
+                                     : term->width / (size_t)term->stride))
+            return 0;
+        if (term->stride > 0 && (unsigned int)term->right[r] > (unsigned int)term->stride)
+            return 0;
+    }
+    return 1;
+}
+
+/* Rows [start, end) of eta, term by term. Products are rounded before they
+ * are added (one statement each), as R's vector arithmetic rounds them. */
+static void eta_rows(const zag_term *terms, size_t nterms, const double *beta,
+                     const double *base, double *eta, size_t start, size_t end)
+{
+    double dot[ZAG_BLOCK_ROWS];
+    for (size_t r = start; r < end; ++r) eta[r] = base[r];
+    for (size_t t = 0; t < nterms; ++t) {
+        const zag_term *term = &terms[t];
+        if (term->stride == -1) {
+            double b = beta[term->offset];
+            for (size_t r = start; r < end; ++r) {
+                double p = b * term->linear[r];
+                eta[r] = eta[r] + p;
+            }
+        } else if (term->stride == -2) {
+            for (size_t r = start; r < end; ++r) dot[r - start] = 0;
+            for (size_t c = 0; c < term->width; ++c) {
+                double b = beta[term->offset + c];
+                const double *col = term->block + c * term->nrows;
+                for (size_t r = start; r < end; ++r) {
+                    double p = col[r] * b;
+                    dot[r - start] = dot[r - start] + p;
+                }
+            }
+            for (size_t r = start; r < end; ++r) eta[r] = eta[r] + dot[r - start];
+        } else if (term->stride == 0) {
+            /* The base row adds nothing: indexing beta one column early
+             * by the level code, with the base taken out, keeps the loop
+             * free of a branch per row. */
+            const double *b = beta + term->offset;
+            for (size_t r = start; r < end; ++r) {
+                int code = term->left[r];
+                if (code > 0) eta[r] = eta[r] + b[code - 1];
+            }
+        } else {
+            for (size_t r = start; r < end; ++r) {
+                size_t col = column_index(term, r);
+                if (col != SIZE_MAX) eta[r] = eta[r] + beta[col];
+            }
+        }
+    }
+}
+
+zag_status zag_eta(const zag_term *terms, size_t nterms, const double *beta,
+                   const double *base, double *eta, size_t rows)
+{
+    for (size_t t = 0; t < nterms; ++t)
+        if (!valid_codes(&terms[t], rows)) return ZAG_DATA;
+    size_t nblocks = (rows + ZAG_BLOCK_ROWS - 1) / ZAG_BLOCK_ROWS;
+#ifdef _OPENMP
+    unsigned nt = zag_nthreads;
+#pragma omp parallel for num_threads((int)nt) schedule(static) if (nt > 1 && nblocks > 1)
+#endif
+    for (size_t i = 0; i < nblocks; ++i) {
+        size_t start = i * ZAG_BLOCK_ROWS;
+        size_t end = start + ZAG_BLOCK_ROWS < rows ? start + ZAG_BLOCK_ROWS : rows;
+        eta_rows(terms, nterms, beta, base, eta, start, end);
+    }
+    return ZAG_OK;
+}
+
 void zag_finish(const zag_accumulator *state, double *dense, double *rhs)
 {
     size_t cells = state->packed + state->k;

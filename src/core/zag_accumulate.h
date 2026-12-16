@@ -50,6 +50,17 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
                    const double *w, const double *z, size_t rows);
 void zag_finish(const zag_accumulator *state, double *dense, double *rhs);
 
+/* The linear predictor of rows 0..rows-1 under coefficients beta:
+ * eta[r] = base[r] plus each term's contribution, added in term order:
+ * beta[offset] * x[r] for a linear term, the coefficient of the row's
+ * level or cell (none at the base) for a factor or interaction, and for a
+ * block term the products of the row's values with its coefficients,
+ * summed in column order from zero. Each row is computed on its own, so
+ * splitting rows across threads leaves every value unchanged (D7). Returns
+ * ZAG_DATA, writing nothing, when a level code lies outside its term. */
+zag_status zag_eta(const zag_term *terms, size_t nterms, const double *beta,
+                   const double *base, double *eta, size_t rows);
+
 typedef struct {
     size_t k;
     const double *values;  /* borrowed column-major dense matrix */

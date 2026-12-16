@@ -23,18 +23,6 @@ act_resolve_threads <- function(threads) {
   max(1L, min(as.integer(threads), cap))
 }
 
-# Split an encoding's kept rows into batches of `batch_size` for the
-# accumulate step; the C core aligns blocks to the global row index, so the
-# result is bit-identical at any batch size (D6, D7).
-act_batch_list <- function(enc, w, z, batch_size) {
-  n <- length(w)
-  starts <- seq(1L, n, by = batch_size)
-  lapply(starts, function(s0) {
-    idx <- s0:min(n, s0 + batch_size - 1L)
-    act_batch(act_subset_enc(enc, idx), w[idx], z[idx])
-  })
-}
-
 # Intercept-only IRLS: returns the null fit's IRLS weights (the exposure
 # shares π of §6.4) and fitted values. Not converging in maxit steps is an
 # error, as for every iteration limit (D12, #37).
@@ -70,13 +58,16 @@ act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
 
 # λ_max = max |g_j| / w_j over penalised coordinates, g the deviance
 # gradient at the null fit (canonical link: X' diag(weights) (y - mu)).
-act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL) {
-  null <- act_null_fit(family, yk, wk, ok)
+# null is act_null_fit() of the same rows; batch_size and threads are the
+# fit's, which leave the equations unchanged to the bit (D6, D7).
+act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL,
+                           null = act_null_fit(family, yk, wk, ok),
+                           batch_size = 4096L, threads = 1L) {
   # Gradient of the smooth objective at the intercept-only fit:
   # H beta_null - rhs with beta_null = (alpha, 0, ...).
   w <- null$w
   z <- null$eta + (yk - null$mu) / family$mu.eta(null$eta) - ok
-  acc <- accumulate_blocks(enc$widths, enc$strides, list(act_batch(enc, w, z)), threads = 1L)
+  acc <- accumulate_rows(enc, w, z, batch_size, threads)
   beta_null <- c(null$alpha, rep(0, enc$k - 1L))
   g <- as.vector(acc$hessian %*% beta_null - acc$rhs)
   # The penalty is on the solver coefficients δ = M^-1 β, whose gradient is
@@ -283,13 +274,12 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     H <- NULL; g <- NULL; kkt <- 0
     repeat {
       it <- it + 1L
-      eta <- if (it == 1L) eta0 else act_eta(enc_x, beta_of(beta), ok_x)
+      eta <- if (it == 1L) eta0 else act_eta(enc_x, beta_of(beta), ok_x, threads = threads)
       mu <- family$linkinv(eta)
       mu_eta <- family$mu.eta(eta)
       w <- wk_x * mu_eta^2 / family$variance(mu)
       z <- eta + (yk_x - mu) / mu_eta - ok_x
-      acc <- accumulate_blocks(enc_x$widths, enc_x$strides,
-                               act_batch_list(enc_x, w, z, batch_size), threads = threads)
+      acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
       H <- if (use_map) unname(t(M) %*% acc$hessian %*% M) else acc$hessian
       g <- if (use_map) as.vector(t(M) %*% acc$rhs) else acc$rhs
       if (is.null(pinned) && !use_map && lam == 0 && all(is.infinite(lo)) &&
@@ -321,7 +311,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       t <- 1
       repeat {
         beta_try <- beta + t * (beta_new - beta)
-        dev_try <- pen(beta_try, sum(family$dev.resids(yk_x, family$linkinv(act_eta(enc_x, beta_of(beta_try), ok_x)), wk_x)))
+        eta_try <- act_eta(enc_x, beta_of(beta_try), ok_x, threads = threads)
+        dev_try <- pen(beta_try, sum(family$dev.resids(yk_x, family$linkinv(eta_try), wk_x)))
         # An increase below the convergence tolerance is round-off: take the
         # full step, so the returned beta solves the stored inner system and
         # its KKT conditions hold.
@@ -375,7 +366,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.
   if (lambda == "cv" && is.null(group))
     abort_data("lambda = \"cv\" needs a group key")
-  lam_max <- act_lambda_max(enc, family, yk, wk, ok, unit_w, M)
+  lam_max <- act_lambda_max(enc, family, yk, wk, ok, unit_w, M, null = null,
+                            batch_size = batch_size, threads = threads)
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
   path_dev <- numeric(nlambda); path_coef <- matrix(0, enc$k, nlambda)
   beta_w <- rep(0, enc$k)
@@ -400,7 +392,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       for (i in seq_len(nlambda)) {
         res <- run_irls(enc_tr, yk[tr], wk[tr], ok[tr], grid[i], beta_f, fold$pinned)
         beta_f <- res$beta
-        eta_va <- act_eta(enc_va, fold$fill(beta_of(res$beta)), ok[va], include_fixed = TRUE)
+        eta_va <- act_eta(enc_va, fold$fill(beta_of(res$beta)), ok[va], include_fixed = TRUE,
+                          threads = threads)
         dev_mat[i, f] <- sum(family$dev.resids(yk[va], family$linkinv(eta_va), wk[va]))
       }
     }
