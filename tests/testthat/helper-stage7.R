@@ -104,3 +104,30 @@ stream_of <- function(d, nb = 4L) {
   force(d)
   function() split(d, rep(seq_len(nb), each = ceiling(nrow(d) / nb), length.out = nrow(d)))
 }
+
+# A correctly rounded reader of decimal number text, independent of R's own:
+# zujson's vendored yyjson reader works in integer arithmetic with a bignum
+# fallback, so it gives the nearest double on every platform (#12).
+parse_dbl_exact <- function(txt) {
+  stopifnot(is.character(txt), !anyNA(txt), !any(txt == "NA"))
+  as.double(zujson::json_parse(paste0("[", paste(txt, collapse = ","), "]")))
+}
+
+# Whether R's R_strtod (read.csv, as.numeric) is exact for 17-digit text: it
+# accumulates in long double, so it is only when that has a 64-bit mantissa.
+# .Machine$longdouble.digits is measured when R starts, so it is 53 under
+# valgrind (which runs x87 arithmetic in 64 bits) and on arm64 macOS, and
+# absent on a build without long double (#12).
+r_parses_17_digits_exactly <- function() {
+  isTRUE(.Machine$longdouble.digits >= 64L)
+}
+
+# The tables of tariff_fixture_fit() as act_tariff() writes them: file name to
+# the data frame its rows come from.
+tariff_fixture_tables <- function(fit) {
+  rf <- act_refit(fit)
+  list(tariff_a.csv = act_relativities(fit, "a"),
+       tariff_b.csv = act_relativities(fit, "b"),
+       base_rate.csv = data.frame(
+         base_rate = rf$fit$family$linkinv(rf$coefficients[["(Intercept)"]])))
+}
