@@ -2,6 +2,18 @@
 
 ## zuactglm 0.0.0.9000
 
+- Fits are faster: the case study’s 50-λ path on freMTPL2 takes 11 s and
+  its 5-fold cross-validation 50 s on four cores, down from 135 s and
+  728 s. The linear predictor is computed in C, as are the means,
+  working values and deviance of
+  [`poisson()`](https://rdrr.io/r/stats/family.html) and
+  `Gamma(link = "log")`. Each λ of a path or fold starts from the
+  previous λ’s state. The accumulation over rows is about twice as fast
+  and divides better across threads, and no IRLS step calls the BLAS,
+  whose idle threads competed with the fit’s own. Results are unchanged
+  up to the convergence tolerance, and still identical across thread
+  counts and batch sizes
+  ([\#39](https://github.com/pedrobtz/zuactglm/issues/39)).
 - A factor level with no rows, declared but unused or left empty by
   dropped rows, now stays in the fit and is priced as another level: an
   empty
