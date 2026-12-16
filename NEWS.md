@@ -51,7 +51,9 @@ Initial release.
   the package builds serial. `zuactglm_info()$openmp` says which.
 * Pricing outputs: `act_groups()`, `act_relativities()` (with refit Wald
   intervals), `predict()` on the link, response or relativity scale,
-  `act_lift()`, `act_gini()` and `act_compare()`, which evaluate the fit's
+  `act_lift()` (rows tied on the predicted rate stay in one group, as they
+  form one block in `act_gini()`, so neither depends on the row order),
+  `act_gini()` and `act_compare()`, which evaluate the fit's
   offset on the data they score and refuse one of the wrong length, as
   `act_refit(data =)` refuses an offset or weights of the wrong length. `act_tariff()` exports one
   CSV table per factor term, `base_rate.csv` and a `tariff.json` with the

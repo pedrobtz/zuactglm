@@ -157,7 +157,13 @@ act_exposure_arg <- function(expr, data, env) {
 #'
 #' Rows of `data` are sorted by predicted rate (`predict(type =
 #' "response")`, per unit of exposure), largest first, and split into `g`
-#' near-equal groups. The lift of a group is its observed claim rate,
+#' groups of near-equal row counts: row i of n falls in group
+#' `ceiling(i * g / n)`. Rows with the same predicted rate are never split,
+#' as in [act_gini()]: a block of tied rows goes wholly to the group of its
+#' middle row, so the table does not depend on the order of the rows. Ties
+#' make the groups unequal, and a group with no rows (more groups than a
+#' factor-only model has distinct rates, say) has zero counts and an `NA`
+#' lift. The lift of a group is its observed claim rate,
 #' observed response over exposure, divided by the overall rate. The double
 #' lift crosses those groups with the levels of the first factor term of the
 #' fit.
@@ -190,16 +196,29 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
       g < 2 || g > n) abort_data("g must be one integer in 2..nrow(data)")
   g <- as.integer(g)
   h <- act_holdout(fit, data, act_exposure_arg(substitute(exposure), data, parent.frame()))
-  y <- h$y; e <- h$exposure
-  o <- order(h$rate, decreasing = TRUE)
-  grp <- integer(n)
-  grp[o] <- ceiling(seq_len(n) * g / n)
+  # Rows ranked by rate, largest first; ties are broken by the summed values,
+  # so rows still tied are interchangeable and no sum below depends on the
+  # data's row order (§9, #81).
+  o <- order(h$rate, h$exposure, h$y, h$expected, decreasing = TRUE)
+  rate <- h$rate[o]; y <- h$y[o]; e <- h$exposure[o]; expected <- h$expected[o]
+  # Row i of n falls in group ceiling(i g / n), and a block of tied rates goes
+  # wholly to the group of its middle row, so a group can be empty (#81).
+  start <- which(c(TRUE, rate[-1L] != rate[-n]))
+  end <- c(start[-1L] - 1L, n)
+  mid <- ceiling((start + end) / 2)
+  grp <- rep(ceiling(mid * g / n), end - start + 1L)
+  by_group <- function(v) {
+    s <- numeric(g)
+    r <- rowsum(v, grp)
+    s[as.integer(rownames(r))] <- r[, 1L]
+    s
+  }
   overall <- sum(y) / sum(e)
   lift <- data.frame(group = seq_len(g),
                      n = as.integer(tabulate(grp, nbins = g)),
-                     exposure = as.numeric(rowsum(e, grp)),
-                     observed = as.numeric(rowsum(y, grp)),
-                     predicted = as.numeric(rowsum(h$expected, grp)))
+                     exposure = by_group(e),
+                     observed = by_group(y),
+                     predicted = by_group(expected))
   lift$lift <- ifelse(lift$exposure > 0, (lift$observed / lift$exposure) / overall,
                       NA_real_)
   # double lift: group x level of the first factor term
@@ -210,7 +229,7 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
   double_lift <- NULL
   if (!is.null(fterm)) {
     f <- act_term_factor(fit$terms[[fterm]], data,
-                         act_formula_env(fit$formula, act_call_env(fit)), "a factor term")
+                         act_formula_env(fit$formula, act_call_env(fit)), "a factor term")[o]
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))
@@ -249,11 +268,12 @@ act_gini <- function(fit, data, exposure = NULL) {
 # block ends' (exposure share, loss share) points.
 act_gini_of <- function(h) {
   if (!(sum(h$y) > 0)) abort_data("the observed losses must have a positive total")
-  o <- order(h$rate)
-  rate <- h$rate[o]
+  # Ties broken by the summed values, so no sum depends on the row order (#81).
+  o <- order(h$rate, h$exposure, h$y)
+  rate <- h$rate[o]; e <- h$exposure[o]; y <- h$y[o]
   blk <- cumsum(c(TRUE, diff(rate) != 0))
-  x <- c(0, cumsum(as.numeric(rowsum(h$exposure[o], blk)))) / sum(h$exposure)
-  l <- c(0, cumsum(as.numeric(rowsum(h$y[o], blk)))) / sum(h$y)
+  x <- c(0, cumsum(as.numeric(rowsum(e, blk)))) / sum(e)
+  l <- c(0, cumsum(as.numeric(rowsum(y, blk)))) / sum(y)
   m <- length(x)
   1 - sum((x[-1] - x[-m]) * (l[-1] + l[-m]))
 }

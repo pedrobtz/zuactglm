@@ -54,14 +54,25 @@ hash_coef_vec <- function(coef) {
   fnv1a64_ref(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
 }
 
-# Direct R implementation of the lift table (groups of the predicted rate,
-# largest first; expected counts include the offset), independent of
-# act_lift().
-direct_lift <- function(rate, y, e, expected, g) {
+# The lift group of each row, independent of act_lift(): ranked by rate,
+# largest first, row i of n falls in group ceiling(i g / n), and rows tied on
+# the rate go wholly to the group of their block's middle row (#81). A row's
+# block runs from rank a + 1 to b, a the rows with a larger rate and b - a
+# the rows with its own.
+direct_lift_groups <- function(rate, g) {
   n <- length(rate)
-  o <- order(rate, decreasing = TRUE)
-  grp <- integer(n)
-  grp[o] <- ceiling(seq_len(n) * g / n)
+  vapply(seq_len(n), function(j) {
+    a <- sum(rate > rate[j])
+    b <- a + sum(rate == rate[j])
+    ceiling(ceiling((a + 1 + b) / 2) * g / n)
+  }, 0)
+}
+
+# Direct R implementation of the lift table (groups of the predicted rate,
+# largest first, ties kept together; expected counts include the offset),
+# independent of act_lift().
+direct_lift <- function(rate, y, e, expected, g) {
+  grp <- direct_lift_groups(rate, g)
   out <- data.frame(group = seq_len(g))
   out$n <- as.integer(tabulate(grp, nbins = g))
   out$exposure <- vapply(seq_len(g), function(i) sum(e[grp == i]), 0)

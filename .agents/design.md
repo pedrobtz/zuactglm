@@ -706,9 +706,14 @@ Marked **(M)** when the maintainer decided it in the conversation and
   IEEE-754 bytes of the exported coefficient vector, computed exactly (#28).
   `act_lift()` is the lift over near-equal groups of the predicted rate
   (largest first), double-lift crossing those groups with the first factor
-  term's levels; `act_gini()` is the ordered Lorenz Gini, observed losses
+  term's levels (amended 2026-12-16, #81: row i of n ranks into group
+  ceiling(i g / n), and a block of tied rates goes wholly to the group of
+  its middle row, ceiling((first + last) / 2), so a group can be empty;
+  ties are broken by the summed values, so the table is bit-identical under
+  a row permutation, §9. Reason: cutting a tie block by row order moved a
+  factor-only model's lift by up to 0.4 when the rows were shuffled); `act_gini()` is the ordered Lorenz Gini, observed losses
   against exposure with rows sorted by predicted rate, tied rates as one
-  block. Exposure in both is an explicit `exposure =` argument, by default
+  block, summed in an order independent of the rows' (#81). Exposure in both is an explicit `exposure =` argument, by default
   `exp(offset)` for a log link with an offset and 1 per row otherwise, never
   the weights; predicted counts include the offset (amended 2026-12-16, #29:
   the weights are not exposure in the usual `offset = log(exposure)`

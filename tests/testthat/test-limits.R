@@ -24,19 +24,29 @@ test_that("max_coef counts the coefficients left after empty levels are removed 
 
 test_that("act_lift()'s g is straddled at 2 and at nrow(data) (Stage 9)", {
   d <- pricing_fixture(n = 60L)
-  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+  withr::local_seed(9)
+  d$x <- rnorm(nrow(d)) # untied rates: the groups are as equal as n / g allows
+  fit <- act_fit(y ~ t_linear(x), family = poisson(), offset = log(exposure),
                  data = d, lambda = 0)
+  tied <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                  data = d, lambda = 0)
   n <- nrow(d)
   expect_error(act_lift(fit, d, g = 1L), class = "zuactglm_error_data")
   expect_error(act_lift(fit, d, g = n + 1L), class = "zuactglm_error_data")
   # Each accepted g cuts the rows into g groups of floor or ceiling n / g,
-  # and the groups' observed counts add up to the data's.
+  # and the groups' observed counts add up to the data's. With tied rates
+  # (a factor-only fit) the g groups keep each tie block whole (#81).
   for (g in c(2L, 3L, n - 1L, n)) {
     L <- act_lift(fit, d, g = g)$lift
     expect_identical(nrow(L), g)
     expect_true(all(L$n %in% c(n %/% g, -(-n %/% g))))
     expect_identical(sum(L$n), n)
     expect_equal(sum(L$observed), sum(d$y))
+    Lt <- act_lift(tied, d, g = g)$lift
+    expect_identical(nrow(Lt), g)
+    rate <- predict(tied, d, type = "response")
+    expect_identical(Lt$n, as.integer(tabulate(direct_lift_groups(rate, g), nbins = g)))
+    expect_equal(sum(Lt$observed), sum(d$y))
   }
 })
 

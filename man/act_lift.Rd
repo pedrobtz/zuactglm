@@ -25,7 +25,13 @@ matrix of cell lifts (\code{NA} where a cell has no exposure).
 }
 \description{
 Rows of \code{data} are sorted by predicted rate (\code{predict(type = "response")}, per unit of exposure), largest first, and split into \code{g}
-near-equal groups. The lift of a group is its observed claim rate,
+groups of near-equal row counts: row i of n falls in group
+\code{ceiling(i * g / n)}. Rows with the same predicted rate are never split,
+as in \code{\link[=act_gini]{act_gini()}}: a block of tied rows goes wholly to the group of its
+middle row, so the table does not depend on the order of the rows. Ties
+make the groups unequal, and a group with no rows (more groups than a
+factor-only model has distinct rates, say) has zero counts and an \code{NA}
+lift. The lift of a group is its observed claim rate,
 observed response over exposure, divided by the overall rate. The double
 lift crosses those groups with the levels of the first factor term of the
 fit.
