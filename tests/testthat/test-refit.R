@@ -38,7 +38,7 @@ test_that("refit keeps surviving terms and drops zero ones", {
   expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-5)
 })
 
-test_that("refit standard errors use the kept rows' offset when rows are dropped", {
+test_that("refit standard errors use the kept rows' offset when rows are dropped (#31)", {
   withr::local_seed(31)
   n <- 300L
   d <- data.frame(a = factor(sample(c("p", "q", "r"), n, TRUE)),
