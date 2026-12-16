@@ -88,12 +88,12 @@ t_fixed <- function(f, relativities) {
 
 #' A fused (ordered) factor term
 #'
-#' Adjacent levels in level order are coded as cumulative differences δ,
-#' so a lasso penalty on δ merges adjacent levels (split coding, §4.2).
+#' Adjacent levels in level order are coded as cumulative differences \eqn{\delta}{delta},
+#' so a lasso penalty on \eqn{\delta}{delta} merges adjacent levels (split coding, §4.2).
 #'
 #' A missing value is not a value of the order. It becomes a `(missing)`
 #' level placed after the declared levels but kept out of the chain of
-#' adjacent levels (D28): its own step γ, the difference from the base, is
+#' adjacent levels (D28): its own step \eqn{\gamma}{gamma}, the difference from the base, is
 #' lassoed like the other steps, so `(missing)` merges with the base or with
 #' no level, and no monotone bound applies to it. When the fit's data has no
 #' missing value, `(missing)` is not a level of the fit and [predict()]
@@ -102,10 +102,10 @@ t_fixed <- function(f, relativities) {
 #' @param f ordered factor, evaluated in `data`, whose declared levels and
 #'   their order are kept (an unordered factor is taken in its level order).
 #'   Missing values become a `(missing)` level.
-#' @param monotone `"none"` (default), `"increasing"` (δ >= 0) or
-#'   `"decreasing"` (δ <= 0).
+#' @param monotone `"none"` (default), `"increasing"` (\eqn{\delta \ge 0}{delta >= 0}) or
+#'   `"decreasing"` (\eqn{\delta \le 0}{delta <= 0}).
 #' @param penalty `"lasso"` (default) or `"none"`; the lasso is on the
-#'   steps δ, each scaled by its two levels' shares unless [act_fit()] says
+#'   steps \eqn{\delta}{delta}, each scaled by its two levels' shares unless [act_fit()] says
 #'   `scale = FALSE`.
 #' @param weight penalty multiplier for the term: one finite number >= 0,
 #'   0 leaving the term unpenalised.

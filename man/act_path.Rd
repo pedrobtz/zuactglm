@@ -2,7 +2,7 @@
 % Please edit documentation in R/path.R
 \name{act_path}
 \alias{act_path}
-\title{The λ path of a fit}
+\title{The penalty path of a fit}
 \usage{
 act_path(fit)
 }
@@ -11,10 +11,10 @@ act_path(fit)
 }
 \value{
 A list with \code{lambda}, \code{deviance} (the model's deviance at each
-λ, as \code{\link[stats:glm]{stats::glm()}} reports it), \code{objective} (the penalised objective
+\eqn{\lambda}{lambda}, as \code{\link[stats:glm]{stats::glm()}} reports it), \code{objective} (the penalised objective
 the fit minimises, the deviance plus twice the penalty) and the
-coefficient matrix (rows = coefficients, columns = λ), class \code{act_path}.
+coefficient matrix (rows = coefficients, columns = \eqn{\lambda}{lambda}), class \code{act_path}.
 }
 \description{
-The λ path of a fit
+The penalty path of a fit
 }

@@ -30,7 +30,7 @@ are distinct on a case-insensitive filesystem and valid on every one
 (\code{t_nominal(relevel(region, "west"))} as the fourth term writes
 \code{tariff_4_relevel_region___west__.csv}); \code{tariff.json} maps each term to
 its file in \code{files} and states the rule in \code{file_naming}. It also records
-the package version, family, formula, λ,
+the package version, family, formula, \eqn{\lambda}{lambda},
 whether the penalty was scaled (\code{scale}, see \code{\link[=act_fit]{act_fit()}}), the kept
 training rows' count and total exposure (the sum of
 \code{exp(offset)} over them, so the row count when there is no offset), the

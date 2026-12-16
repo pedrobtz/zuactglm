@@ -65,14 +65,14 @@ counted after empty levels are removed; a larger model is refused with
 \code{zuactglm_error_size} before any allocation.}
 
 \item{lambda}{penalty level, one finite number >= 0; 0 (default) is the
-unpenalised fit, \code{"path"} fits the whole λ path, \code{"cv"} selects λ by
-grouped cross-validation (needs \code{group}). The path starts at λ_max, the
-smallest λ at which every lasso coefficient is zero: the largest
+unpenalised fit, \code{"path"} fits the whole \eqn{\lambda}{lambda} path, \code{"cv"} selects \eqn{\lambda}{lambda} by
+grouped cross-validation (needs \code{group}). The path starts at \eqn{\lambda_{max}}{lambda_max}, the
+smallest \eqn{\lambda}{lambda} at which every lasso coefficient is zero: the largest
 gradient over the lasso coordinates, each divided by its multiplier
 (see \code{scale}), at the fit with those coordinates at zero and every
 other term fitted, an unpenalised term (or one of weight 0) freely, as
 \code{glmnet} fits its \code{penalty.factor = 0} columns, and a ridge term (a
-\code{\link[=t_spline]{t_spline()}} by default) under its ridge at λ_max itself, which a short
+\code{\link[=t_spline]{t_spline()}} by default) under its ridge at \eqn{\lambda_{max}}{lambda_max} itself, which a short
 search finds. A search that does not end is \code{zuactglm_error_converge}.}
 
 \item{maxit}{maximum IRLS iterations, a whole number >= 1;
@@ -91,9 +91,9 @@ sweeps, each costing O(K^2) for K coefficients.}
 step has converged when no coefficient moves by more than this in a
 sweep.}
 
-\item{nlambda}{number of λ values on the path, a whole number >= 1.}
+\item{nlambda}{number of \eqn{\lambda}{lambda} values on the path, a whole number >= 1.}
 
-\item{lambda.min.ratio}{smallest λ as a fraction of λ_max on the path, in
+\item{lambda.min.ratio}{smallest \eqn{\lambda}{lambda} as a fraction of \eqn{\lambda_{max}}{lambda_max} on the path, in
 (0, 1).}
 
 \item{group}{group key for \code{lambda = "cv"}; all rows of a group land in
@@ -103,7 +103,7 @@ one fold (\code{\link[=act_folds]{act_folds()}}).}
 fold must hold kept rows: a group key with too few groups for \code{k} folds,
 which leaves a fold empty, is refused with \code{zuactglm_error_data}.}
 
-\item{rule}{\code{"min"} (default) picks the λ with minimum out-of-fold
+\item{rule}{\code{"min"} (default) picks the \eqn{\lambda}{lambda} with minimum out-of-fold
 deviance, \code{"1se"} the largest within one standard error.}
 
 \item{start}{optional starting coefficient vector (warm start), finite,
@@ -116,7 +116,7 @@ are bit-identical at any thread count.}
 
 \item{scale}{\code{TRUE} (default) or \code{FALSE}; anything else is refused with
 \code{zuactglm_error_data}. With \code{TRUE} a penalty acts on the standardised
-coefficient u β, so that one λ means the same on every term: the lasso
+coefficient \eqn{u \beta}{u beta}, so that one \eqn{\lambda}{lambda} means the same on every term: the lasso
 multiplier is \code{lambda * weight * u} and a ridge's \code{lambda * weight * u^2}.
 u is a linear column's sd under the intercept-only fit's IRLS weights;
 \code{sqrt(p * (1 - p))} for a nominal level or interaction cell holding the
@@ -140,7 +140,7 @@ per factor term, the declared levels (interaction cells) that had no
 rows, and per numeric term with missing values \code{(missing)} when no kept
 row had one; \code{dropped} counts the rows dropped. \code{scale} and
 \code{scale_weights} record the penalty's scaling, and \code{lasso} and \code{ridge}
-the multipliers at the fit's λ, one per solver coordinate (the steps of a
+the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
 fused term).
 }
 \description{

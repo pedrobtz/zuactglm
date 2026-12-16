@@ -487,7 +487,7 @@ act_tariff_replace <- function(path, write) {
 #' (`t_nominal(relevel(region, "west"))` as the fourth term writes
 #' `tariff_4_relevel_region___west__.csv`); `tariff.json` maps each term to
 #' its file in `files` and states the rule in `file_naming`. It also records
-#' the package version, family, formula, λ,
+#' the package version, family, formula, \eqn{\lambda}{lambda},
 #' whether the penalty was scaled (`scale`, see [act_fit()]), the kept
 #' training rows' count and total exposure (the sum of
 #' `exp(offset)` over them, so the row count when there is no offset), the

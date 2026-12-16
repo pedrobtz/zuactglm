@@ -18,7 +18,7 @@ from the dropped first coefficient, 0) and \code{type} (\code{"constraint"} wher
 the bound holds the step at zero, else \code{"free"}).
 }
 \description{
-For each \code{\link[=t_fused]{t_fused()}} term, the adjacent level merges: a δ set to zero by
+For each \code{\link[=t_fused]{t_fused()}} term, the adjacent level merges: a \eqn{\delta}{delta} set to zero by
 the lasso is a \code{"lasso"} merge, a step held at zero by a monotone bound
 is a \code{"constraint"} tie. Monotone \code{\link[=t_spline]{t_spline()}} terms report coefficient
 pairs tied by the bound. The two are shown apart because they mean

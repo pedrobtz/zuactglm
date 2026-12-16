@@ -23,13 +23,13 @@ act_folds <- function(group, k = 10L) {
   unname(vapply(as.character(group), function(s) as.integer(act_key_hash(s) %% k + 1), integer(1)))
 }
 
-#' The λ path of a fit
+#' The penalty path of a fit
 #'
 #' @param fit an `act_fit` object fitted with `lambda = "path"` or `"cv"`.
 #' @return A list with `lambda`, `deviance` (the model's deviance at each
-#'   λ, as [stats::glm()] reports it), `objective` (the penalised objective
+#'   \eqn{\lambda}{lambda}, as [stats::glm()] reports it), `objective` (the penalised objective
 #'   the fit minimises, the deviance plus twice the penalty) and the
-#'   coefficient matrix (rows = coefficients, columns = λ), class `act_path`.
+#'   coefficient matrix (rows = coefficients, columns = \eqn{\lambda}{lambda}), class `act_path`.
 #' @export
 act_path <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_path() needs an act_fit object")

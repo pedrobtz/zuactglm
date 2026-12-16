@@ -731,7 +731,7 @@ act_map_matrix <- function(enc, mapped) {
 
 #' Level groups of a fit
 #'
-#' For each [t_fused()] term, the adjacent level merges: a δ set to zero by
+#' For each [t_fused()] term, the adjacent level merges: a \eqn{\delta}{delta} set to zero by
 #' the lasso is a `"lasso"` merge, a step held at zero by a monotone bound
 #' is a `"constraint"` tie. Monotone [t_spline()] terms report coefficient
 #' pairs tied by the bound. The two are shown apart because they mean
@@ -925,14 +925,14 @@ act_term_groups <- function(tm, st, coef) {
 #'   counted after empty levels are removed; a larger model is refused with
 #'   `zuactglm_error_size` before any allocation.
 #' @param lambda penalty level, one finite number >= 0; 0 (default) is the
-#'   unpenalised fit, `"path"` fits the whole λ path, `"cv"` selects λ by
-#'   grouped cross-validation (needs `group`). The path starts at λ_max, the
-#'   smallest λ at which every lasso coefficient is zero: the largest
+#'   unpenalised fit, `"path"` fits the whole \eqn{\lambda}{lambda} path, `"cv"` selects \eqn{\lambda}{lambda} by
+#'   grouped cross-validation (needs `group`). The path starts at \eqn{\lambda_{max}}{lambda_max}, the
+#'   smallest \eqn{\lambda}{lambda} at which every lasso coefficient is zero: the largest
 #'   gradient over the lasso coordinates, each divided by its multiplier
 #'   (see `scale`), at the fit with those coordinates at zero and every
 #'   other term fitted, an unpenalised term (or one of weight 0) freely, as
 #'   `glmnet` fits its `penalty.factor = 0` columns, and a ridge term (a
-#'   [t_spline()] by default) under its ridge at λ_max itself, which a short
+#'   [t_spline()] by default) under its ridge at \eqn{\lambda_{max}}{lambda_max} itself, which a short
 #'   search finds. A search that does not end is `zuactglm_error_converge`.
 #' @param maxit maximum IRLS iterations, a whole number >= 1;
 #'   non-convergence is `zuactglm_error_converge`.
@@ -946,15 +946,15 @@ act_term_groups <- function(tm, st, coef) {
 #' @param inner_tol coordinate-descent step tolerance, a number > 0: an inner
 #'   step has converged when no coefficient moves by more than this in a
 #'   sweep.
-#' @param nlambda number of λ values on the path, a whole number >= 1.
-#' @param lambda.min.ratio smallest λ as a fraction of λ_max on the path, in
+#' @param nlambda number of \eqn{\lambda}{lambda} values on the path, a whole number >= 1.
+#' @param lambda.min.ratio smallest \eqn{\lambda}{lambda} as a fraction of \eqn{\lambda_{max}}{lambda_max} on the path, in
 #'   (0, 1).
 #' @param group group key for `lambda = "cv"`; all rows of a group land in
 #'   one fold ([act_folds()]).
 #' @param k number of folds for `lambda = "cv"`, a whole number >= 2. Every
 #'   fold must hold kept rows: a group key with too few groups for `k` folds,
 #'   which leaves a fold empty, is refused with `zuactglm_error_data`.
-#' @param rule `"min"` (default) picks the λ with minimum out-of-fold
+#' @param rule `"min"` (default) picks the \eqn{\lambda}{lambda} with minimum out-of-fold
 #'   deviance, `"1se"` the largest within one standard error.
 #' @param start optional starting coefficient vector (warm start), finite,
 #'   one value per coefficient.
@@ -964,7 +964,7 @@ act_term_groups <- function(tm, st, coef) {
 #'   are bit-identical at any thread count.
 #' @param scale `TRUE` (default) or `FALSE`; anything else is refused with
 #'   `zuactglm_error_data`. With `TRUE` a penalty acts on the standardised
-#'   coefficient u β, so that one λ means the same on every term: the lasso
+#'   coefficient \eqn{u \beta}{u beta}, so that one \eqn{\lambda}{lambda} means the same on every term: the lasso
 #'   multiplier is `lambda * weight * u` and a ridge's `lambda * weight * u^2`.
 #'   u is a linear column's sd under the intercept-only fit's IRLS weights;
 #'   `sqrt(p * (1 - p))` for a nominal level or interaction cell holding the
@@ -986,7 +986,7 @@ act_term_groups <- function(tm, st, coef) {
 #'   rows, and per numeric term with missing values `(missing)` when no kept
 #'   row had one; `dropped` counts the rows dropped. `scale` and
 #'   `scale_weights` record the penalty's scaling, and `lasso` and `ridge`
-#'   the multipliers at the fit's λ, one per solver coordinate (the steps of a
+#'   the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
 #'   fused term).
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
