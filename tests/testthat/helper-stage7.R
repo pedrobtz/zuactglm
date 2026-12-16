@@ -96,3 +96,11 @@ nominal_drop_fixture <- function(n = 2000L, seed = 99L) {
   d$y <- rpois(n, 0.3 * d$exposure * exp(0.6 * (d$a == "c")))
   d
 }
+
+# A batch source over d in nb contiguous batches. Contiguous batches keep the
+# in-memory row order, so the streamed fit is the in-memory fit to the bit
+# (D7), and so must its refit be (#30).
+stream_of <- function(d, nb = 4L) {
+  force(d)
+  function() split(d, rep(seq_len(nb), each = ceiling(nrow(d) / nb), length.out = nrow(d)))
+}

@@ -28,6 +28,37 @@ act_factor <- function(x, what) {
   x
 }
 
+# Batch source (D6): the function is called and must return a list of batches
+# (data frames, or zuarrow record batches when zuarrow is available); they are
+# assembled and run through the same engine as in-memory data. act_fit() and
+# act_refit() both read a source through here (#30).
+act_collect_batches <- function(source) {
+  batches <- source()
+  if (!is.list(batches) || is.data.frame(batches)) batches <- list(batches)
+  batches <- lapply(batches, function(b) {
+    if (is.data.frame(b)) return(b)
+    if (requireNamespace("zuarrow", quietly = TRUE)) {
+      conv <- tryCatch(zuarrow::arrow_to_r(b), error = function(e) NULL)
+      if (is.data.frame(conv)) return(conv)
+    }
+    abort_data("a batch is neither a data frame nor an arrow object zuarrow can convert")
+  })
+  do.call(rbind, batches)
+}
+
+# A nominal term's factor, through the refit's level map when it has one: a
+# refit's collapsed fused or lasso-merged term maps each raw level to its
+# group, so the refit scores raw data (#30). A raw level the map lacks is
+# unseen in the fit.
+act_term_factor <- function(tm, data, env, what) {
+  f <- act_factor(eval(tm$f, data, env), what)
+  if (is.null(tm$map)) return(f)
+  raw <- as.character(f)
+  if (any(!raw %in% names(tm$map)))
+    abort_data(sprintf("newdata has a level unseen in the fit: %s", deparse(tm$f)))
+  factor(unname(tm$map[raw]), levels = tm$map_levels)
+}
+
 # Level codes against a base: 0 for the base, 1..width in level order.
 # Unseen levels are coded NA; act_fit() never meets one, predict() refuses it.
 act_codes <- function(f, levels, base) {
@@ -83,7 +114,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
         kind = "linear", name = deparse(tm$x), values = x[keep],
         penalty = tm$penalty, weight = tm$weight, bound = tm$bound)
     } else if (tm$kind == "nominal") {
-      f <- act_factor(eval(tm$f, data, env), "a nominal term")
+      f <- act_term_factor(tm, data, env, "a nominal term")
       levels <- if (is.null(st)) levels(f) else st$levels
       if (!is.null(st) && any(!as.character(f) %in% c(levels, NA)))
         abort_data(sprintf("newdata has a level unseen in the fit: %s", deparse(tm$f)))
@@ -399,7 +430,11 @@ act_groups <- function(fit) {
 #' @param family a `stats` family (`poisson()`, `gaussian()`, `binomial()`,
 #'   `Gamma()`) or [act_tweedie()]. A Tweedie power of `NULL` is chosen by
 #'   profile likelihood over a grid on (1, 2) (D9).
-#' @param data data frame the terms and offset are evaluated in.
+#' @param data data frame the terms and offset are evaluated in, or a
+#'   function returning a list of batches (data frames, or arrow record
+#'   batches when zuarrow is installed). [act_refit()], [act_relativities()]
+#'   and [act_tariff()] call the function again, so it must yield the same
+#'   rows each time.
 #' @param offset offset on the link scale, e.g. `log(exposure)`.
 #' @param weights prior weights. Rows with zero weight or a non-finite offset
 #'   are dropped and counted in the fit.
@@ -436,23 +471,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     threads = NULL) {
   family <- act_family(family)
   rule <- match.arg(rule)
-  if (is.function(data)) {
-    # Batch source (D6): the function is called once and must return a list of
-    # batches (data frames, or zuarrow record batches when zuarrow is
-    # available); they are assembled and run through the same engine as
-    # in-memory data.
-    batches <- data()
-    if (!is.list(batches) || is.data.frame(batches)) batches <- list(batches)
-    batches <- lapply(batches, function(b) {
-      if (is.data.frame(b)) return(b)
-      if (requireNamespace("zuarrow", quietly = TRUE)) {
-        conv <- tryCatch(zuarrow::arrow_to_r(b), error = function(e) NULL)
-        if (is.data.frame(conv)) return(conv)
-      }
-      abort_data("a batch is neither a data frame nor an arrow object zuarrow can convert")
-    })
-    data <- do.call(rbind, batches)
-  }
+  if (is.function(data)) data <- act_collect_batches(data)
   if (!is.data.frame(data)) abort_data("data must be a data frame or a function yielding batches")
   env <- parent.frame()
   terms <- act_parse_terms(formula, env)

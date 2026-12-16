@@ -1,5 +1,12 @@
 # zuactglm 0.0.0.9000
 
+* `act_refit()`, and so `act_relativities()` and `act_tariff()`, now work on
+  a streamed fit: the batch source is called again and read through the same
+  path as the fit, so the refit and the exported tariff are identical to the
+  in-memory ones. A source that cannot be read again is refused with
+  `zuactglm_error_data`. `predict()` on the refit's `fit` now scores raw data
+  when fused levels were collapsed or nominal levels merged with the base
+  (#30).
 * `t_fused()` now fuses adjacent levels in level order whatever the base:
   with a base other than the first level the chain used to run from the base
   to the first non-base level, merging non-adjacent levels (#24).

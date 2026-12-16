@@ -53,3 +53,125 @@ test_that("refit standard errors use the kept rows' offset when rows are dropped
   gm <- glm(y ~ a, family = gaussian(), offset = off, weights = w, data = kept)
   expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-8)
 })
+
+test_that("the refit of a streamed fit is bit-identical to the in-memory refit (#30)", {
+  cases <- list(
+    list(d = pricing_fixture(), form = pricing_form, lambda = 0.05),
+    list(d = fused_pricing_fixture(), form = fused_pricing_form, lambda = 60),
+    list(d = nominal_drop_fixture(), form = y ~ t_nominal(a, penalty = "lasso"),
+         lambda = 20)
+  )
+  for (cs in cases) {
+    d <- cs$d
+    src <- stream_of(d)
+    f_mem <- act_fit(cs$form, family = poisson(), offset = log(exposure),
+                     weights = exposure, data = d, lambda = cs$lambda)
+    f_str <- act_fit(cs$form, family = poisson(), offset = log(exposure),
+                     weights = exposure, data = src, lambda = cs$lambda)
+    expect_identical(coef(f_str), coef(f_mem))
+    r_mem <- act_refit(f_mem)
+    r_str <- act_refit(f_str)
+    expect_identical(r_str$coefficients, r_mem$coefficients)
+    expect_identical(r_str$se, r_mem$se)
+    expect_identical(r_str$vcov, r_mem$vcov)
+  }
+})
+
+test_that("act_relativities() and act_tariff() on a streamed fit match in-memory (#30)", {
+  d <- fused_pricing_fixture()
+  withr::local_seed(30)
+  d$b <- factor(sample(c("u", "v", "w"), nrow(d), TRUE))
+  form <- y ~ t_fused(f) + t_nominal(b, penalty = "lasso")
+  src <- stream_of(d)
+  f_mem <- act_fit(form, family = poisson(), offset = log(exposure), data = d, lambda = 60)
+  f_str <- act_fit(form, family = poisson(), offset = log(exposure), data = src, lambda = 60)
+  for (v in c("f", "b"))
+    expect_identical(act_relativities(f_str, v), act_relativities(f_mem, v))
+  dir_mem <- tempfile("tariff_mem")
+  dir_str <- tempfile("tariff_str")
+  act_tariff(f_mem, dir_mem)
+  act_tariff(f_str, dir_str)
+  files <- sort(list.files(dir_mem))
+  expect_identical(sort(list.files(dir_str)), files)
+  for (fl in files) {
+    a <- file.path(dir_mem, fl)
+    b <- file.path(dir_str, fl)
+    expect_identical(readBin(b, "raw", file.size(b)), readBin(a, "raw", file.size(a)))
+  }
+})
+
+test_that("a batch source the refit cannot read again is a data error (#30)", {
+  d <- pricing_fixture()
+  batches <- split(d, rep(1:4, each = 100))
+  used <- FALSE
+  once <- function() {
+    if (used) stop("the stream is consumed")
+    used <<- TRUE
+    batches
+  }
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                 data = once, lambda = 0.05)
+  expect_error(act_refit(fit), class = "zuactglm_error_data")
+  expect_error(act_tariff(fit, tempfile()), class = "zuactglm_error_data")
+  # A source that yields other rows the second time is not the fit's data.
+  calls <- 0L
+  shrinking <- function() {
+    calls <<- calls + 1L
+    if (calls == 1L) batches else batches[1:3]
+  }
+  fit2 <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                  data = shrinking, lambda = 0.05)
+  expect_error(act_refit(fit2), class = "zuactglm_error_data")
+  # A source that yields no batches at all is refused too.
+  calls <- 0L
+  empty <- function() {
+    calls <<- calls + 1L
+    if (calls == 1L) batches else list()
+  }
+  fit3 <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                  data = empty, lambda = 0.05)
+  expect_error(act_refit(fit3), class = "zuactglm_error_data")
+})
+
+test_that("predict() on the refit's fit scores raw fused levels (#30)", {
+  withr::local_seed(11)
+  n <- 400
+  f <- factor(sample(letters[1:5], n, TRUE), levels = letters[1:5], ordered = TRUE)
+  d <- data.frame(y = rpois(n, 1.5), f = f, x = rnorm(n), exposure = runif(n, 0.5, 1))
+  fit <- act_fit(y ~ t_fused(f) + t_linear(x), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 10) # partial merge
+  g <- act_groups(fit)[[1]]
+  expect_gt(length(unique(g$group)), 1L)
+  expect_lt(length(unique(g$group)), nlevels(d$f))
+  r <- act_refit(fit)
+  d2 <- d
+  d2$f <- factor(g$group[match(as.character(d$f), g$level)])
+  gm <- glm(y ~ f + x, family = poisson(), offset = log(exposure), data = d2)
+  expect_equal(unname(predict(r$fit, d)), unname(gm$linear.predictors - log(d$exposure)),
+               tolerance = 1e-8)
+  # new rows with the raw levels score through the same map
+  new <- d[c(5, 1, 9), ]
+  expect_equal(unname(predict(r$fit, new, type = "response")),
+               unname(predict(gm, d2[c(5, 1, 9), ], type = "response")) / new$exposure,
+               tolerance = 1e-8)
+  bad <- d[1:2, ]
+  bad$f <- factor(c("a", "z"))
+  expect_error(predict(r$fit, bad), class = "zuactglm_error_data")
+})
+
+test_that("predict() on the refit's fit scores a nominal level merged with the base (#30)", {
+  d <- nominal_drop_fixture()
+  fit <- act_fit(y ~ t_nominal(a, penalty = "lasso"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 20)
+  expect_equal(unname(fit$coefficients[["a d"]]), 0)
+  r <- act_refit(fit)
+  d2 <- d
+  d2$a[d2$a == "d"] <- "a"
+  d2$a <- droplevels(d2$a)
+  gm <- glm(y ~ a, family = poisson(), offset = log(exposure), data = d2)
+  expect_equal(unname(predict(r$fit, d)), unname(gm$linear.predictors - log(d$exposure)),
+               tolerance = 1e-8)
+  bad <- d[1:2, ]
+  bad$a <- factor(c("a", "z"))
+  expect_error(predict(r$fit, bad), class = "zuactglm_error_data")
+})

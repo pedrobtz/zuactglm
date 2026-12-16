@@ -174,7 +174,7 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
   }
   double_lift <- NULL
   if (!is.null(fterm)) {
-    f <- act_factor(eval(fit$terms[[fterm]]$f, data, act_call_env(fit)), "a factor term")
+    f <- act_term_factor(fit$terms[[fterm]], data, act_call_env(fit), "a factor term")
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))

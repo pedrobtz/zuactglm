@@ -598,6 +598,16 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `act_compare()` reports per-level old/new relativity with status
   unchanged/moved plus both Ginis. `zujson` joins `Suggests` as the JSON
   reader for the round-trip test (on CRAN, no Remotes).
+- **D23 (C, 2026-12-16).** `act_refit()` of a streamed fit calls the batch
+  source again and assembles it as `act_fit()` does (D21), so the refit of a
+  streamed fit is the in-memory refit to the bit (D6, D7); the source must
+  yield the same rows on every call, and one that fails, or no longer gives
+  the fit's kept-row count, is `zuactglm_error_data`. The refit never recodes
+  the data: a collapsed fused term or a lasso-merged nominal term becomes a
+  nominal term that carries its raw-level to group map, applied at encode
+  time, so `predict()` on the refit's fit scores raw data and refuses a raw
+  level the map lacks (#30). Reason: recoding a stream would need a second
+  data path, and a recoded fit cannot price new rows.
 
 ## 14. Later versions, in the order they are expected
 

@@ -91,26 +91,45 @@ act_term_coef_names <- function(fit, i) {
 #' Standard errors are Wald from the refit's Hessian (Pearson dispersion for
 #' gaussian, gamma and Tweedie).
 #'
+#' The refit's collapsed terms map each raw level to its group, so
+#' `predict()` on the refit's `fit` scores raw data. For a streamed fit the
+#' batch source is called again and read through the same path as the fit
+#' (D6); a source that cannot be read again, or that no longer gives the
+#' fit's kept rows, is refused with `zuactglm_error_data`.
+#'
 #' @param fit an `act_fit` object with `lambda > 0`.
-#' @param data optional data frame; defaults to the fit's training data.
+#' @param data optional data frame; defaults to the fit's training data (the
+#'   data frame, or the batch source, the fit was called with).
 #' @return An `act_refit` object: `coefficients`, `se`, `vcov`, the underlying
 #'   `fit`, and the `groups` the structure was fixed from.
 #' @export
 act_refit <- function(fit, data = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_refit() needs an act_fit object")
   env <- if (is.null(fit$call_env)) environment() else fit$call_env
-  if (is.null(data)) {
+  own <- is.null(data)
+  if (own) {
     if (is.null(fit$call_env)) abort_data("the fit carries no training data; pass data =")
     data <- eval(fit$call$data, envir = env)
+    # A streamed fit's source is read again through the same assembly as the
+    # fit (D6, #30); a source that cannot be read again is a data error.
+    if (is.function(data)) data <- tryCatch(
+      act_collect_batches(data),
+      zuactglm_error = function(e) stop(e),
+      error = function(e) abort_data(paste0(
+        "the fit's batch source could not be read again (", conditionMessage(e),
+        "); pass data =")))
+    if (!is.data.frame(data))
+      abort_data("the fit's data is not a data frame or a batch source; pass data =")
   }
   y <- eval(fit$formula[[2]], data, env)
   offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
   weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
+  if (own && sum(is.finite(offset) & is.finite(weights) & weights > 0) != fit$nobs)
+    abort_data("the fit's data no longer gives its kept rows; pass data =")
 
   groups <- act_groups(fit)
   coef <- fit$coefficients
   terms2 <- fit$terms
-  data2 <- data
   for (i in seq_along(fit$terms)) {
     tm <- fit$terms[[i]]
     st <- fit$structure[[i]]
@@ -119,40 +138,41 @@ act_refit <- function(fit, data = NULL) {
       g <- NULL
       for (gg in groups) if (length(gg) && all(gg$term == deparse(tm$f))) g <- gg
       if (is.null(g)) next
-      f <- act_factor(eval(tm$f, data, env), "a fused term")
-      grp_of <- stats::setNames(g$group, g$level)
-      collapsed <- factor(grp_of[as.character(f)], levels = sort(unique(g$group)))
-      if (nlevels(collapsed) <= 1L) { terms2[[i]] <- NULL; next } # fully fused: drop
-      data2[[deparse(tm$f)]] <- collapsed
+      if (length(unique(g$group)) <= 1L) { terms2[[i]] <- NULL; next } # fully fused: drop
+      # The term becomes nominal on the groups; its map takes each raw level
+      # to its group at encode time, so the data is never recoded (#30).
       base_grp <- as.character(g$group[g$level == st$base])
-      terms2[[i]] <- structure(list(kind = "nominal", f = as.name(deparse(tm$f)),
-                                    penalty = "none", weight = 1, base = base_grp),
+      terms2[[i]] <- structure(list(kind = "nominal", f = tm$f,
+                                    penalty = "none", weight = 1, base = base_grp,
+                                    map = stats::setNames(as.character(g$group), g$level),
+                                    map_levels = as.character(sort(unique(g$group)))),
                                class = "act_term")
     } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
       terms2[[i]] <- NULL # lasso dropped the whole term
     } else if (tm$kind == "nominal" && !identical(tm$penalty, "none")) {
-      # A level the lasso set to zero is merged with the base (#25).
+      # A level the lasso set to zero is merged with the base (#25), through
+      # the term's level map (#30).
       zero <- setdiff(st$levels, st$base)[abs(coef[nms]) <= 1e-8]
       if (length(zero)) {
-        f <- act_factor(eval(tm$f, data, env), "a nominal term")
-        f <- as.character(f)
-        f[f %in% zero] <- st$base
-        data2[[deparse(tm$f)]] <- factor(f, levels = setdiff(st$levels, zero))
-        terms2[[i]] <- structure(list(kind = "nominal", f = as.name(deparse(tm$f)),
-                                      penalty = "none", weight = 1, base = st$base),
+        terms2[[i]] <- structure(list(kind = "nominal", f = tm$f,
+                                      penalty = "none", weight = 1, base = st$base,
+                                      map = stats::setNames(
+                                        ifelse(st$levels %in% zero, st$base, st$levels),
+                                        st$levels),
+                                      map_levels = setdiff(st$levels, zero)),
                                  class = "act_term")
       }
     }
   }
   terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
-  fit2 <- act_engine(terms2, fit$family, y, data2, offset, weights, env,
+  fit2 <- act_engine(terms2, fit$family, y, data, offset, weights, env,
                       lambda = 0, max_coef = 4000, maxit = 50, tol = 1e-12,
                       inner_maxit = 1000L, inner_tol = 1e-12,
                       call = fit$call, call_env = env)
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian, with Pearson dispersion for
   # the families that estimate one (§6.5).
-  enc2 <- act_encode(terms2, fit2$structure, data2, env, offset, weights)
+  enc2 <- act_encode(terms2, fit2$structure, data, env, offset, weights)
   # The encoding holds the kept rows only, so every row vector is cut to them.
   keep <- enc2$keep
   eta <- act_eta(enc2, fit2$coefficients, offset[keep], include_fixed = TRUE)
