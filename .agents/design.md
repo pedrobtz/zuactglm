@@ -620,7 +620,8 @@ Marked **(M)** when the maintainer decided it in the conversation and
   caps exposure at one year, as the published work does. It writes §11's
   "driver age fused and monotone above age 30" as two fused terms on
   `pmin(age, 30)` and `pmax(age, 30)` with the shared base level 30, the
-  second monotone decreasing. The model has ten terms: those two, a
+  second monotone increasing: with bonus-malus in the model, frequency
+  rises with age after 30 (decreasing fused the term away entirely). The model has ten terms: those two, a
   vehicle-age spline, bonus-malus and log density linear, region and brand
   nominal with a lasso, area and power fused, and fuel nominal. §8's
   targets are for 8 cores, so on a runner with c cores the target is

@@ -31,7 +31,8 @@ fremtpl2_load <- function(dir = Sys.getenv("FREMTPL2_DIR", file.path(tempdir(), 
 # The case study's columns (D24). Exposure is capped at one year, as in the
 # published work. Driver age is capped at 90 and split at 30 into two fused
 # terms that share the base level "30", so the curve is free below 30 and
-# monotone above it. Vehicle age is capped at 20 for its spline,
+# monotone increasing above it: with bonus-malus in the model, frequency
+# rises with age after 30. Vehicle age is capped at 20 for its spline,
 # bonus-malus at 150, vehicle power at 12; Area is ordered A to F;
 # Density enters as its logarithm. Hand bands give the traditional model.
 fremtpl2_prepare <- function(freq) {
@@ -57,7 +58,7 @@ fremtpl2_prepare <- function(freq) {
 
 # The case study's frequency model: ten terms (§8, §11).
 fremtpl2_formula <- ClaimNb ~ t_fused(AgeYoung, base = "30") +
-  t_fused(AgeOld, base = "30", monotone = "decreasing") +
+  t_fused(AgeOld, base = "30", monotone = "increasing") +
   t_spline(VehAge) + t_linear(BonusMalus) +
   t_nominal(Region, penalty = "lasso") + t_fused(Area) + t_fused(Power) +
   t_nominal(VehBrand, penalty = "lasso") + t_nominal(VehGas) + t_linear(LogDensity)
