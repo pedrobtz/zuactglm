@@ -24,7 +24,8 @@ the fitted curve (first differences of the coefficients bounded).}
 
 \item{penalty}{\code{"ridge"} (default) or \code{"none"}.}
 
-\item{weight}{penalty multiplier for the term.}
+\item{weight}{penalty multiplier for the term: one finite number >= 0,
+0 leaving the term unpenalised.}
 
 \item{knots}{optional full knot vector passed to
 \code{splines::splineDesign()}, finite and taken in sorted order; the default

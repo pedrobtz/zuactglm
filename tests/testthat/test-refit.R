@@ -353,7 +353,8 @@ test_that("act_refit() runs under the fit's max_coef, threads and batch size (#7
     list(zuactglm.batch_size = 137L),
     act_fit(pricing_form, family = poisson(), offset = log(exposure), data = d,
             lambda = 0.05, max_coef = 50, threads = 2L))
-  expect_identical(fit$control$max_coef, 50)
+  # Stored as the count it is, an integer (#82).
+  expect_identical(fit$control$max_coef, 50L)
   rf <- act_refit(fit)
   expect_identical(rf$fit$threads, fit$threads)
   expect_identical(rf$fit$batch_size, 137L)

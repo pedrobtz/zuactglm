@@ -1,11 +1,16 @@
-# Term constructors. Each returns a small structure act_fit() reads; the
-# penalty kinds beyond "none" arrive with the penalised solver (stage 3).
+# Term constructors. Each returns a small structure act_fit() reads, and
+# refuses an argument outside its range with zuactglm_error_data (#82).
+
+# A term's penalty multiplier: one finite number >= 0; 0 leaves the term
+# unpenalised (#77).
+act_check_weight <- function(weight) act_check_real(weight, "weight", ">= 0", 0)
 
 #' A linear term
 #'
 #' @param x numeric variable, evaluated in `data`.
 #' @param penalty `"none"`, `"lasso"` or `"ridge"`.
-#' @param weight penalty multiplier for the term.
+#' @param weight penalty multiplier for the term: one finite number >= 0,
+#'   0 leaving the term unpenalised.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
 #'   indicator column for them when the fit's data has one, priced for every
 #'   later missing value; the term's own column takes such a row as 0.
@@ -15,8 +20,10 @@
 #' @export
 t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
                        bound = c("none", "positive", "negative")) {
-  na <- match.arg(na)
-  bound <- match.arg(bound)
+  penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
+  weight <- act_check_weight(weight)
+  na <- act_check_choice(na, c("error", "level"), "na")
+  bound <- act_check_choice(bound, c("none", "positive", "negative"), "bound")
   structure(list(kind = "linear", x = substitute(x), penalty = penalty,
                  weight = weight, na = na, bound = bound),
             class = "act_term")
@@ -26,15 +33,18 @@ t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
 #'
 #' @param f factor, evaluated in `data`. Missing values become a
 #'   `(missing)` level, an ordinary level placed after the declared ones.
-#' @param penalty `"none"` in v0.1.0's unpenalised path.
-#' @param weight penalty multiplier for the term.
+#' @param penalty `"none"` (default), `"lasso"` or `"ridge"`, towards the
+#'   base.
+#' @param weight penalty multiplier for the term: one finite number >= 0,
+#'   0 leaving the term unpenalised.
 #' @param base base level; the most-exposed level other than `(missing)` by
 #'   default. It must have rows in the fit.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
 t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
+  penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
   structure(list(kind = "nominal", f = substitute(f), penalty = penalty,
-                 weight = weight, base = base),
+                 weight = act_check_weight(weight), base = act_check_base(base)),
             class = "act_term")
 }
 
@@ -42,13 +52,16 @@ t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
 #'
 #' @param f,g factors, evaluated in `data`. Missing values become a
 #'   `(missing)` level.
-#' @param penalty `"none"` in v0.1.0's unpenalised path.
-#' @param weight penalty multiplier for the term.
+#' @param penalty `"none"` (default), `"lasso"` or `"ridge"`, towards the
+#'   base.
+#' @param weight penalty multiplier for the term: one finite number >= 0,
+#'   0 leaving the term unpenalised.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
 t_inter <- function(f, g, penalty = "none", weight = 1) {
+  penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
   structure(list(kind = "inter", f = substitute(f), g = substitute(g),
-                 penalty = penalty, weight = weight),
+                 penalty = penalty, weight = act_check_weight(weight)),
             class = "act_term")
 }
 
@@ -88,17 +101,19 @@ t_fixed <- function(f, relativities) {
 #' @param monotone `"none"` (default), `"increasing"` (δ >= 0) or
 #'   `"decreasing"` (δ <= 0).
 #' @param penalty `"lasso"` (default) or `"none"`.
-#' @param weight penalty multiplier for the term.
+#' @param weight penalty multiplier for the term: one finite number >= 0,
+#'   0 leaving the term unpenalised.
 #' @param base base level; the most-exposed level other than `(missing)` by
 #'   default. It must have rows in the fit, and cannot be `(missing)`.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
 t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
                     penalty = c("lasso", "none"), weight = 1, base = NULL) {
-  monotone <- match.arg(monotone)
-  penalty <- match.arg(penalty)
+  monotone <- act_check_choice(monotone, c("none", "increasing", "decreasing"), "monotone")
+  penalty <- act_check_choice(penalty, c("lasso", "none"), "penalty")
   structure(list(kind = "fused", f = substitute(f), monotone = monotone,
-                 penalty = penalty, weight = weight, base = base),
+                 penalty = penalty, weight = act_check_weight(weight),
+                 base = act_check_base(base)),
             class = "act_term")
 }
 
@@ -121,7 +136,8 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #' @param monotone `"none"` (default), `"increasing"` or `"decreasing"` on
 #'   the fitted curve (first differences of the coefficients bounded).
 #' @param penalty `"ridge"` (default) or `"none"`.
-#' @param weight penalty multiplier for the term.
+#' @param weight penalty multiplier for the term: one finite number >= 0,
+#'   0 leaving the term unpenalised.
 #' @param knots optional full knot vector passed to
 #'   `splines::splineDesign()`, finite and taken in sorted order; the default
 #'   places the boundary knots at the range of the fit's values and the
@@ -138,9 +154,10 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 t_spline <- function(x, df = 5, monotone = c("none", "increasing", "decreasing"),
                      penalty = c("ridge", "none"), weight = 1, knots = NULL,
                      na = c("error", "level")) {
-  monotone <- match.arg(monotone)
-  penalty <- match.arg(penalty)
-  na <- match.arg(na)
+  monotone <- act_check_choice(monotone, c("none", "increasing", "decreasing"), "monotone")
+  penalty <- act_check_choice(penalty, c("ridge", "none"), "penalty")
+  na <- act_check_choice(na, c("error", "level"), "na")
+  weight <- act_check_weight(weight)
   if (!is.numeric(df) || length(df) != 1 || !is.finite(df) || df < 4 ||
       df != trunc(df) || df > .Machine$integer.max)
     abort_data("df must be one integer >= 4")

@@ -18,9 +18,7 @@ act_key_hash <- function(key) {
 #' @return Integer fold ids in `1..k`; a pure function of the key.
 #' @export
 act_folds <- function(group, k = 10L) {
-  if (!is.numeric(k) || length(k) != 1 || !is.finite(k) || k < 2 || k != trunc(k))
-    abort_data("k must be one integer >= 2")
-  k <- as.integer(k)
+  k <- act_check_count(k, "k", 2L)
   if (length(group) == 0L) abort_data("group must not be empty")
   unname(vapply(as.character(group), function(s) as.integer(act_key_hash(s) %% k + 1), integer(1)))
 }
@@ -192,7 +190,7 @@ act_refit <- function(fit, data = NULL) {
   offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else
     act_eval(fit$call$offset, data, call_env, "the offset")
   weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
-    act_eval(fit$call$weights, data, call_env, "the weights")
+    act_prior_weights(act_eval(fit$call$weights, data, call_env, "the weights"), nrow(data))
   # The response and weights as the fit read them: a cbind() response's
   # trials in the weights (#59).
   resp <- act_response(act_eval(fit$formula[[2]], data, env, "the response"), weights,

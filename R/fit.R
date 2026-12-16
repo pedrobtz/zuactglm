@@ -30,9 +30,19 @@ act_parse_terms <- function(formula, env) {
       c(flatten(e[[2]]), flatten(e[[3]])) else list(e)
   }
   parts <- flatten(rhs)
+  ctors <- c("t_linear", "t_nominal", "t_inter", "t_fixed", "t_fused", "t_spline")
+  # A constructor written with the package's name, zuactglm::t_linear(x),
+  # is the constructor (#82).
+  head <- function(p) {
+    h <- p[[1]]
+    if (is.name(h)) return(as.character(h))
+    if (is.call(h) && length(h) == 3L && as.character(h[[1]]) %in% c("::", ":::") &&
+        identical(as.character(h[[2]]), "zuactglm"))
+      return(as.character(h[[3]]))
+    ""
+  }
   lapply(parts, function(p) {
-    if (!is.call(p) || !as.character(p[[1]]) %in%
-        c("t_linear", "t_nominal", "t_inter", "t_fixed", "t_fused", "t_spline"))
+    if (!is.call(p) || !head(p) %in% ctors)
       abort_data("each formula term must be a t_*() constructor")
     act_eval(p, NULL, env)
   })
@@ -138,6 +148,17 @@ act_merge_levels <- function(sets, ordered, name) {
     indeg <- indeg - tabulate(to[from == nxt], nbins = n)
   }
   all_lv[out]
+}
+
+# The prior weights as act_fit() and act_refit() read them: one finite,
+# non-negative number per row, as glm() refuses a negative weight (#82). A
+# row of weight 0 is dropped and counted (§6.2).
+act_prior_weights <- function(weights, n) {
+  if (!is.numeric(weights) || length(weights) != n || any(!is.finite(weights)) ||
+      any(weights < 0))
+    abort_data(paste("weights must be finite and non-negative, one per row;",
+                     "a row of weight 0 is dropped"))
+  weights
 }
 
 # The response and prior weights the engine reads, from the response as
@@ -841,6 +862,13 @@ act_term_groups <- function(tm, st, coef) {
 #' `cbind(successes, failures)` needs a binomial family and finite,
 #' non-negative counts.
 #'
+#' Each control is checked before the data is read: a value of the wrong
+#' type or length, `NA`, or outside its range (a count above
+#' `.Machine$integer.max` included) is refused with `zuactglm_error_data`.
+#' Counts written as doubles, `maxit = 50`, are taken as integers. The
+#' option `zuactglm.batch_size` (rows per accumulation batch, 4096 by
+#' default) is a whole number >= 1 too.
+#'
 #' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
 #' IRLS steps (`maxit`), coordinate-descent sweeps per inner step
 #' (`inner_maxit`), and the line search when no step lowers the penalised
@@ -875,36 +903,42 @@ act_term_groups <- function(tm, st, coef) {
 #'   same columns; a batch with others, or a source that fails, is refused
 #'   with `zuactglm_error_data`.
 #' @param offset offset on the link scale, e.g. `log(exposure)`.
-#' @param weights prior weights. Rows with zero weight or a non-finite offset
+#' @param weights prior weights, finite and non-negative: a negative or
+#'   non-finite weight is refused with `zuactglm_error_data`, as
+#'   [stats::glm()] refuses it. Rows with zero weight or a non-finite offset
 #'   are dropped and counted in the fit. For a binomial response
 #'   `cbind(successes, failures)` the trials multiply the prior weights, as
 #'   in [stats::glm()], so a row with no trials is dropped too.
-#' @param max_coef maximum number of coefficients, counted after empty
-#'   levels are removed, refused with `zuactglm_error_size` before any
-#'   allocation.
-#' @param lambda penalty level; 0 (default) is the unpenalised fit,
-#'   `"path"` fits the whole λ path, `"cv"` selects λ by grouped
-#'   cross-validation (needs `group`).
-#' @param maxit maximum IRLS iterations; non-convergence is
+#' @param max_coef maximum number of coefficients, a whole number >= 1,
+#'   counted after empty levels are removed; a larger model is refused with
+#'   `zuactglm_error_size` before any allocation.
+#' @param lambda penalty level, one finite number >= 0; 0 (default) is the
+#'   unpenalised fit, `"path"` fits the whole λ path, `"cv"` selects λ by
+#'   grouped cross-validation (needs `group`).
+#' @param maxit maximum IRLS iterations, a whole number >= 1;
+#'   non-convergence is `zuactglm_error_converge`.
+#' @param tol relative deviance change for convergence, a number > 0.
+#' @param inner_maxit maximum coordinate-descent sweeps per inner step, a
+#'   whole number >= 1; a step that has not met `inner_tol` by then is
 #'   `zuactglm_error_converge`.
-#' @param tol relative deviance change for convergence.
-#' @param inner_maxit maximum coordinate-descent sweeps per inner step; a
-#'   step that has not met `inner_tol` by then is `zuactglm_error_converge`.
 #'   The limit guards against a stalled solve rather than setting the
 #'   precision: correlated fused steps and spline columns need thousands of
 #'   sweeps, each costing O(K^2) for K coefficients.
-#' @param inner_tol coordinate-descent step tolerance: an inner step has
-#'   converged when no coefficient moves by more than this in a sweep.
-#' @param nlambda number of λ values on the path.
-#' @param lambda.min.ratio smallest λ as a fraction of λ_max on the path.
+#' @param inner_tol coordinate-descent step tolerance, a number > 0: an inner
+#'   step has converged when no coefficient moves by more than this in a
+#'   sweep.
+#' @param nlambda number of λ values on the path, a whole number >= 1.
+#' @param lambda.min.ratio smallest λ as a fraction of λ_max on the path, in
+#'   (0, 1).
 #' @param group group key for `lambda = "cv"`; all rows of a group land in
 #'   one fold ([act_folds()]).
-#' @param k number of folds for `lambda = "cv"`. Every fold must hold kept
-#'   rows: a group key with too few groups for `k` folds, which leaves a fold
-#'   empty, is refused with `zuactglm_error_data`.
+#' @param k number of folds for `lambda = "cv"`, a whole number >= 2. Every
+#'   fold must hold kept rows: a group key with too few groups for `k` folds,
+#'   which leaves a fold empty, is refused with `zuactglm_error_data`.
 #' @param rule `"min"` (default) picks the λ with minimum out-of-fold
 #'   deviance, `"1se"` the largest within one standard error.
-#' @param start optional starting coefficient vector (warm start).
+#' @param start optional starting coefficient vector (warm start), finite,
+#'   one value per coefficient.
 #' @param threads worker threads for the C accumulation (D14); defaults to
 #'   the option `zuactglm.threads`, else the OpenMP maximum capped by
 #'   `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children. Results
@@ -926,7 +960,29 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     group = NULL, k = 10L, rule = c("min", "1se"), start = NULL,
                     threads = NULL) {
   family <- act_family(family)
-  rule <- match.arg(rule)
+  # The controls, checked before anything is read (#82); a count written as
+  # a double is its integer.
+  if (!inherits(formula, "formula") || length(formula) != 3L)
+    abort_data("formula must be a two-sided formula, response ~ terms")
+  rule <- act_check_choice(rule, c("min", "1se"), "rule")
+  maxit <- act_check_count(maxit, "maxit")
+  inner_maxit <- act_check_count(inner_maxit, "inner_maxit")
+  max_coef <- act_check_count(max_coef, "max_coef")
+  nlambda <- act_check_count(nlambda, "nlambda")
+  k <- act_check_count(k, "k", 2L)
+  tol <- act_check_real(tol, "tol", "> 0", 0, lower_open = TRUE)
+  inner_tol <- act_check_real(inner_tol, "inner_tol", "> 0", 0, lower_open = TRUE)
+  lambda.min.ratio <- act_check_real(lambda.min.ratio, "lambda.min.ratio", "in (0, 1)", 0, 1,
+                                     lower_open = TRUE, upper_open = TRUE)
+  lambda_scalar <- is.numeric(lambda) && length(lambda) == 1L
+  if (!lambda_scalar && !(is.character(lambda) && length(lambda) == 1L &&
+                          lambda %in% c("path", "cv")))
+    abort_data("lambda must be one non-negative number, \"path\" or \"cv\"")
+  if (lambda_scalar) lambda <- act_check_real(lambda, "lambda", ">= 0", 0)
+  if (!is.null(start) && (!is.numeric(start) || any(!is.finite(start))))
+    abort_data("start must be a vector of finite numbers, one per coefficient")
+  batch_size <- act_check_count(getOption("zuactglm.batch_size", 4096L),
+                                "the option zuactglm.batch_size")
   if (is.function(data)) data <- act_collect_batches(data)
   if (!is.data.frame(data)) abort_data("data must be a data frame or a function yielding batches")
   # The terms and the response are evaluated in the formula's environment,
@@ -949,9 +1005,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   if (is.null(weights_call)) {
     weights <- rep(1, n)
   } else {
-    weights <- act_eval(weights_call, data, caller, "the weights")
-    if (!is.numeric(weights) || length(weights) != n || anyNA(weights))
-      abort_data("weights must be numeric, one per row")
+    weights <- act_prior_weights(act_eval(weights_call, data, caller, "the weights"), n)
   }
   # A cbind() response's trials are multiplied into the prior weights (#59).
   resp <- act_response(y, weights, family)
@@ -963,16 +1017,10 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
     if (length(g) != n) abort_data("group must be one key per row")
     g
   }
-  lambda_scalar <- is.numeric(lambda) && length(lambda) == 1L
-  if (!lambda_scalar && !lambda %in% c("path", "cv"))
-    abort_data("lambda must be a non-negative number, \"path\" or \"cv\"")
-  if (lambda_scalar && (!is.finite(lambda) || lambda < 0))
-    abort_data("lambda must be a non-negative number, \"path\" or \"cv\"")
 
   # A Tweedie power of NULL is chosen by profile likelihood over a grid on
   # (1, 2); the grid and the chosen value are stored in the fit (D9).
   tweedie <- NULL
-  batch_size <- getOption("zuactglm.batch_size", 4096L)
   if (identical(family$family, "Tweedie") && is.null(family$power)) {
     grid <- seq(1.1, 1.9, by = 0.1)
     lls <- vapply(grid, function(p) {

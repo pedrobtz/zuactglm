@@ -17,7 +17,8 @@ t_linear(
 
 \item{penalty}{\code{"none"}, \code{"lasso"} or \code{"ridge"}.}
 
-\item{weight}{penalty multiplier for the term.}
+\item{weight}{penalty multiplier for the term: one finite number >= 0,
+0 leaving the term unpenalised.}
 
 \item{na}{\code{"error"} (default) refuses missing values; \code{"level"} adds an
 indicator column for them when the fit's data has one, priced for every

@@ -51,48 +51,54 @@ with \code{zuactglm_error_data}.}
 
 \item{offset}{offset on the link scale, e.g. \code{log(exposure)}.}
 
-\item{weights}{prior weights. Rows with zero weight or a non-finite offset
+\item{weights}{prior weights, finite and non-negative: a negative or
+non-finite weight is refused with \code{zuactglm_error_data}, as
+\code{\link[stats:glm]{stats::glm()}} refuses it. Rows with zero weight or a non-finite offset
 are dropped and counted in the fit. For a binomial response
 \code{cbind(successes, failures)} the trials multiply the prior weights, as
 in \code{\link[stats:glm]{stats::glm()}}, so a row with no trials is dropped too.}
 
-\item{max_coef}{maximum number of coefficients, counted after empty
-levels are removed, refused with \code{zuactglm_error_size} before any
-allocation.}
+\item{max_coef}{maximum number of coefficients, a whole number >= 1,
+counted after empty levels are removed; a larger model is refused with
+\code{zuactglm_error_size} before any allocation.}
 
-\item{lambda}{penalty level; 0 (default) is the unpenalised fit,
-\code{"path"} fits the whole λ path, \code{"cv"} selects λ by grouped
-cross-validation (needs \code{group}).}
+\item{lambda}{penalty level, one finite number >= 0; 0 (default) is the
+unpenalised fit, \code{"path"} fits the whole λ path, \code{"cv"} selects λ by
+grouped cross-validation (needs \code{group}).}
 
-\item{maxit}{maximum IRLS iterations; non-convergence is
-\code{zuactglm_error_converge}.}
+\item{maxit}{maximum IRLS iterations, a whole number >= 1;
+non-convergence is \code{zuactglm_error_converge}.}
 
-\item{tol}{relative deviance change for convergence.}
+\item{tol}{relative deviance change for convergence, a number > 0.}
 
-\item{inner_maxit}{maximum coordinate-descent sweeps per inner step; a
-step that has not met \code{inner_tol} by then is \code{zuactglm_error_converge}.
+\item{inner_maxit}{maximum coordinate-descent sweeps per inner step, a
+whole number >= 1; a step that has not met \code{inner_tol} by then is
+\code{zuactglm_error_converge}.
 The limit guards against a stalled solve rather than setting the
 precision: correlated fused steps and spline columns need thousands of
 sweeps, each costing O(K^2) for K coefficients.}
 
-\item{inner_tol}{coordinate-descent step tolerance: an inner step has
-converged when no coefficient moves by more than this in a sweep.}
+\item{inner_tol}{coordinate-descent step tolerance, a number > 0: an inner
+step has converged when no coefficient moves by more than this in a
+sweep.}
 
-\item{nlambda}{number of λ values on the path.}
+\item{nlambda}{number of λ values on the path, a whole number >= 1.}
 
-\item{lambda.min.ratio}{smallest λ as a fraction of λ_max on the path.}
+\item{lambda.min.ratio}{smallest λ as a fraction of λ_max on the path, in
+(0, 1).}
 
 \item{group}{group key for \code{lambda = "cv"}; all rows of a group land in
 one fold (\code{\link[=act_folds]{act_folds()}}).}
 
-\item{k}{number of folds for \code{lambda = "cv"}. Every fold must hold kept
-rows: a group key with too few groups for \code{k} folds, which leaves a fold
-empty, is refused with \code{zuactglm_error_data}.}
+\item{k}{number of folds for \code{lambda = "cv"}, a whole number >= 2. Every
+fold must hold kept rows: a group key with too few groups for \code{k} folds,
+which leaves a fold empty, is refused with \code{zuactglm_error_data}.}
 
 \item{rule}{\code{"min"} (default) picks the λ with minimum out-of-fold
 deviance, \code{"1se"} the largest within one standard error.}
 
-\item{start}{optional starting coefficient vector (warm start).}
+\item{start}{optional starting coefficient vector (warm start), finite,
+one value per coefficient.}
 
 \item{threads}{worker threads for the C accumulation (D14); defaults to
 the option \code{zuactglm.threads}, else the OpenMP maximum capped by
@@ -153,6 +159,13 @@ a negative amount for \code{\link[=act_tweedie]{act_tweedie()}}, or a response a
 start from, is refused with \code{zuactglm_error_data}. A two-column response
 \code{cbind(successes, failures)} needs a binomial family and finite,
 non-negative counts.
+
+Each control is checked before the data is read: a value of the wrong
+type or length, \code{NA}, or outside its range (a count above
+\code{.Machine$integer.max} included) is refused with \code{zuactglm_error_data}.
+Counts written as doubles, \code{maxit = 50}, are taken as integers. The
+option \code{zuactglm.batch_size} (rows per accumulation batch, 4096 by
+default) is a whole number >= 1 too.
 
 Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
 IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step

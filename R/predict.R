@@ -22,7 +22,7 @@
 #' @return Numeric vector of predictions, one per row of `newdata`.
 #' @export
 predict.act_fit <- function(object, newdata, type = c("link", "response", "relativity"), ...) {
-  type <- match.arg(type)
+  type <- act_check_choice(type, c("link", "response", "relativity"), "type")
   if (!is.data.frame(newdata)) abort_data("newdata must be a data frame")
   n <- nrow(newdata)
   # The terms are evaluated in the formula's environment, as in the fit (#75).

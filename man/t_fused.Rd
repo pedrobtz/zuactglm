@@ -22,7 +22,8 @@ Missing values become a \code{(missing)} level.}
 
 \item{penalty}{\code{"lasso"} (default) or \code{"none"}.}
 
-\item{weight}{penalty multiplier for the term.}
+\item{weight}{penalty multiplier for the term: one finite number >= 0,
+0 leaving the term unpenalised.}
 
 \item{base}{base level; the most-exposed level other than \code{(missing)} by
 default. It must have rows in the fit, and cannot be \code{(missing)}.}

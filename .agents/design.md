@@ -364,7 +364,8 @@ the chosen value stored in the fit (D9).
 
 `offset` is on the link scale, so exposure enters as `log(exposure)`;
 `weights` are prior weights. Rows with zero exposure or zero weight are
-dropped and counted in the fit's summary, never silently. A declared
+dropped and counted in the fit's summary, never silently. A negative or
+non-finite weight is `zuactglm_error_data`, as `glm()` refuses it (D41). A declared
 factor level left with no rows stays in the fit and is priced as another
 level by a fixed rule, listed in the fit like the dropped rows (D25).
 
@@ -1054,6 +1055,25 @@ Marked **(M)** when the maintainer decided it in the conversation and
   data error names the term, where a singular Hessian or a silent zero
   coefficient would not; and a column the fold lacks but the data has is a
   gap of the fold, not of the data.
+- **D41 (C, 2026-12-16).** Prior weights and the controls (#82, amends
+  §6.2). A negative or non-finite prior weight is `zuactglm_error_data`, in
+  `act_fit()` and when `act_refit()` reads the weights again, as `glm()`
+  refuses a negative weight; a weight of 0 still drops its row, counted
+  (§6.2). Every control of `act_fit()` is checked before the data is read,
+  with `zuactglm_error_data` naming it: the counts `maxit`, `inner_maxit`,
+  `max_coef`, `nlambda` (each from 1), `k` (from 2), `threads` and the
+  option `zuactglm.batch_size` are whole numbers up to
+  `.Machine$integer.max`, stored as integers; `tol` and `inner_tol` are
+  finite and > 0; `lambda.min.ratio` is in (0, 1); `lambda` is one finite
+  number ≥ 0, `"path"` or `"cv"`; `start` is finite; `rule` and the term
+  constructors' choices are taken as `match.arg()` takes them, partial
+  matches included; a term's `weight` is one finite number ≥ 0, 0 leaving
+  it unpenalised (§6.4); a `base` is one level name. A constructor may be
+  written `zuactglm::t_linear()`. Reason: a negative weight is an error in
+  the data that dropping hid, and an infinite one was dropped the same way;
+  a count written as a double failed inside the C solver, `nlambda = 2.5`
+  gave a path of three λ values and two columns, `lambda.min.ratio = 2` an
+  increasing grid, and strings compared as numbers.
 
 ## 14. Later versions, in the order they are expected
 

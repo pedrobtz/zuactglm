@@ -534,6 +534,11 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     # A fold with no kept rows would enter the CV mean and its standard
     # error as a zero deviance, so every one of the k folds must have rows
     # (D39, #70).
+    groups <- length(unique(group[keep]))
+    if (groups < k)
+      abort_data(sprintf(paste(
+        "k = %d cross-validation folds leave a fold with no rows: the group key has %d",
+        "kept groups; use a smaller k"), k, groups))
     empty <- setdiff(seq_len(k), folds)
     if (length(empty))
       abort_data(sprintf(paste(

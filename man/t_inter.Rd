@@ -10,9 +10,11 @@ t_inter(f, g, penalty = "none", weight = 1)
 \item{f, g}{factors, evaluated in \code{data}. Missing values become a
 \code{(missing)} level.}
 
-\item{penalty}{\code{"none"} in v0.1.0's unpenalised path.}
+\item{penalty}{\code{"none"} (default), \code{"lasso"} or \code{"ridge"}, towards the
+base.}
 
-\item{weight}{penalty multiplier for the term.}
+\item{weight}{penalty multiplier for the term: one finite number >= 0,
+0 leaving the term unpenalised.}
 }
 \value{
 An \code{act_term} object for use inside \code{act_fit()} formulas.

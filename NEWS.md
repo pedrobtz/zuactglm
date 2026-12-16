@@ -5,13 +5,15 @@ Initial release.
 * `act_fit()` fits penalised generalised linear models for claim frequency,
   severity and pure premium: the `stats` families and `act_tweedie(power)`
   (`act_tweedie(NULL)` chooses the power by profile likelihood), with offsets
-  and weights. Rows with zero exposure or weight are dropped and counted, a
+  and weights. Rows with zero exposure or weight are dropped and counted (a
+  negative or non-finite weight is refused, as `glm()` refuses it), a
   missing factor value becomes a `(missing)` level, a missing numeric value
   gets an indicator with `na = "level"`, and a model too large for
   `max_coef` is refused with `zuactglm_error_size` before any allocation.
   Unpenalised fits match `stats::glm()`, halving as it does a step that
   leaves the family's domain; a term column that is zero on every kept row
-  is refused with `zuactglm_error_data`.
+  is refused with `zuactglm_error_data`, as is any control or term argument
+  of the wrong type or outside its range.
 * Terms are built with `t_linear()`, `t_nominal()`, `t_fused()`, `t_spline()`,
   `t_inter()` and `t_fixed()`. A `t_fused()` term merges adjacent levels of an
   ordered factor, optionally monotone; `t_nominal()` merges levels with the
