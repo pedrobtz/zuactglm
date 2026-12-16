@@ -1019,6 +1019,16 @@ Marked **(M)** when the maintainer decided it in the conversation and
   and `act_tariff()` of the refit's `fit` give a row per raw level, the
   tables of the fit it came from (byte-identical when no bound binds in the
   refit). They used to give a row per group, labelled by its number.
+- **D39 (C, 2026-12-16).** Empty cross-validation folds (#70). With
+  `lambda = "cv"` every one of the k folds of the kept rows' group keys must
+  hold rows; a fold with none is `zuactglm_error_data`, naming the empty
+  folds and asking for a smaller k. Folds are not dropped. Reason: an empty
+  fold fitted on every row and entered the CV mean and its standard error as
+  a zero deviance, so the curve was biased and `rule = "1se"` could choose
+  the null model; dropping such folds would make the fit's k differ from the
+  k asked for and from the k it stores for a later bootstrap (§6.5), while a
+  group hash leaves a fold empty only when there are few groups per fold, too
+  few for cross-validation to choose λ well.
 
 ## 14. Later versions, in the order they are expected
 

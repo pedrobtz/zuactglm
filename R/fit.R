@@ -891,7 +891,9 @@ act_term_groups <- function(tm, st, coef) {
 #' @param lambda.min.ratio smallest λ as a fraction of λ_max on the path.
 #' @param group group key for `lambda = "cv"`; all rows of a group land in
 #'   one fold ([act_folds()]).
-#' @param k number of folds for `lambda = "cv"`.
+#' @param k number of folds for `lambda = "cv"`. Every fold must hold kept
+#'   rows: a group key with too few groups for `k` folds, which leaves a fold
+#'   empty, is refused with `zuactglm_error_data`.
 #' @param rule `"min"` (default) picks the λ with minimum out-of-fold
 #'   deviance, `"1se"` the largest within one standard error.
 #' @param start optional starting coefficient vector (warm start).

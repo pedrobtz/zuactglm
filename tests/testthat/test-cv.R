@@ -52,3 +52,34 @@ test_that("lambda = \"cv\" without a group is refused", {
                        offset = log(exposure), data = d, lambda = "cv"),
                class = "zuactglm_error_data")
 })
+
+test_that("a cross-validation fold with no kept rows is refused (#70)", {
+  withr::local_seed(14)
+  n <- 600L
+  d <- data.frame(id = rep(1:6, each = 100L), x = rnorm(n))
+  d$y <- rpois(n, exp(0.3 * d$x))
+  form <- y ~ t_linear(x, penalty = "lasso")
+  # The issue's reproduction: six groups in ten folds leave four folds empty,
+  # whose zero deviances entered the CV mean and its standard error.
+  expect_error(act_fit(form, poisson(), data = d, lambda = "cv", group = id, k = 10L,
+                       nlambda = 5L),
+               class = "zuactglm_error_data", regexp = "no rows")
+  # Straddled over k: a fit runs exactly when every one of the k folds of the
+  # six keys has rows, and its CV table then has k folds.
+  for (k in 2:8) {
+    full <- length(unique(act_folds(1:6, k))) == k
+    call <- function() act_fit(form, poisson(), data = d, lambda = "cv", group = id,
+                               k = k, nlambda = 5L)
+    if (full) {
+      expect_identical(ncol(call()$cv$fold), k)
+    } else {
+      expect_error(call(), class = "zuactglm_error_data", regexp = "no rows")
+    }
+  }
+  # A fold whose rows are all dropped (zero weight) has no kept rows either.
+  folds <- act_folds(d$id, 2L)
+  d$w <- ifelse(folds == 1L, 0, 1)
+  expect_error(act_fit(form, poisson(), data = d, weights = w, lambda = "cv", group = id,
+                       k = 2L, nlambda = 5L),
+               class = "zuactglm_error_data", regexp = "no rows")
+})

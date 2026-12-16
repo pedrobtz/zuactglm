@@ -85,7 +85,9 @@ converged when no coefficient moves by more than this in a sweep.}
 \item{group}{group key for \code{lambda = "cv"}; all rows of a group land in
 one fold (\code{\link[=act_folds]{act_folds()}}).}
 
-\item{k}{number of folds for \code{lambda = "cv"}.}
+\item{k}{number of folds for \code{lambda = "cv"}. Every fold must hold kept
+rows: a group key with too few groups for \code{k} folds, which leaves a fold
+empty, is refused with \code{zuactglm_error_data}.}
 
 \item{rule}{\code{"min"} (default) picks the λ with minimum out-of-fold
 deviance, \code{"1se"} the largest within one standard error.}

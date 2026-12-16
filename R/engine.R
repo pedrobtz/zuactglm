@@ -486,7 +486,16 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   cv_tab <- NULL
   if (lambda == "cv") {
     folds <- act_folds(group[keep], k)
-    if (length(unique(folds)) < 2L) abort_data("the group key gives fewer than two folds")
+    # A fold with no kept rows would enter the CV mean and its standard
+    # error as a zero deviance, so every one of the k folds must have rows
+    # (D39, #70).
+    empty <- setdiff(seq_len(k), folds)
+    if (length(empty))
+      abort_data(sprintf(paste(
+        "cross-validation fold%s %s of k = %d %s no rows: the group key has too few",
+        "kept groups for %d folds; use a smaller k"),
+        if (length(empty) > 1L) "s" else "", paste(empty, collapse = ", "), k,
+        if (length(empty) > 1L) "have" else "has", k))
     dev_mat <- matrix(0, nlambda, k)
     for (f in seq_len(k)) {
       tr <- which(folds != f); va <- which(folds == f)
