@@ -157,3 +157,56 @@ test_that("the coefficient hash is FNV-1a-64, checked on published vectors (#28)
   expect_identical(act_coef_hash(x), hash_coef_vec(x))
   expect_false(act_coef_hash(x) == act_coef_hash(rev(x))) # order matters
 })
+
+test_that("act_tariff refuses what the tables cannot price (#26)", {
+  withr::local_seed(6)
+  n <- 400L
+  d <- data.frame(a = factor(sample(c("p", "q", "r"), n, TRUE)),
+                  b = factor(sample(c("u", "v"), n, TRUE)),
+                  x = rnorm(n), exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, 0.3 * d$exposure)
+  d$yy <- 5 + d$x + rnorm(n)
+  refused <- list(
+    linear = act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
+                     offset = log(exposure), data = d, lambda = 0),
+    spline = act_fit(y ~ t_nominal(a) + t_spline(x), family = poisson(),
+                     offset = log(exposure), data = d, lambda = 0),
+    inter = act_fit(y ~ t_nominal(a) + t_inter(a, b), family = poisson(),
+                    offset = log(exposure), data = d, lambda = 0),
+    identity = act_fit(yy ~ t_nominal(a), family = gaussian(), data = d, lambda = 0)
+  )
+  for (nm in names(refused)) {
+    dir <- tempfile("tariff")
+    expect_error(act_tariff(refused[[nm]], dir), class = "zuactglm_error_data", label = nm)
+    expect_false(dir.exists(dir), label = nm) # nothing written
+  }
+})
+
+test_that("pricing from the tables of nominal and fused terms equals predict() (#26)", {
+  d <- fused_midbase_fixture()
+  withr::local_seed(2)
+  d$b <- factor(sample(c("u", "v", "w"), nrow(d), TRUE, prob = c(.5, .25, .25)))
+  eff <- c(a = 0.8, b = 0, c = 0, d = 0.4, e = 0.8)
+  d$y <- rpois(nrow(d), 0.3 * d$exposure * exp(eff[as.character(d$f)] + 0.5 * (d$b == "w")))
+  fit <- act_fit(y ~ t_fused(f) + t_nominal(b, penalty = "lasso"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 20)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
+  tf <- utils::read.csv(file.path(dir, "tariff_f.csv"))
+  tb <- utils::read.csv(file.path(dir, "tariff_b.csv"))
+  rate <- base * tf$relativity[match(as.character(d$f), tf$level)] *
+    tb$relativity[match(as.character(d$b), tb$level)]
+  # oracle: glm() on the selected structure, fused groups collapsed and the
+  # lasso-zeroed level of b merged with its base
+  g <- act_groups(fit)[[1]]
+  d$fg <- stats::relevel(factor(g$group[match(as.character(d$f), g$level)]),
+                         ref = as.character(g$group[g$type == "base"]))
+  zero <- setdiff(levels(d$b), fit$structure[[2]]$base)
+  zero <- zero[abs(fit$coefficients[paste0("b ", zero)]) <= 1e-8]
+  d$b2 <- as.character(d$b)
+  d$b2[d$b2 %in% zero] <- fit$structure[[2]]$base
+  d$b2 <- stats::relevel(factor(d$b2), ref = fit$structure[[2]]$base)
+  ref <- glm(y ~ fg + b2, family = poisson(), offset = log(exposure), data = d)
+  expect_equal(rate, unname(fitted(ref)) / d$exposure, tolerance = 1e-8)
+})

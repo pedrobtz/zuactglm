@@ -8,7 +8,7 @@ act_call_env <- function(fit) if (is.null(fit$call_env)) globalenv() else fit$ca
 # Variable name of term i of a fit.
 act_term_var <- function(fit, i) {
   tm <- fit$terms[[i]]
-  deparse(if (tm$kind %in% c("nominal", "fused", "inter")) tm$f else tm$x)
+  deparse(if (tm$kind %in% c("nominal", "fused", "inter", "fixed")) tm$f else tm$x)
 }
 
 #' Relativities per level of a factor term
@@ -310,7 +310,9 @@ act_write_csv <- function(df, file) {
 #' coefficient vector. The tables and base rate come from the unpenalised
 #' refit on the selected structure (D5), so a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
-#' relativities. Files are UTF-8 whatever the session's locale; a level name
+#' relativities. That holds for a log link and factor terms only: a fit with
+#' another link, or with a surviving [t_linear()], [t_spline()], [t_inter()]
+#' or [t_fixed()] term, is refused. Files are UTF-8 whatever the session's locale; a level name
 #' with a control character is refused, as no CSV reader keeps it intact.
 #'
 #' @param fit an [act_fit()] object.
@@ -321,6 +323,19 @@ act_tariff <- function(fit, path) {
   if (!inherits(fit, "act_fit")) abort_data("act_tariff() needs an act_fit object")
   if (!is.character(path) || length(path) != 1L || !nzchar(path))
     abort_data("path must be one directory name")
+  # The tables price as base rate x product of relativities: true for a log
+  # link and level tables only, so anything else is refused, not half
+  # exported (#26). A term the lasso dropped is gone from the refit too.
+  if (!identical(fit$family$link, "log"))
+    abort_data(sprintf("a tariff needs a log link, not %s", fit$family$link))
+  for (i in seq_along(fit$terms)) {
+    tm <- fit$terms[[i]]
+    if (tm$kind %in% c("nominal", "fused")) next
+    nms <- act_term_coef_names(fit, i)
+    if (tm$kind != "fixed" && length(nms) && all(abs(fit$coefficients[nms]) <= 1e-8)) next
+    abort_data(sprintf("a tariff has level tables only; the %s term %s has none",
+                       tm$kind, act_term_var(fit, i)))
+  }
   rf <- act_refit(fit)
   base_rate <- fit$family$linkinv(rf$coefficients[["(Intercept)"]])
   factor_idx <- which(vapply(fit$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))

@@ -21,6 +21,10 @@
 * The tariff's coefficient hash is now FNV-1a-64 computed exactly, as
   documented, so a reviewer can reproduce it; the JSON names the algorithm
   (#28).
+* `act_tariff()` refuses a fit whose link is not log, or that keeps a
+  `t_linear()`, `t_spline()`, `t_inter()` or `t_fixed()` term, with
+  `zuactglm_error_data` before writing anything: the exported tables price
+  as base rate x product of relativities, which those fits break (#26).
 * `act_gini()` runs in O(n log n) time and O(n) memory instead of building
   n x n matrices, so it scores large holdouts (#29).
 * Pricing outputs and tariff export: `act_relativities(fit, term, interval =

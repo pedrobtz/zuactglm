@@ -24,6 +24,8 @@ weights), the base rate, the exported coefficients and a hash of the
 coefficient vector. The tables and base rate come from the unpenalised
 refit on the selected structure (D5), so a rating engine can reprice
 from the tables alone: rate = base rate x product of the term
-relativities. Files are UTF-8 whatever the session's locale; a level name
+relativities. That holds for a log link and factor terms only: a fit with
+another link, or with a surviving \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_spline]{t_spline()}}, \code{\link[=t_inter]{t_inter()}}
+or \code{\link[=t_fixed]{t_fixed()}} term, is refused. Files are UTF-8 whatever the session's locale; a level name
 with a control character is refused, as no CSV reader keeps it intact.
 }
