@@ -21,6 +21,7 @@ Suggests:
 Remotes: pedrobtz/zuarrow
 VignetteBuilder: knitr
 Encoding: UTF-8
+LazyData: true
 Language: en-GB
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1
