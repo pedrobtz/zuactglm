@@ -50,3 +50,7 @@ po/*~
 # Claude Code local settings
 .claude/settings.local.json
 src/Makevars
+
+# testthat failure snapshots of a local run
+tests/testthat/_problems/
+tests/testthat/testthat-problems.rds
