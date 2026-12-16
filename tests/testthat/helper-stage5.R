@@ -16,23 +16,46 @@ cv_fixture <- function(n = 300L, seed = 31L) {
   d
 }
 
-# Independent profile log-likelihood for the Tweedie mixture (D9), written
-# out in the test rather than shared with the package.
-tweedie_ll <- function(y, mu, p, w = rep(1, length(y))) {
-  phi <- sum(w * (y - mu)^2 / mu^p) / (length(y) - 1L)
-  a <- 1 / (2 - p); s <- phi * (2 - p)
+# Independent Tweedie log density (D9, #55): the compound Poisson-gamma
+# mixture with mean mu and dispersion phi, N ~ Poisson(mu^(2-p) / (phi (2-p)))
+# claims, each gamma with shape (2-p)/(p-1) and scale phi (p-1) mu^(p-1),
+# summed with R's own dpois() and dgamma() in logs over every claim count up
+# to J, so it shares no code and no truncation rule with the package. The
+# caller chooses J well above the series' largest term, near
+# y^(2-p) / (phi (2-p)).
+tweedie_logdens_ref <- function(y, mu, phi, p, J = 3000L) {
+  n <- length(y)
+  mu <- rep_len(mu, n)
+  phi <- rep_len(phi, n)
   lam <- mu^(2 - p) / (phi * (2 - p))
-  ll <- ifelse(y == 0, -lam, 0)
-  pos <- y > 0
-  if (any(pos)) {
-    js <- 1:200
-    for (i in which(pos)) {
-      t <- exp(js * log(lam[i]) - lam[i] - lgamma(js + 1) +
-                 (js * a - 1) * log(y[i]) - y[i] / s - js * a * log(s) - lgamma(js * a))
-      ll[i] <- log(sum(t))
-    }
-  }
-  sum(w * ll)
+  shape <- (2 - p) / (p - 1)
+  scale <- phi * (p - 1) * mu^(p - 1)
+  vapply(seq_len(n), function(i) {
+    if (y[i] == 0) return(dpois(0, lam[i], log = TRUE))
+    lt <- dpois(1:J, lam[i], log = TRUE) +
+      dgamma(y[i], shape = (1:J) * shape, scale = scale[i], log = TRUE)
+    m <- max(lt)
+    m + log(sum(exp(lt - m)))
+  }, numeric(1))
+}
+
+# Independent profile log-likelihood (D9): Pearson's dispersion with n - k
+# degrees of freedom, as summary.glm() takes it, and a prior weight w giving
+# a row the dispersion phi / w.
+tweedie_ll <- function(y, mu, p, k, w = rep(1, length(y))) {
+  phi <- sum(w * (y - mu)^2 / mu^p) / (length(y) - k)
+  sum(tweedie_logdens_ref(y, mu, phi / w, p))
+}
+
+# A compound Poisson-gamma sample: exactly Tweedie with mean mu, dispersion
+# phi and power p in (1, 2).
+rtweedie_cpg <- function(mu, phi, p) {
+  lam <- mu^(2 - p) / (phi * (2 - p))
+  shape <- (2 - p) / (p - 1)
+  scale <- phi * (p - 1) * mu^(p - 1)
+  N <- rpois(length(mu), lam)
+  vapply(seq_along(mu), function(i)
+    if (N[i] == 0) 0 else sum(rgamma(N[i], shape = shape, scale = scale[i])), numeric(1))
 }
 
 

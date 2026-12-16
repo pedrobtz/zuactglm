@@ -15,5 +15,10 @@ A family object in \code{stats::family} shape.
 \description{
 A Tweedie exponential dispersion model with fixed power \code{power} in
 (1, 2) and log link, as in \code{statmod::tweedie}. A \code{power} left \code{NULL} is
-estimated by profile likelihood over a grid on (1, 2) (D9).
+estimated by profile likelihood over a grid on (1, 2) (D9): at each
+power the fit's log-likelihood under the Tweedie density, the compound
+Poisson-gamma distribution with the fitted means, with the dispersion
+φ estimated by Pearson's statistic (a row of prior weight w has φ / w).
+The fit stores the grid, these log-likelihoods and the chosen power in
+\code{fit$tweedie}.
 }

@@ -39,31 +39,61 @@ act_path <- function(fit) {
             class = "act_path")
 }
 
-# Full Tweedie log-likelihood via the compound Poisson-gamma mixture, with
-# the dispersion profiled by Pearson's chi-square. Chooses the power when
-# act_tweedie(power = NULL) (D9). y, mu, weights are aligned kept rows.
-act_tweedie_profile_ll <- function(y, mu, p, weights) {
+# Log density of the Tweedie distribution with power p in (1, 2), mean mu
+# and dispersion phi, one value per row (#55). It is the compound
+# Poisson-gamma: N ~ Poisson(lambda) claims, lambda = mu^(2-p) / (phi (2-p)),
+# each gamma with shape alpha = (2-p)/(p-1) and scale tau = phi (p-1)
+# mu^(p-1). P(0) = exp(-lambda); for y > 0 the density is the series over
+# N = j >= 1, whose log terms j c - lgamma(j + 1) - lgamma(j alpha) (c free
+# of mu) are concave in j, with their largest near j = y^(2-p) / (phi (2-p))
+# (Dunn and Smyth 2005). The series is summed from there outward on each
+# side until a term is below e^-40 of that one, relative to it, so no term
+# underflows and the window follows the data.
+act_tweedie_logdens <- function(y, mu, phi, p) {
+  n <- length(y)
+  mu <- rep_len(mu, n)
+  phi <- rep_len(phi, n)
+  lam <- mu^(2 - p) / (phi * (2 - p))
+  alpha <- (2 - p) / (p - 1)
+  tau <- phi * (p - 1) * mu^(p - 1)
+  out <- -lam
+  i <- which(y > 0)
+  if (!length(i)) return(out)
+  yi <- y[i]
+  cc <- log(lam[i]) + alpha * log(yi / tau[i])
+  lw <- function(j, c) j * c - lgamma(j + 1) - lgamma(j * alpha)
+  jm <- pmax(1, round(yi^(2 - p) / (phi[i] * (2 - p))))
+  top <- lw(jm, cc)
+  s <- rep(1, length(i)) # the terms over the top one's, the top one itself first
+  for (dir in c(1, -1)) {
+    act <- seq_along(i)
+    k <- 1
+    repeat {
+      j <- jm[act] + dir * k
+      act <- act[j >= 1]
+      j <- j[j >= 1]
+      if (!length(act)) break
+      t <- lw(j, cc[act]) - top[act]
+      s[act] <- s[act] + exp(t)
+      act <- act[t > -40]
+      if (!length(act)) break
+      k <- k + 1
+    }
+  }
+  out[i] <- -lam[i] - log(yi) - yi / tau[i] + top + log(s)
+  out
+}
+
+# The Tweedie log-likelihood at power p, the dispersion profiled by
+# Pearson's statistic with n - k degrees of freedom for k coefficients, as
+# summary.glm() takes it. A prior weight w gives its row the dispersion
+# phi / w. Chooses the power when act_tweedie(power = NULL) (D9, #55).
+act_tweedie_profile_ll <- function(y, mu, p, weights, k) {
   w <- if (is.null(weights)) rep(1, length(y)) else weights
   keep <- is.finite(w) & w > 0
   y <- y[keep]; mu <- mu[keep]; w <- w[keep]
-  phi <- sum(w * (y - mu)^2 / mu^p) / (length(y) - 1L) # df per fitted mean approx
-  a <- 1 / (2 - p)
-  s <- phi * (2 - p)
-  lam <- mu^(2 - p) / (phi * (2 - p))
-  ll <- numeric(length(y))
-  zero <- y == 0
-  ll[zero] <- -lam[zero]
-  if (any(!zero)) {
-    yp <- y[!zero]; lamv <- lam[!zero]
-    J <- 200L
-    js <- seq_len(J)
-    lpois <- outer(js, lamv, function(j, l) j * log(l) - l - lgamma(j + 1))
-    for (i in seq_along(yp)) {
-      lgam <- (js * a - 1) * log(yp[i]) - yp[i] / s - js * a * log(s) - lgamma(js * a)
-      ll[!zero][i] <- log(sum(exp(lpois[, i] + lgam)))
-    }
-  }
-  sum(w * ll)
+  phi <- sum(w * (y - mu)^2 / mu^p) / (length(y) - k)
+  sum(act_tweedie_logdens(y, mu, phi / w, p))
 }
 
 #' Refit on the selected structure

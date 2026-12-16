@@ -631,7 +631,7 @@ Marked **(M)** when the maintainer decided it in the conversation and
   from an intercept-only IRLS (gaussian: the prior weights exactly) and
   stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
   penalty is on the standardised coefficient (§6.4, D10).
-- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9).
+- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55).
 - **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
   (data frames rbind-ed, zuarrow stream handles converted with
   `zuarrow::arrow_to_r`) and run through the same engine as in-memory data —
@@ -923,6 +923,24 @@ Marked **(M)** when the maintainer decided it in the conversation and
   extrapolation from it (coefficients near ±42, a ridge fit that did not
   converge in 100 000 sweeps), and an indicator with no kept rows was an
   all-zero column, so the Hessian was singular.
+- **D34 (C, 2026-12-16).** The Tweedie profile likelihood (D9, #55).
+  `fit$tweedie$loglik` is the log-likelihood under the Tweedie density
+  with mean μ: the compound Poisson–gamma with N ~ Poisson(λ) claims,
+  λ = μ^(2−p)/(φ(2−p)), each gamma with shape (2−p)/(p−1) and scale
+  φ(p−1)μ^(p−1), and P(0) = e^(−λ). A row of prior weight w has the
+  dispersion φ/w. φ is Pearson's statistic over n − k degrees of freedom
+  for k coefficients, as `summary.glm()` takes it (it was n − 1). The
+  series over the claim count is summed in logs from its largest term,
+  near j = y^(2−p)/(φ(2−p)) (Dunn and Smyth 2005), outward on each side
+  until a term is below e^(−40) of that one; its log terms are concave in
+  j, so nothing beyond is larger. Reason: each claim had a gamma with
+  shape 1/(2−p) and scale φ(2−p), free of μ, so the density's mean was
+  μ^(2−p)/(2−p) and data simulated at p = 1.5 chose 1.4; a prior weight
+  multiplied the log-density rather than dividing the dispersion; and 200
+  terms summed outside logs underflowed to −Inf on claim amounts. The
+  test oracle had copied the formula; it is now the distribution's
+  moments, a `dpois()`/`dgamma()` series in the tests, and
+  `mgcv::ldTweedie()` at statmod's fits in tools/compare/tweedie.R.
 
 ## 14. Later versions, in the order they are expected
 

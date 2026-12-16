@@ -801,7 +801,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
       # offset (#43).
       enc <- act_encode(f$terms, f$structure, data, env, rep(0, n), rep(1, n))
       mu <- f$family$linkinv(act_eta(enc, f$coefficients, rep(0, n)) + offset)
-      act_tweedie_profile_ll(y, mu, p, weights)
+      act_tweedie_profile_ll(y, mu, p, weights, length(f$coefficients))
     }, numeric(1))
     best <- grid[which.max(lls)]
     tweedie <- list(power = best, grid = grid, loglik = lls)

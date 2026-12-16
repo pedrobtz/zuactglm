@@ -48,25 +48,81 @@ test_that("act_path returns the stored path", {
 })
 
 test_that("Tweedie power = NULL picks the grid's profile-likelihood maximum", {
-  set.seed(9)
+  withr::local_seed(9)
   n <- 300
   x <- rnorm(n)
-  p0 <- 1.5
-  mu0 <- exp(0.3 + 0.4 * x)
-  lam0 <- mu0^(2 - p0) / (2 - p0)
-  y <- vapply(lam0, function(l) sum(rgamma(rpois(1, l), shape = 1 / (2 - p0), scale = 2 - p0)),
-              numeric(1))
-  d <- data.frame(y = y, x = x)
+  d <- data.frame(y = rtweedie_cpg(exp(0.3 + 0.4 * x), 1, 1.5), x = x)
   fit <- act_fit(y ~ t_linear(x), family = act_tweedie(NULL), data = d)
   grid <- seq(1.1, 1.9, by = 0.1)
   expect_equal(fit$tweedie$grid, grid)
   lls <- vapply(grid, function(p) {
     f <- act_fit(y ~ t_linear(x), family = act_tweedie(p), data = d)
-    tweedie_ll(y, predict(f, d, type = "response"), p)
+    tweedie_ll(d$y, predict(f, d, type = "response"), p, k = 2L)
   }, numeric(1))
   expect_equal(fit$tweedie$power, grid[which.max(lls)])
-  expect_equal(fit$tweedie$loglik, lls, tolerance = 1e-6)
+  expect_equal(fit$tweedie$loglik, lls, tolerance = 1e-10)
   expect_equal(fit$family$power, fit$tweedie$power)
+})
+
+test_that("the Tweedie density has mass 1, mean mu and variance phi mu^p (#55)", {
+  # The moments define the Tweedie distribution, so they check the density's
+  # parametrisation without any series: P(0) plus the integral of the
+  # density over y > 0 is 1, and the mean and variance are mu and phi mu^p.
+  dens <- function(y, mu, phi, p) exp(zuactglm:::act_tweedie_logdens(y, mu, phi, p))
+  int <- function(g) integrate(g, 0, 1, rel.tol = 1e-10, subdivisions = 1000L)$value +
+    integrate(g, 1, Inf, rel.tol = 1e-10, subdivisions = 1000L)$value
+  for (p in c(1.2, 1.5, 1.8)) for (mu in c(0.7, 3)) for (phi in c(0.5, 2)) {
+    p0 <- dens(0, mu, phi, p)
+    lab <- sprintf("p = %.1f, mu = %.1f, phi = %.1f", p, mu, phi)
+    expect_equal(p0, exp(-mu^(2 - p) / (phi * (2 - p))), tolerance = 1e-14, label = lab)
+    expect_equal(p0 + int(function(y) dens(y, mu, phi, p)), 1, tolerance = 1e-8, label = lab)
+    expect_equal(int(function(y) y * dens(y, mu, phi, p)), mu, tolerance = 1e-8, label = lab)
+    expect_equal(p0 * mu^2 + int(function(y) (y - mu)^2 * dens(y, mu, phi, p)), phi * mu^p,
+                 tolerance = 1e-8, label = lab)
+  }
+})
+
+test_that("the Tweedie log density equals the compound Poisson-gamma series (#55)", {
+  withr::local_seed(551)
+  # Amounts up to 5000, where the old series underflowed to -Inf, and powers
+  # near both ends of (1, 2).
+  y <- c(0, 1e-3, 0.5, 1, 3, 10, 100, 500, 5000, rexp(30, 0.05))
+  mu <- runif(length(y), 0.5, 5)
+  phi <- runif(length(y), 0.3, 3)
+  for (p in c(1.1, 1.3, 1.5, 1.7, 1.9)) {
+    # The reference sums every claim count up to four times the largest
+    # term's, past which the terms are negligible.
+    J <- ceiling(4 * max(y^(2 - p) / (phi * (2 - p)))) + 200L
+    ld <- zuactglm:::act_tweedie_logdens(y, mu, phi, p)
+    expect_true(all(is.finite(ld)))
+    expect_equal(ld, tweedie_logdens_ref(y, mu, phi, p, J = J), tolerance = 1e-12,
+                 label = sprintf("log density at p = %.1f", p))
+  }
+})
+
+test_that("the Tweedie profile likelihood gives a weighted row the dispersion phi / w (#55)", {
+  withr::local_seed(552)
+  n <- 400L
+  d <- data.frame(x = runif(n), w = runif(n, 0.5, 2))
+  mu <- exp(0.5 + d$x)
+  d$y <- rtweedie_cpg(mu, 2 / d$w, 1.5)
+  fit <- act_fit(y ~ t_linear(x), family = act_tweedie(NULL), weights = w, data = d)
+  lls <- vapply(fit$tweedie$grid, function(p) {
+    f <- act_fit(y ~ t_linear(x), family = act_tweedie(p), weights = w, data = d)
+    tweedie_ll(d$y, predict(f, d, type = "response"), p, k = 2L, w = d$w)
+  }, numeric(1))
+  expect_equal(fit$tweedie$loglik, lls, tolerance = 1e-10)
+  expect_equal(fit$tweedie$power, fit$tweedie$grid[which.max(lls)])
+})
+
+test_that("act_tweedie(NULL) recovers the power the data were simulated at (#55)", {
+  # The issue's reproduction: simulated at p = 1.5, the old profile chose 1.4.
+  withr::local_seed(1)
+  n <- 4000L
+  x <- runif(n)
+  d <- data.frame(y = rtweedie_cpg(exp(0.5 + x), 2, 1.5), x = x)
+  fit <- act_fit(y ~ t_linear(x), family = act_tweedie(NULL), data = d)
+  expect_equal(fit$tweedie$power, 1.5)
 })
 
 test_that("a fused term is fused at every λ of the path and in CV (#35)", {
