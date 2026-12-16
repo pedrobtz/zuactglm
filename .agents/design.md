@@ -311,12 +311,13 @@ Each constructor takes `penalty =` (`"lasso"`, `"ridge"`, a mix, or
 `"none"`) and `weight =` (its penalty's multiplier), so one variable can
 be left unpenalised while others are shrunk. `t_fixed()` covers filed
 or regulated factors that the model must respect but not estimate: it
-enters as an offset.
+enters as an offset, and `predict()` includes it (D29).
 
 `act_fit()` adds an implicit intercept column, as `glm()` does by default
 (decision 2026-12-11: the base rate lives in the intercept, and
 `predict.act_fit()` excludes the offset, giving rates per unit exposure,
-while `predict.glm()` re-evaluates the offset in `newdata`).
+while `predict.glm()` re-evaluates the offset in `newdata`; the `t_fixed()`
+relativities are not the offset, D29).
 
 ### 5.2 Fitting and selection
 
@@ -817,6 +818,17 @@ Marked **(M)** when the maintainer decided it in the conversation and
   with an arbitrary band, and forces it into the monotone order. smurf has
   no rule to copy: it drops NA rows, and `addNA()` makes the factor
   unordered.
+
+- **D29 (M, 2026-12-16).** `predict()` includes the `t_fixed()` relativities
+  in every type (#46). A `t_fixed()` term is a rating factor of the tariff
+  (filed or regulated), not exposure; only the call's `offset` is excluded.
+  `type = "response"` is the rate per unit exposure including the fixed
+  relativities, `"link"` includes `log(relativity)`, and `"relativity"` is the
+  response over `linkinv(intercept)`, so it includes the fixed factor's
+  relativity. `act_lift()` and `act_gini()` therefore rank by and predict
+  with the fixed relativities. Reason: a rate that left out a filed factor
+  would not be the tariff's rate, and the fit's score equations hold only
+  with the factor in.
 
 ## 14. Later versions, in the order they are expected
 

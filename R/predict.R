@@ -9,6 +9,11 @@
 #'   relativity scale is the response prediction divided by the base rate
 #'   `linkinv(intercept)`, so a rate is the base rate times the product of the
 #'   term relativities (§5.3).
+#'
+#'   The prediction is the rate per unit exposure: the call's `offset` is left
+#'   out, but a [t_fixed()] term is a rating factor of the tariff, so its
+#'   relativities are included in every type (`"link"` adds their logs,
+#'   `"relativity"` includes the fixed factor's relativity) (D29).
 #' @param ... unused.
 #' @return Numeric vector of predictions, one per row of `newdata`.
 #' @export
@@ -20,7 +25,7 @@ predict.act_fit <- function(object, newdata, type = c("link", "response", "relat
                     rep(0, n), rep(1, n))
   if (enc$k != length(object$coefficients))
     abort_data("newdata does not match the fit's terms")
-  eta <- act_eta(enc, object$coefficients, rep(0, n), include_fixed = FALSE)
+  eta <- act_eta(enc, object$coefficients, rep(0, n), include_fixed = TRUE)
   if (type == "link") return(eta)
   mu <- object$family$linkinv(eta)
   if (type == "response") return(mu)

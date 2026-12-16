@@ -17,7 +17,8 @@ values).}
 \value{
 An \code{act_term} object for use inside \code{act_fit()} formulas. Enters
 the model as an offset of \code{log(relativities)}, never as estimated
-columns, so it adds no coefficient and no penalty.
+columns, so it adds no coefficient and no penalty. \code{\link[=predict.act_fit]{predict.act_fit()}}
+includes its relativities, as they are a rating factor of the tariff.
 }
 \description{
 A fixed term: relativities set outside the model
