@@ -81,3 +81,19 @@ test_that("an intercept-only null fit that does not converge is zuactglm_error_c
   expect_equal(null$eta[1] - log(d$exposure[1]), log(sum(d$y) / sum(d$exposure)),
                tolerance = 1e-10)
 })
+
+test_that("an unpenalised fit on aliased columns is zuactglm_error_converge", {
+  d <- fit_fixture(200L, 39L)
+  d$x2 <- 2 * d$x
+  # glm() finds the same design rank-deficient and aliases x2.
+  g <- glm(y ~ a + x + x2, family = poisson(), offset = log(exposure), data = d)
+  expect_true(is.na(coef(g)[["x2"]]))
+  expect_error(act_fit(y ~ t_nominal(a) + t_linear(x) + t_linear(x2), family = poisson(),
+                       offset = log(exposure), data = d),
+               "not positive definite", class = "zuactglm_error_converge")
+  # A ridge penalty makes the same system positive definite.
+  fit <- act_fit(y ~ t_nominal(a) + t_linear(x, penalty = "ridge") +
+                   t_linear(x2, penalty = "ridge"),
+                 family = poisson(), offset = log(exposure), data = d, lambda = 1)
+  expect_kkt(fit)
+})

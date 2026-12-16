@@ -25,7 +25,9 @@ inner_oracle <- function(H, g, lasso, ridge, lo, hi) {
       s <- ifelse(st[free] == "pos", 1, -1)
       HF <- H[free, free, drop = FALSE]
       diag(HF) <- diag(HF) + ridge[free]
-      rhs <- g[free] - lasso[free] * s
+      # Coordinates held at a non-zero bound move to the right-hand side.
+      rhs <- g[free] - lasso[free] * s -
+        as.vector(H[free, -free, drop = FALSE] %*% beta[-free])
       beta[free] <- solve(HF, rhs)
       # pattern consistency: signs and bounds
       if (any(sign(beta[free]) != s) || any(beta[free] < lo[free]) ||

@@ -12,7 +12,11 @@ test_that("the inner solver equals the brute-force oracle on small problems", {
          lo = c(-1, -Inf, 0, -2, -Inf), hi = c(Inf, 2, Inf, Inf, 0.5)),
     # sign bounds with lasso
     list(g = c(-3, 2, 1, -1), la = c(0.5, 0.5, 0.3, 0.2), ri = c(0, 0, 0, 0),
-         lo = c(0, -Inf, 0, -Inf), hi = c(Inf, 0, Inf, 0))
+         lo = c(0, -Inf, 0, -Inf), hi = c(Inf, 0, Inf, 0)),
+    # non-zero bounds that bind while coupled free coordinates move: the
+    # oracle must carry the bound values to the free block's right-hand side
+    list(g = c(-200, 10, 5, 150), la = c(0, 0, 0.5, 0), ri = rep(0, 4),
+         lo = c(-1, -Inf, -Inf, -Inf), hi = c(Inf, Inf, Inf, 2))
   )
   for (i in seq_along(cases)) {
     c <- cases[[i]]
@@ -29,6 +33,8 @@ test_that("the inner solver equals the brute-force oracle on small problems", {
     expect_identical(out$beta == c$lo, ora$beta == c$lo, info = sprintf("case %d", i))
     expect_identical(out$beta == c$hi, ora$beta == c$hi, info = sprintf("case %d", i))
   }
+  # The last case holds both of its non-zero bounds.
+  expect_identical(out$beta[c(1L, 4L)], c(-1, 2))
 })
 
 test_that("penalty = \"none\" and lambda = 0 reproduce the glm() coefficients", {
