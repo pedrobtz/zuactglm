@@ -27,6 +27,16 @@ fit <- act_fit(fremtpl2_formula, family = poisson(), offset = log(Exposure),
 # absolute tolerance would ask for more digits than the doubles hold.
 kkt_violation <- function(fit) {
   c <- if (is.null(fit$map)) fit$coefficients else as.vector(solve(fit$map, fit$coefficients))
+  # The fit stores level coefficients β = M c; recovering c by solve()
+  # leaves round-off where the solver had c exactly at zero or at a bound
+  # (seen as 1e-17 on Linux), which would read as an interior coordinate.
+  # Snap those to the value the solver held.
+  eps <- 1e-10 * max(1, abs(c))
+  c[abs(c) <= eps] <- 0
+  at_lo <- is.finite(fit$lower) & abs(c - fit$lower) <= eps
+  at_hi <- is.finite(fit$upper) & abs(c - fit$upper) <= eps
+  c[at_lo] <- fit$lower[at_lo]
+  c[at_hi] <- fit$upper[at_hi]
   H <- fit$hessian
   if (!is.null(fit$quad)) H <- H + fit$quad
   Hc <- as.vector(H %*% c)
