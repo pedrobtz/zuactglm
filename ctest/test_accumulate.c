@@ -13,7 +13,13 @@ int zag_ctest_cd(void); /* test_cd.c */
 
 /* fail_at fails that call without allocating; failed records that malloc
  * itself returned NULL, as the alloc-failure sweep makes it do. */
-struct counter { size_t calls, bytes, fail_at; double *allocation; int failed; };
+struct counter { size_t calls, bytes, fail_at, count; double *allocation; int failed; };
+
+/* The workspace arrives filled with a NaN, so a cell the core reads before
+ * zeroing or writing it shows in the result, and GUARD more cells of it
+ * follow the request, which release() checks were never written. */
+enum { GUARD = 4 };
+static const uint64_t POISON = 0x7ff8dead0000beefu;
 
 static double *counted_alloc(size_t count, void *context)
 {
@@ -21,9 +27,24 @@ static double *counted_alloc(size_t count, void *context)
     c->calls++;
     c->bytes += count * sizeof(double);
     if (c->calls == c->fail_at) return NULL;
-    c->allocation = malloc(count * sizeof(double));
-    if (!c->allocation) c->failed = 1;
+    c->allocation = malloc((count + GUARD) * sizeof(double));
+    if (!c->allocation) {
+        c->failed = 1;
+        return NULL;
+    }
+    for (size_t i = 0; i < count + GUARD; ++i)
+        memcpy(c->allocation + i, &POISON, sizeof POISON);
+    c->count = count;
     return c->allocation;
+}
+
+static int release(struct counter *c)
+{
+    for (size_t i = 0; i < GUARD; ++i)
+        CHECK(memcmp(c->allocation + c->count + i, &POISON, sizeof POISON) == 0);
+    free(c->allocation);
+    c->allocation = NULL;
+    return 0;
 }
 
 /* zag_init through counted_alloc. Every allocation in this driver is one of
@@ -124,12 +145,16 @@ static int equations(void)
     zag_accumulator state;
     INIT_OK(state, 5, SIZE_MAX, counter);
     CHECK(zag_add(&state, terms, 4, w, z, 4) == ZAG_OK);
-    double h[25], rhs[5], grad[] = {4,1,3,2,7};
-    double original[5];
+    /* One guard cell past each output. */
+    double h[26], rhs[6], grad[] = {4,1,3,2,7,99};
+    double original[6];
+    h[25] = rhs[5] = 99;
     memcpy(original, grad, sizeof grad);
     zag_finish(&state, h, rhs);
+    CHECK(h[25] == 99 && rhs[5] == 99);
     zag_hessian store = {5, h};
     zag_update_gradient(&store, 3, 2.5, grad);
+    CHECK(grad[5] == 99);
     for (size_t j = 0; j < 5; ++j) {
         double target = 0;
         for (size_t i = 0; i < 4; ++i) target += design[i][j] * w[i] * z[i];
@@ -143,36 +168,40 @@ static int equations(void)
             if (k == 3) CHECK(grad[j] == original[j] - 2.5 * target);
         }
     }
-    free(counter.allocation);
+    CHECK(release(&counter) == 0);
     return 0;
 }
 
 /* Linear, block (spline-like), factor, block and linear terms, so that each
  * pair of term kinds meets in add_rows, with zeros in the blocks and rows at
- * the factor's base. Small integers keep every product and sum exact. */
-enum { brows = 6, bk = 7 };
-static const double ones[brows] = {1, 1, 1, 1, 1, 1};
-static const double bdata[2 * brows] = {1, 0, 3, 0, 2, 1, 0, 2, 1, 0, -1, 1};
-static const double cdata[brows] = {0, 1, -1, 2, 0, 1};
-static const double vdata[brows] = {2, -1, 0, 1, 3, -2};
-static const int fdata[brows] = {0, 1, 2, 1, 0, 2};
-static const double bw[brows] = {1, 2, 1, 3, 1, 2}, bz[brows] = {1, -1, 2, 0, 3, 1};
+ * the factor's base. Small integers keep every product and sum exact. Each
+ * array ends in a NaN or an out-of-range code that no read stays clear of
+ * unless it stops at the last row. */
+enum { brows = 6, bk = 8 };
+static const double ones[brows + 1] = {1, 1, 1, 1, 1, 1, NAN};
+static const double bdata[3 * brows + 1] = {1, 0, 3, 0, 2, 1, 0, 2, 1, 0, -1, 1,
+                                            2, 0, 0, 1, 1, -1, NAN};
+static const double cdata[brows + 1] = {0, 1, -1, 2, 0, 1, NAN};
+static const double vdata[brows + 1] = {2, -1, 0, 1, 3, -2, NAN};
+static const int fdata[brows + 1] = {0, 1, 2, 1, 0, 2, 99};
+static const double bw[brows + 1] = {1, 2, 1, 3, 1, 2, NAN};
+static const double bz[brows + 1] = {1, -1, 2, 0, 3, 1, NAN};
 
 static void block_terms(zag_term *t, const double *b, const double *c, const double *v,
                         const int *f, size_t start)
 {
     t[0] = (zag_term){.offset = 0, .width = 1, .stride = -1, .linear = ones + start};
-    t[1] = (zag_term){.offset = 1, .width = 2, .stride = -2, .block = b + start, .nrows = brows};
-    t[2] = (zag_term){.offset = 3, .width = 2, .stride = 0, .left = f + start};
-    t[3] = (zag_term){.offset = 5, .width = 1, .stride = -2, .block = c + start, .nrows = brows};
-    t[4] = (zag_term){.offset = 6, .width = 1, .stride = -1, .linear = v + start};
+    t[1] = (zag_term){.offset = 1, .width = 3, .stride = -2, .block = b + start, .nrows = brows};
+    t[2] = (zag_term){.offset = 4, .width = 2, .stride = 0, .left = f + start};
+    t[3] = (zag_term){.offset = 6, .width = 1, .stride = -2, .block = c + start, .nrows = brows};
+    t[4] = (zag_term){.offset = 7, .width = 1, .stride = -1, .linear = v + start};
 }
 
 static void block_design(double design[brows][bk])
 {
     for (size_t i = 0; i < brows; ++i) {
-        const double row[bk] = {1, bdata[i], bdata[brows + i], fdata[i] == 1, fdata[i] == 2,
-                                cdata[i], vdata[i]};
+        const double row[bk] = {1, bdata[i], bdata[brows + i], bdata[2 * brows + i],
+                                fdata[i] == 1, fdata[i] == 2, cdata[i], vdata[i]};
         memcpy(design[i], row, sizeof row);
     }
 }
@@ -199,7 +228,7 @@ static int block_equations(void)
         }
         CHECK(state.rows_total == brows);
         zag_finish(&state, h[cut], rhs[cut]);
-        free(counter.allocation);
+        CHECK(release(&counter) == 0);
     }
     CHECK(memcmp(h[0], h[1], sizeof h[0]) == 0 && memcmp(rhs[0], rhs[1], sizeof rhs[0]) == 0);
     for (size_t j = 0; j < bk; ++j) {
@@ -216,40 +245,56 @@ static int block_equations(void)
 }
 
 /* The same equations at any thread count and batch cut (D7): blocks follow
- * the global row index and their sums are added in block order. */
+ * the global row index and their sums are added in block order. A linear
+ * term, a factor, a block and another linear term make 3 listed terms and 3
+ * block columns per row, so a block is taken in runs of 546 rows. */
+enum { tn = 3 * ZAG_BLOCK_ROWS + 300, tk = 7 };
+static double tx[tn], tu[tn], tb[3 * tn], tw[tn], tz[tn];
+static int tf[tn];
+
+static void thread_terms(zag_term *t, size_t from)
+{
+    t[0] = (zag_term){.offset = 0, .width = 1, .stride = -1, .linear = tx + from};
+    t[1] = (zag_term){.offset = 1, .width = 2, .stride = 0, .left = tf + from};
+    t[2] = (zag_term){.offset = 3, .width = 3, .stride = -2, .block = tb + from, .nrows = tn};
+    t[3] = (zag_term){.offset = 6, .width = 1, .stride = -1, .linear = tu + from};
+}
+
 static int threads_and_batches(void)
 {
-    enum { n = 3 * ZAG_BLOCK_ROWS + 300 };
-    static double x[n], w[n], z[n];
-    static int f[n];
-    for (size_t i = 0; i < n; ++i) {
-        x[i] = sin((double)i / 7);
-        f[i] = (int)((i + i / 5) % 3);
-        w[i] = (double)(i % 11) / 7;
-        z[i] = cos((double)i / 9) + x[i] / 3;
+    for (size_t i = 0; i < tn; ++i) {
+        tx[i] = sin((double)i / 7);
+        tu[i] = (double)(i % 17) / 8 - 1;
+        tf[i] = (int)((i + i / 5) % 3);
+        tw[i] = (double)(i % 11) / 7;
+        tz[i] = cos((double)i / 9) + tx[i] / 3;
+        double v = (double)((i * 37) % 101) / 100;
+        for (size_t c = 0; c < 3; ++c) {
+            double d = 1 - fabs(v - 0.5 * (double)c) / 0.5;
+            tb[c * tn + i] = d > 0 ? d : 0;
+        }
     }
-    const size_t cuts[][4] = {{0, n, n, n}, {0, 1000, 2048, n}, {0, 1023, 1024, n},
-                              {0, 1, 3 * ZAG_BLOCK_ROWS, n}};
+    const size_t cuts[][4] = {{0, tn, tn, tn}, {0, 1000, 2048, tn}, {0, 1023, 1024, tn},
+                              {0, 1, 3 * ZAG_BLOCK_ROWS, tn}};
     const unsigned threads[] = {1, 2, 3, 5};
-    double h0[9], r0[3];
+    double h0[tk * tk], r0[tk];
     for (size_t c = 0; c < sizeof cuts / sizeof cuts[0]; ++c) {
         for (size_t t = 0; t < sizeof threads / sizeof threads[0]; ++t) {
             struct counter counter = {0};
             zag_accumulator state;
             zag_set_threads(threads[t]);
-            INIT_OK(state, 3, SIZE_MAX, counter);
+            INIT_OK(state, tk, SIZE_MAX, counter);
             CHECK(state.nthreads == threads[t]);
             for (size_t b = 0; b < 3; ++b) {
                 size_t from = cuts[c][b], to = cuts[c][b + 1];
-                zag_term terms[] = {
-                    {.offset = 0, .width = 1, .stride = -1, .linear = x + from},
-                    {.offset = 1, .width = 2, .stride = 0, .left = f + from}};
-                CHECK(zag_add(&state, terms, 2, w + from, z + from, to - from) == ZAG_OK);
+                zag_term terms[4];
+                thread_terms(terms, from);
+                CHECK(zag_add(&state, terms, 4, tw + from, tz + from, to - from) == ZAG_OK);
             }
-            CHECK(state.rows_total == n && state.used == n % ZAG_BLOCK_ROWS);
-            double h[9], r[3];
+            CHECK(state.rows_total == tn && state.used == tn % ZAG_BLOCK_ROWS);
+            double h[tk * tk], r[tk];
             zag_finish(&state, h, r);
-            free(counter.allocation);
+            CHECK(release(&counter) == 0);
             if (c == 0 && t == 0) {
                 memcpy(h0, h, sizeof h);
                 memcpy(r0, r, sizeof r);
@@ -258,15 +303,72 @@ static int threads_and_batches(void)
         }
     }
     zag_set_threads(1);
-    /* Against the sums written out, to rounding: the order differs. */
-    double xx = 0, xf = 0, xz = 0;
-    for (size_t i = 0; i < n; ++i) {
-        xx += w[i] * x[i] * x[i];
-        if (f[i] == 2) xf += w[i] * x[i];
-        xz += w[i] * x[i] * z[i];
+    /* Against X'WX and X'Wz written out, to rounding: the order of the sums
+     * differs. */
+    static double hs[tk * tk], ha[tk * tk], rs[tk], ra[tk];
+    for (size_t i = 0; i < tn; ++i) {
+        const double d[tk] = {tx[i], tf[i] == 1, tf[i] == 2, tb[i], tb[tn + i],
+                              tb[2 * tn + i], tu[i]};
+        for (size_t j = 0; j < tk; ++j) {
+            rs[j] += tw[i] * d[j] * tz[i];
+            ra[j] += fabs(tw[i] * d[j] * tz[i]);
+            for (size_t l = 0; l < tk; ++l) {
+                hs[tk * j + l] += tw[i] * d[j] * d[l];
+                ha[tk * j + l] += fabs(tw[i] * d[j] * d[l]);
+            }
+        }
     }
-    CHECK(fabs(h0[0] - xx) <= 1e-12 * xx && fabs(r0[0] - xz) <= 1e-12 * fabs(xz));
-    CHECK(fabs(h0[2] - xf) <= 1e-12 * fabs(xf) && h0[2] == h0[6]);
+    for (size_t j = 0; j < tk; ++j) {
+        CHECK(fabs(r0[j] - rs[j]) <= 1e-12 * ra[j]);
+        for (size_t l = 0; l < tk; ++l)
+            CHECK(fabs(h0[tk * j + l] - hs[tk * j + l]) <= 1e-12 * ha[tk * j + l] &&
+                  h0[tk * j + l] == h0[tk * l + j]);
+    }
+    return 0;
+}
+
+/* An interaction with three non-base left levels and two right ones, so
+ * that both indices of a cell move its column; exact values. */
+static int wide_interaction(void)
+{
+    enum { n = 8, k = 7 };
+    const double x[n + 1] = {1, 2, -1, 0.5, 1, 2, 1, -1, NAN};
+    const int left[n + 1] = {0, 1, 2, 3, 3, 2, 1, 2, 9}, right[n + 1] = {1, 2, 0, 1, 2, 2, 1, 1, 9};
+    const double w[n] = {1, 2, 1, 1, 3, 1, 2, 1}, z[n] = {2, -1, 1, 0.5, 1, 3, -2, 1};
+    zag_term terms[] = {{.offset = 0, .width = 1, .stride = -1, .linear = x},
+                        {.offset = 1, .width = 6, .stride = 2, .left = left, .right = right}};
+    double design[n][k] = {{0}};
+    for (size_t i = 0; i < n; ++i) {
+        design[i][0] = x[i];
+        if (left[i] && right[i]) design[i][1 + (left[i] - 1) * 2 + (right[i] - 1)] = 1;
+    }
+    struct counter counter = {0};
+    zag_accumulator state;
+    INIT_OK(state, k, SIZE_MAX, counter);
+    CHECK(zag_add(&state, terms, 2, w, z, n) == ZAG_OK);
+    double h[k * k], rhs[k];
+    zag_finish(&state, h, rhs);
+    CHECK(release(&counter) == 0);
+    const double beta[k] = {0.5, 1, -2, 4, 0.25, -0.5, 8};
+    const double base[n + 1] = {0, 1, 0, -1, 0, 2, 0, 1, NAN};
+    double out[n + 1];
+    out[n] = 42;
+    CHECK(zag_eta(terms, 2, beta, base, out, n) == ZAG_OK && out[n] == 42);
+    for (size_t j = 0; j < k; ++j) {
+        double target = 0;
+        for (size_t i = 0; i < n; ++i) target += design[i][j] * w[i] * z[i];
+        CHECK(rhs[j] == target);
+        for (size_t l = 0; l < k; ++l) {
+            target = 0;
+            for (size_t i = 0; i < n; ++i) target += design[i][l] * w[i] * design[i][j];
+            CHECK(h[k * j + l] == target);
+        }
+    }
+    for (size_t i = 0; i < n; ++i) {
+        double target = base[i];
+        for (size_t j = 0; j < k; ++j) target += design[i][j] * beta[j];
+        CHECK(out[i] == target);
+    }
     return 0;
 }
 
@@ -275,12 +377,14 @@ static int eta(void)
 {
     double design[brows][bk];
     block_design(design);
-    const double beta[bk] = {0.5, 1, -2, 3, -1, 0.25, 2};
-    const double base[brows] = {0.5, -1, 0, 2, 1, -0.5};
-    double out[brows];
+    const double beta[bk] = {0.5, 1, -2, 0.75, 3, -1, 0.25, 2};
+    const double base[brows + 1] = {0.5, -1, 0, 2, 1, -0.5, NAN};
+    double out[brows + 1];
+    out[brows] = 42;
     zag_term terms[5];
     block_terms(terms, bdata, cdata, vdata, fdata, 0);
     CHECK(zag_eta(terms, 5, beta, base, out, brows) == ZAG_OK);
+    CHECK(out[brows] == 42);
     for (size_t i = 0; i < brows; ++i) {
         double target = base[i];
         for (size_t j = 0; j < bk; ++j) target += design[i][j] * beta[j];
@@ -304,12 +408,23 @@ static int eta(void)
     }
     /* Rows across several blocks, each computed on its own. */
     enum { n = 2 * ZAG_BLOCK_ROWS + 5 };
-    static double xs[n], bases[n], etas[n];
-    for (size_t i = 0; i < n; ++i) { xs[i] = (double)(i % 13) - 6; bases[i] = (double)(i % 3); }
-    zag_term one = {.offset = 0, .width = 1, .stride = -1, .linear = xs};
-    const double half = 0.5;
-    CHECK(zag_eta(&one, 1, &half, bases, etas, n) == ZAG_OK);
-    for (size_t i = 0; i < n; ++i) CHECK(etas[i] == bases[i] + 0.5 * xs[i]);
+    static double xs[n + 1], bases[n + 1], etas[n + 1];
+    static int codes[n + 1];
+    for (size_t i = 0; i < n; ++i) {
+        xs[i] = (double)(i % 13) - 6;
+        bases[i] = (double)(i % 3);
+        codes[i] = (int)(i % 4);
+    }
+    xs[n] = bases[n] = NAN;
+    codes[n] = 1;
+    etas[n] = 42;
+    zag_term one[] = {{.offset = 0, .width = 1, .stride = -1, .linear = xs},
+                      {.offset = 1, .width = 3, .stride = 0, .left = codes}};
+    const double coef[] = {0.5, 1, -2, 4};
+    CHECK(zag_eta(one, 2, coef, bases, etas, n) == ZAG_OK);
+    CHECK(etas[n] == 42);
+    for (size_t i = 0; i < n; ++i)
+        CHECK(etas[i] == bases[i] + 0.5 * xs[i] + (codes[i] ? coef[codes[i]] : 0));
     return 0;
 }
 
@@ -328,8 +443,8 @@ static int refusals(void)
     double h0[bk * bk], r0[bk], h[bk * bk], r[bk];
     zag_finish(&state, h0, r0);
     for (int bad = 0; bad < 10; ++bad) {
-        double b[2 * brows], c[brows], v[brows], w[brows], z[brows];
-        int f[brows];
+        double b[3 * brows + 1], c[brows + 1], v[brows + 1], w[brows + 1], z[brows + 1];
+        int f[brows + 1];
         memcpy(b, bdata, sizeof b); memcpy(c, cdata, sizeof c); memcpy(v, vdata, sizeof v);
         memcpy(w, bw, sizeof w); memcpy(z, bz, sizeof z); memcpy(f, fdata, sizeof f);
         switch (bad) {
@@ -356,7 +471,7 @@ static int refusals(void)
         }
     }
     CHECK(state.rows_total == brows);
-    free(counter.allocation);
+    CHECK(release(&counter) == 0);
 
     /* Interaction codes: left up to width / stride, right up to stride. */
     int left[] = {1, 0}, right[] = {2, 1};
@@ -377,7 +492,7 @@ static int refusals(void)
         CHECK(zag_eta(&inter, 1, beta, z2, out, 2) == ZAG_DATA && out[0] == 42 && out[1] == 42);
     }
     CHECK(state.rows_total == 2);
-    free(counter2.allocation);
+    CHECK(release(&counter2) == 0);
     return 0;
 }
 
@@ -399,7 +514,7 @@ static int factor_memory(size_t rows, size_t *calls, size_t *bytes)
     CHECK(h[0] == 0 && rhs[0] == 0);
     *calls = counter.calls;
     *bytes = counter.bytes;
-    free(counter.allocation);
+    CHECK(release(&counter) == 0);
     return 0;
 }
 
@@ -423,7 +538,7 @@ static int allocation_case(size_t fail)
         double h[4], rhs[2];
         zag_finish(&state, h, rhs);
         CHECK(h[3] == 0 && rhs[1] == 0);
-        free(counter.allocation);
+        CHECK(release(&counter) == 0);
     }
     return 0;
 }
@@ -447,7 +562,7 @@ static int limits(void)
     CHECK(zag_init(&state, SIZE_MAX, SIZE_MAX, counted_alloc, &counter) == ZAG_SIZE);
     CHECK(counter.calls == 0 && state.workspace == NULL);
     INIT_OK(state, 2, 81, counter);
-    free(counter.allocation);
+    CHECK(release(&counter) == 0);
     return 0;
 }
 
@@ -464,6 +579,7 @@ int main(int argc, char **argv)
     CHECK(large_bytes == small_bytes);
     CHECK(block_equations() == 0);
     CHECK(threads_and_batches() == 0);
+    CHECK(wide_interaction() == 0);
     CHECK(eta() == 0);
     CHECK(refusals() == 0);
     CHECK(zag_ctest_cd() == 0);

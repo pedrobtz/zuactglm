@@ -114,16 +114,28 @@ static double kkt_oracle(const double *h, const double *g, const double *la,
 
 struct problem { double g[K], la[K], ri[K], lo[K], hi[K]; };
 
-static const double h[K * K] = {4, 1, 0.5, 1, 3, -1, 0.5, -1, 2};
+/* One NaN past each input, so a read past k poisons the result. */
+static const double h[K * K + 1] = {4, 1, 0.5, 1, 3, -1, 0.5, -1, 2, NAN};
 
+/* Inputs are copied with a NaN past their end and the outputs carry a
+ * guard cell that must survive, so a loop that runs past k is caught. */
 static int run(const struct problem *p, const double *start, size_t maxit,
                double *beta, size_t *sweeps, int *converged, double *kkt)
 {
-    double r[K];
-    if (start) memcpy(beta, start, K * sizeof(double));
-    else memset(beta, 0, K * sizeof(double));
-    *kkt = zag_cd(K, h, p->g, p->la, p->ri, p->lo, p->hi, beta, r, maxit, 1e-14,
+    const double guard = 12345;
+    double r[K + 1], b[K + 1], in[5][K + 1];
+    const double *from[5] = {p->g, p->la, p->ri, p->lo, p->hi};
+    for (size_t i = 0; i < 5; ++i) {
+        memcpy(in[i], from[i], K * sizeof(double));
+        in[i][K] = NAN;
+    }
+    if (start) memcpy(b, start, K * sizeof(double));
+    else memset(b, 0, K * sizeof(double));
+    b[K] = r[K] = guard;
+    *kkt = zag_cd(K, h, in[0], in[1], in[2], in[3], in[4], b, r, maxit, 1e-14,
                   sweeps, converged);
+    CHECK(b[K] == guard && r[K] == guard);
+    memcpy(beta, b, K * sizeof(double));
     double expect = kkt_oracle(h, p->g, p->la, p->ri, p->lo, p->hi, beta);
     CHECK(fabs(*kkt - expect) <= 1e-12 * (1 + expect));
     return 0;
@@ -136,14 +148,17 @@ int zag_ctest_cd(void)
      * above and below (the two b == 0 branches of kkt_violation), pushed
      * past the bound and held there by the lasso alone; a non-zero
      * lower bound binding while the others stay free and coupled to it;
-     * ridge with a bound. */
+     * ridge with a bound; the last two again with a lasso weight on the
+     * coordinates at a non-zero bound. */
     const struct problem cases[] = {
         {{1, -2, 3}, {0, 0, 0}, {0, 0, 0}, {-inf, -inf, -inf}, {inf, inf, inf}},
         {{1, -2, 0.2}, {0.5, 1, 0.5}, {0, 0, 0}, {-inf, -inf, -inf}, {inf, inf, inf}},
         {{4, -3, 1}, {0, 0, 0.1}, {0, 0, 0}, {-inf, 0, -inf}, {0, inf, inf}},
         {{0.1, -0.05, 1}, {0.3, 0.2, 0.1}, {0, 0, 0}, {-inf, 0, -inf}, {0, inf, inf}},
         {{-20, 2, 1}, {0, 0.2, 0}, {0, 0, 0}, {-1, -inf, -inf}, {inf, inf, inf}},
+        {{-20, 2, 1}, {0.3, 0.2, 0}, {0, 0, 0}, {-1, -inf, -inf}, {inf, inf, inf}},
         {{3, 1, -4}, {0.1, 0, 0}, {1, 0, 2}, {-inf, -inf, -0.5}, {inf, 0.25, inf}},
+        {{3, 1, -4}, {0.1, 0.2, 0.3}, {1, 0, 2}, {-inf, -inf, -0.5}, {inf, 0.25, inf}},
     };
     const size_t ncases = sizeof cases / sizeof cases[0];
     int seen_hi_zero = 0, seen_lo_zero = 0, seen_nonzero_bound = 0, seen_zero = 0;
@@ -190,7 +205,39 @@ int zag_ctest_cd(void)
          * value still equals the oracle's (checked in run()). */
         CHECK(run(p, NULL, 1, below, &sweeps, &converged, &kkt) == 0);
         CHECK(sweeps == 1);
+
+        /* With no sweep the residual is the start's: each coordinate moved
+         * in turn to its bounds, to zero and either side of the solution. */
+        for (size_t j = 0; j < K; ++j) {
+            const double moves[] = {p->lo[j], p->hi[j], 0, beta[j] + 0.25, beta[j] - 0.25};
+            for (size_t m = 0; m < 5; ++m) {
+                double point[K], out[K];
+                memcpy(point, beta, sizeof point);
+                if (!isfinite(moves[m]) || moves[m] < p->lo[j] || moves[m] > p->hi[j]) continue;
+                point[j] = moves[m];
+                CHECK(run(p, point, 0, out, &sweeps, &converged, &kkt) == 0);
+                CHECK(sweeps == 0 && converged == 0 && memcmp(out, point, sizeof out) == 0);
+            }
+        }
     }
     CHECK(seen_zero && seen_hi_zero && seen_lo_zero && seen_nonzero_bound);
+
+    /* With a diagonal Hessian each coordinate's residual is its own, so a
+     * coordinate at a non-zero bound with a lasso weight, pulled back off
+     * it by 0.15, sets the largest residual alone: at the lower and at the
+     * upper bound. */
+    const double diag[K * K] = {2, 0, 0, 0, 2, 0, 0, 0, 2};
+    const double la[K] = {0, 0, 0.3}, ri[K] = {0, 0, 0};
+    const double lo[K] = {-inf, -inf, -0.5}, hi[K] = {inf, inf, 0.5};
+    const double gs[2][K] = {{0, 0, -1.15}, {0, 0, 1.15}};
+    for (size_t side = 0; side < 2; ++side) {
+        double b[K] = {0, 0, side ? 0.5 : -0.5}, r[K];
+        size_t sweeps;
+        int converged;
+        double kkt = zag_cd(K, diag, gs[side], la, ri, lo, hi, b, r, 0, 1e-14,
+                            &sweeps, &converged);
+        CHECK(fabs(kkt - 0.15) <= 1e-15);
+        CHECK(fabs(kkt - kkt_oracle(diag, gs[side], la, ri, lo, hi, b)) <= 1e-15);
+    }
     return 0;
 }
