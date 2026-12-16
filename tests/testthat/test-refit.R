@@ -367,3 +367,51 @@ test_that("act_refit() runs under the fit's max_coef, threads and batch size (#7
   expect_error(act_refit(small), class = "zuactglm_error_size")
   expect_error(act_relativities(small, 1), class = "zuactglm_error_size")
 })
+
+test_that("act_refit() refuses training data that changed but kept its row count (#74)", {
+  withr::local_seed(9)
+  n <- 2000L
+  dd <- data.frame(f = factor(sample(letters[1:3], n, TRUE)), z = runif(n),
+                   e = runif(n, 0.5, 1))
+  dd$y <- rpois(n, dd$e * exp(-1 + c(a = 0, b = 0.4, c = 0.8)[as.character(dd$f)]))
+  fit <- act_fit(y ~ t_nominal(f, penalty = "lasso"), family = poisson(),
+                 offset = log(e), data = dd, lambda = 1e-3)
+  ref <- act_refit(fit)
+  # A column the model does not read may change.
+  dd$z <- rev(dd$z)
+  expect_identical(act_refit(fit)$coefficients, ref$coefficients)
+  orig <- dd
+  dd$y <- rpois(n, exp(-1)) # the response
+  expect_error(act_refit(fit), class = "zuactglm_error_data")
+  expect_error(act_relativities(fit, "f"), class = "zuactglm_error_data")
+  expect_error(act_tariff(fit, withr::local_tempdir()), class = "zuactglm_error_data")
+  dd <- orig
+  dd$f[1:2] <- dd$f[2:1] # a term variable, if only two rows
+  if (identical(dd$f, orig$f)) dd$f[1] <- setdiff(levels(dd$f), as.character(dd$f[1]))[1]
+  expect_error(act_refit(fit), class = "zuactglm_error_data")
+  dd <- orig
+  dd$e[5] <- dd$e[5] * 1.5 # the offset
+  expect_error(act_refit(fit), class = "zuactglm_error_data")
+  dd <- orig
+  expect_identical(act_refit(fit)$coefficients, ref$coefficients)
+  # A stream that yields other rows of the same count is refused too.
+  calls <- 0L
+  parts <- split(orig, rep(1:2, each = n / 2))
+  src <- function() {
+    calls <<- calls + 1L
+    if (calls == 1L) parts else rev(parts)
+  }
+  sfit <- act_fit(y ~ t_nominal(f, penalty = "lasso"), family = poisson(),
+                  offset = log(e), data = src, lambda = 1e-3)
+  expect_error(act_refit(sfit), class = "zuactglm_error_data")
+})
+
+test_that("the data fingerprint is FNV-1a-64 over a tagged byte stream (#74)", {
+  le <- function(x, size) writeBin(x, raw(), size = size, endian = "little")
+  len8 <- function(n) c(le(as.integer(n), 4L), as.raw(c(0, 0, 0, 0)))
+  x <- c(1.5, -0, NA, 2^60)
+  i <- c(3L, NA, -7L)
+  bytes <- c(as.raw(14L), len8(4L), le(x, 8L), as.raw(13L), len8(3L), le(i, 4L))
+  expect_identical(act_fingerprint(list(x, i)), act_fnv1a64(bytes))
+  expect_identical(act_fingerprint(list()), "cbf29ce484222325")
+})

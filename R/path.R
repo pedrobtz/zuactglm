@@ -126,7 +126,12 @@ act_tweedie_profile_ll <- function(y, mu, p, w, k) {
 #' `predict()` on the refit's `fit` scores raw data. For a streamed fit the
 #' batch source is called again and read through the same path as the fit
 #' (D6); a source that cannot be read again, or that no longer gives the
-#' fit's kept rows, is refused with `zuactglm_error_data`.
+#' fit's kept rows, is refused with `zuactglm_error_data`. The fit keeps a
+#' fingerprint (a 64-bit hash) of its kept rows' encoded terms, response,
+#' weights and offset, and the training data re-read must match it: data
+#' that kept its row count but changed a value the model reads, or a stream
+#' that yields the same rows in another order, is refused too. Columns the
+#' model does not read may change.
 #'
 #' @param fit an `act_fit` object with `lambda > 0`.
 #' @param data optional data frame; defaults to the fit's training data (the
@@ -167,6 +172,20 @@ act_refit <- function(fit, data = NULL) {
   weights <- resp$weights
   if (own && sum(is.finite(offset) & is.finite(weights) & weights > 0) != fit$nobs)
     abort_data("the fit's data no longer gives its kept rows; pass data =")
+  # The same count is not the same rows: the data re-read must give the fit
+  # the design, response, weights and offset it was fitted on (#74, D37).
+  if (own && !is.null(fit$fingerprint)) {
+    enc0 <- tryCatch(
+      act_encode(fit$terms, fit$structure, data, env, offset, weights),
+      zuactglm_error_data = function(e) abort_data(paste0(
+        "the fit's data no longer gives its training rows (", conditionMessage(e),
+        "); pass data =")))
+    k0 <- enc0$keep
+    if (!identical(act_design_fingerprint(enc0, y[k0], weights[k0], offset[k0]),
+                   fit$fingerprint))
+      abort_data(paste("the fit's data is not the data it was fitted on: its response,",
+                       "weights, offset or term variables changed; pass data ="))
+  }
 
   groups <- act_groups(fit)
   coef <- fit$coefficients

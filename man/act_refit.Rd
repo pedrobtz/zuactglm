@@ -45,5 +45,10 @@ The refit's collapsed terms map each raw level to its group, so
 \code{predict()} on the refit's \code{fit} scores raw data. For a streamed fit the
 batch source is called again and read through the same path as the fit
 (D6); a source that cannot be read again, or that no longer gives the
-fit's kept rows, is refused with \code{zuactglm_error_data}.
+fit's kept rows, is refused with \code{zuactglm_error_data}. The fit keeps a
+fingerprint (a 64-bit hash) of its kept rows' encoded terms, response,
+weights and offset, and the training data re-read must match it: data
+that kept its row count but changed a value the model reads, or a stream
+that yields the same rows in another order, is refused too. Columns the
+model does not read may change.
 }

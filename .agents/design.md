@@ -978,6 +978,24 @@ Marked **(M)** when the maintainer decided it in the conversation and
   the end of the chain and fused with the wrong neighbour, and the streamed
   fit was not the in-memory fit (D7). Requiring the same levels in every
   batch would refuse every per-batch dictionary.
+- **D37 (C, 2026-12-16).** The refit's training data (#74, extends D23).
+  A fit stores `fingerprint`, FNV-1a-64 (in C, `zag_hash`) over its kept
+  rows' design as the C core reads it (each term's encoded column: values,
+  level codes, spline basis block), the fixed terms' offsets, and the
+  response, prior weights and offset; each vector is tagged with its type
+  and length and hashed as little-endian bytes, so the value is the same on
+  every platform. `act_refit()` without `data =`, and so
+  `act_relativities()` and `act_tariff()`, encodes the data it re-reads
+  against the fit's structure and refuses a fingerprint that differs with
+  `zuactglm_error_data`, after the kept-row count check. Data with an equal
+  fingerprint gives the fit the same equations, so a column the model does
+  not read may change, and a value beyond a spline's boundary knot moved
+  further out is the same design (D31); rows in another order are not, as
+  they change the sums' order (D7). A fit without a fingerprint, saved
+  before it, is not checked. Reason: the row count let any data of the same
+  size through, and the tariff then described another model; recomputing
+  the deviance at the fit's coefficients, the cheaper alternative, cannot
+  be compared to the bit with the fit's own.
 
 ## 14. Later versions, in the order they are expected
 

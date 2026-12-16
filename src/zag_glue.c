@@ -637,3 +637,54 @@ SEXP zag_thread_info(void)
     UNPROTECT(2);
     return out;
 }
+
+/* FNV-1a-64 over a list of numeric, integer or logical vectors: per vector a
+ * type byte (its SEXPTYPE), its length as eight little-endian bytes, then
+ * its values' little-endian bytes (IEEE-754 doubles, 32-bit integers), the
+ * same stream on every platform. The fit's fingerprint of its training
+ * design, compared by act_refit() (#74). Returns 16 lower-case hex digits. */
+SEXP zag_hash(SEXP parts)
+{
+    if (TYPEOF(parts) != VECSXP) zag_abort("abort_data", "zag_hash needs a list");
+    uint64_t h = 0xcbf29ce484222325ULL;
+    const uint64_t prime = 0x100000001b3ULL;
+    R_xlen_t np = Rf_xlength(parts);
+    for (R_xlen_t p = 0; p < np; ++p) {
+        SEXP x = VECTOR_ELT(parts, p);
+        int type = TYPEOF(x);
+        if (type != REALSXP && type != INTSXP && type != LGLSXP)
+            zag_abort("abort_data", "zag_hash needs numeric, integer or logical vectors");
+        R_xlen_t n = Rf_xlength(x);
+        h ^= (uint64_t)(type & 0xff);
+        h *= prime;
+        uint64_t len = (uint64_t)n;
+        for (int b = 0; b < 8; ++b) {
+            h ^= (len >> (8 * b)) & 0xffU;
+            h *= prime;
+        }
+        if (type == REALSXP) {
+            const double *v = REAL(x);
+            for (R_xlen_t i = 0; i < n; ++i) {
+                uint64_t u;
+                memcpy(&u, v + i, sizeof u);
+                for (int b = 0; b < 8; ++b) {
+                    h ^= (u >> (8 * b)) & 0xffU;
+                    h *= prime;
+                }
+            }
+        } else {
+            const int *v = type == INTSXP ? INTEGER(x) : LOGICAL(x);
+            for (R_xlen_t i = 0; i < n; ++i) {
+                uint32_t u;
+                memcpy(&u, v + i, sizeof u);
+                for (int b = 0; b < 4; ++b) {
+                    h ^= (u >> (8 * b)) & 0xffU;
+                    h *= prime;
+                }
+            }
+        }
+    }
+    char buf[17];
+    snprintf(buf, sizeof buf, "%016llx", (unsigned long long)h);
+    return Rf_mkString(buf);
+}

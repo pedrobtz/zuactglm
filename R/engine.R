@@ -170,6 +170,19 @@ act_fold_joins <- function(enc, mapped, tr, wk, fold) {
   list(pinned = pinned, fill = fill)
 }
 
+# FNV-1a-64, in C, over a list of numeric, integer or logical vectors, each
+# tagged with its type and length (#74).
+act_fingerprint <- function(parts) .Call(C_zag_hash, parts)
+
+# The fingerprint of a fit's training design (#74, D37): the encoded columns
+# the C core reads, the fixed terms' offsets, and the kept rows' response,
+# prior weights and offset. Two data sets with the same fingerprint give the
+# fit the same equations, whatever else they hold.
+act_design_fingerprint <- function(enc, yk, wk, ok) {
+  act_fingerprint(c(act_cols(enc), list(as.double(enc$fixed_offset), as.double(yk),
+                                        as.double(wk), as.double(ok))))
+}
+
 act_engine <- function(terms, family, y, data, offset, weights, env,
                        lambda, max_coef, maxit, tol, inner_maxit, inner_tol,
                        nlambda = 100L, lambda.min.ratio = 0.01,
@@ -184,6 +197,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
 
   keep <- enc$keep
   yk <- y[keep]; wk <- weights[keep]; ok <- offset[keep]
+  fingerprint <- act_design_fingerprint(enc, yk, wk, ok)
   # The null fit behind the §6.4 weights and λ_max has the fixed terms in its
   # offset, as every fit of the model does (#43).
   ok_null <- ok + enc$fixed_offset
@@ -430,6 +444,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                                   inner_tol = inner_tol, max_coef = max_coef),
                    path = NULL, cv = NULL, tweedie = NULL,
                    threads = threads, batch_size = batch_size,
+                   fingerprint = fingerprint,
                    call = call, call_env = call_env),
               class = "act_fit")
   }

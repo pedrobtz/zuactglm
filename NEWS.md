@@ -21,7 +21,8 @@ Initial release.
   smallest λ that zeroes every penalised coefficient) or `"cv"` (grouped
   cross-validation with `act_folds()`, by the minimum or one-standard-error
   rule). `act_path()` returns the path and `act_refit()` refits without
-  penalty on the selected structure, with Wald standard errors. A fit that
+  penalty on the selected structure, with Wald standard errors, after
+  checking that the training data it re-reads is the data of the fit. A fit that
   does not converge is a `zuactglm_error_converge` error, never a warning.
 * Factor levels with no rows stay in the fit and are priced as another level,
   as is a numeric term's missing value when no kept row has one;
