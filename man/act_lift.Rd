@@ -4,15 +4,18 @@
 \alias{act_lift}
 \title{Lift and double-lift tables}
 \usage{
-act_lift(fit, data, g = 10L)
+act_lift(fit, data, g = 10L, exposure = NULL)
 }
 \arguments{
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
 \item{data}{data frame scored with \code{\link[=predict.act_fit]{predict.act_fit()}}; the response and
-weights are taken from the fit's call.}
+offset are taken from the fit's call.}
 
 \item{g}{number of groups (>= 2, <= nrow(data)).}
+
+\item{exposure}{optional exposure per row, evaluated in \code{data} like
+\code{\link[=act_fit]{act_fit()}}'s \code{offset}: finite, non-negative, with a positive total.}
 }
 \value{
 A list: \code{lift}, a data frame with \code{group}, \code{n}, \code{exposure},
@@ -20,9 +23,16 @@ A list: \code{lift}, a data frame with \code{group}, \code{n}, \code{exposure},
 matrix of cell lifts (\code{NA} where a cell has no exposure).
 }
 \description{
-Rows of \code{data} are sorted by predicted response, largest first, and
-split into \code{g} near-equal groups. The lift of a group is its observed
-claim rate over its exposure, divided by the overall rate
-\code{(sum(y) / sum(exposure))}. The double lift crosses those groups with the
-levels of the first factor term of the fit.
+Rows of \code{data} are sorted by predicted rate (\code{predict(type = "response")}, per unit of exposure), largest first, and split into \code{g}
+near-equal groups. The lift of a group is its observed claim rate,
+observed response over exposure, divided by the overall rate. The double
+lift crosses those groups with the levels of the first factor term of the
+fit.
+}
+\details{
+Exposure is \code{exposure} when given. Otherwise it is \code{exp(offset)} for a
+log-link fit with an offset (the usual \code{offset = log(exposure)}), and 1
+per row for any other fit. The fit's weights are not exposure. The
+response is taken as each row's total (a claim count or amount), and
+\code{predicted} is the expected total, offset included.
 }

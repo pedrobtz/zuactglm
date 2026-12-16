@@ -19,3 +19,8 @@ is a \code{"constraint"} tie. Monotone \code{\link[=t_spline]{t_spline()}} terms
 pairs tied by the bound. The two are shown apart because they mean
 different things to a reviewer (§6.6).
 }
+\details{
+Fused rows are in level order. \code{group} numbers the runs of adjacent
+levels with equal coefficients; \code{type} says how a level relates to its
+neighbour toward the base (\code{"base"} for the base itself).
+}

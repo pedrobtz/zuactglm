@@ -33,48 +33,66 @@ tariff_fixture_fit <- function() {
   list(fit = fit, d = d)
 }
 
-# Independent two-lane FNV-1a (64-bit) hash over the raw little-endian bytes of
-# a numeric vector, written out here rather than shared with the package.
-hash_coef_vec <- function(coef) {
-  raw <- writeBin(as.numeric(coef), raw(), size = 8L, endian = "little")
-  lane <- function(bytes) {
-    h <- 2166136261
-    for (b in bytes) h <- (h * 16777619 + as.numeric(as.integer(b))) %% 4294967296
-    h
+# Reference FNV-1a-64, written independently of the package: the state is
+# eight bytes (least significant first) and the multiply by the FNV prime
+# 2^40 + 0x1b3 is done as h * 0x1b3 + (h << 40), byte by byte with carries.
+fnv1a64_ref <- function(bytes) {
+  h <- c(0x25, 0x23, 0x22, 0x84, 0xe4, 0x9c, 0xf2, 0xcb) # cbf29ce484222325
+  for (b in as.integer(bytes)) {
+    h[1] <- bitwXor(as.integer(h[1]), b)
+    m <- h * 0x1b3
+    m[6:8] <- m[6:8] + h[1:3] # h << 40: byte i moves to byte i + 5
+    carry <- 0
+    for (i in 1:8) { v <- m[i] + carry; h[i] <- v %% 256; carry <- v %/% 256 }
   }
-  hex8 <- function(h) { # exact for 0 <= h < 2^32; %x rejects doubles in R >= 4.3
-    d <- "0123456789abcdef"
-    out <- character(8L)
-    for (i in 8:1) { out[i] <- substr(d, h %% 16 + 1, h %% 16 + 1); h <- h %/% 16 }
-    paste0(out, collapse = "")
-  }
-  paste0(hex8(lane(raw)), hex8(lane(rev(raw))))
+  paste(sprintf("%02x", as.integer(rev(h))), collapse = "")
 }
 
-# Direct R implementation of the exposure-weighted lift table (deciles of the
-# predicted response, largest first), independent of act_lift().
-direct_lift <- function(mu, y, w, g) {
-  n <- length(mu)
-  o <- order(mu, decreasing = TRUE)
+# The tariff hash recomputed from a coefficient vector: FNV-1a-64 over the
+# little-endian IEEE-754 bytes of the doubles, in order.
+hash_coef_vec <- function(coef) {
+  fnv1a64_ref(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
+}
+
+# Direct R implementation of the lift table (groups of the predicted rate,
+# largest first; expected counts include the offset), independent of
+# act_lift().
+direct_lift <- function(rate, y, e, expected, g) {
+  n <- length(rate)
+  o <- order(rate, decreasing = TRUE)
   grp <- integer(n)
   grp[o] <- ceiling(seq_len(n) * g / n)
   out <- data.frame(group = seq_len(g))
   out$n <- as.integer(tabulate(grp, nbins = g))
-  out$exposure <- as.numeric(rowsum(w, grp))
-  out$observed <- as.numeric(rowsum(y, grp))
-  out$predicted <- as.numeric(rowsum(mu * w, grp))
-  out$lift <- (out$observed / out$exposure) / (sum(y) / sum(w))
+  out$exposure <- vapply(seq_len(g), function(i) sum(e[grp == i]), 0)
+  out$observed <- vapply(seq_len(g), function(i) sum(y[grp == i]), 0)
+  out$predicted <- vapply(seq_len(g), function(i) sum(expected[grp == i]), 0)
+  out$lift <- (out$observed / out$exposure) / (sum(y) / sum(e))
   out
 }
 
-# Direct R implementation of the weighted Gini of the predicted claim cost
-# s = mu * w, via the sorted Lorenz curve, independent of act_gini().
-direct_gini <- function(s, w) {
-  o <- order(s)
-  s <- s[o]; w <- w[o]
-  cw <- cumsum(w) / sum(w)
-  cs <- cumsum(w * s) / sum(w * s)
-  prev_cw <- c(0, cw[-length(cw)])
-  prev_cs <- c(0, cs[-length(cs)])
-  1 - sum((cw - prev_cw) * (cs + prev_cs))
+# Direct R implementation of the ordered Lorenz Gini, independent of
+# act_gini(): for each distinct predicted rate in ascending order, the
+# cumulative exposure share and observed loss share up to and including it,
+# then 1 - 2 x the trapezoid area under those points.
+direct_lorenz_gini <- function(rate, y, e) {
+  r <- sort(unique(rate))
+  x <- 0; l <- 0
+  for (v in r) {
+    x <- c(x, sum(e[rate <= v]) / sum(e))
+    l <- c(l, sum(y[rate <= v]) / sum(y))
+  }
+  area <- 0
+  for (i in 2:length(x)) area <- area + (x[i] - x[i - 1]) * (l[i] + l[i - 1]) / 2
+  1 - 2 * area
+}
+
+# Nominal lasso fixture: at lambda = 20 the lasso sets level d to zero (the
+# base is a, the most exposed level), so the refit must merge d into a (#25).
+nominal_drop_fixture <- function(n = 2000L, seed = 99L) {
+  withr::local_seed(seed)
+  d <- data.frame(a = factor(sample(letters[1:4], n, TRUE, prob = c(.4, .2, .2, .2))),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, 0.3 * d$exposure * exp(0.6 * (d$a == "c")))
+  d
 }

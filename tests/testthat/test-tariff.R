@@ -30,7 +30,7 @@ test_that("JSON document round-trips via zujson; hash recomputed from coefficien
   expect_equal(doc$package, "zuactglm")
   expect_equal(doc$version, as.character(utils::packageVersion("zuactglm")))
   expect_equal(doc$family, f$fit$family$family)
-  expect_equal(doc$formula, deparse(f$fit$call$formula))
+  expect_equal(doc$formula, paste(deparse(pricing_form), collapse = " "))
   expect_equal(doc$lambda, f$fit$lambda)
   expect_equal(doc$nrow, nrow(f$d))
   expect_equal(doc$exposure, sum(f$d$exposure))
@@ -68,4 +68,163 @@ test_that("act_tariff validates its arguments", {
   expect_error(act_tariff(list(), tempfile("t")), class = "zuactglm_error_data")
   expect_error(act_tariff(f$fit, c(tempfile("t"), tempfile("t"))),
                class = "zuactglm_error_data")
+})
+
+test_that("the JSON records the formula itself when it is passed as a variable (#27)", {
+  skip_if_not_installed("zujson")
+  d <- pricing_fixture()
+  form <- pricing_form
+  fit <- act_fit(form, family = poisson(), offset = log(exposure),
+                 weights = exposure, data = d, lambda = 0.05)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  expect_equal(doc$formula, paste(deparse(pricing_form), collapse = " "))
+})
+
+test_that("awkward level names round-trip through the JSON and the CSV (#27)", {
+  skip_if_not_installed("zujson")
+  lv <- c("plain", "com,ma", "quo\"te", "back\\slash", "café", " pad ", "NA ")
+  withr::local_seed(4)
+  n <- 800L
+  d <- data.frame(a = factor(sample(lv, n, TRUE), levels = lv),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, 0.3 * d$exposure)
+  fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                 data = d, lambda = 0)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  rel <- act_relativities(fit, "a")
+  expect_identical(vapply(doc$tables$a, function(r) r$level, character(1)), rel$level)
+  # The files hold UTF-8 bytes whatever the session's locale.
+  for (nm in c("tariff_a.csv", "tariff.json")) {
+    bytes <- readBin(file.path(dir, nm), "raw", 1e6)
+    expect_length(grepRaw(as.raw(c(0xc3, 0xa9)), bytes), 1L)
+  }
+  csv <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8")
+  expect_identical(enc2utf8(csv$level), enc2utf8(rel$level))
+  expect_identical(csv$relativity, rel$relativity)
+})
+
+test_that("the export is byte-identical in a hostile session (#27)", {
+  f <- tariff_fixture_fit()
+  d1 <- tempfile("tariff")
+  act_tariff(f$fit, d1)
+  d2 <- tempfile("tariff")
+  local({
+    withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+    act_tariff(f$fit, d2)
+  })
+  for (nm in list.files(d1))
+    expect_identical(readBin(file.path(d2, nm), "raw", 1e6),
+                     readBin(file.path(d1, nm), "raw", 1e6), label = nm)
+})
+
+test_that("level names with control characters are refused (#27)", {
+  withr::local_seed(4)
+  d <- data.frame(a = factor(sample(c("x", "new\nline"), 200, TRUE)),
+                  exposure = runif(200, 0.5, 1))
+  d$y <- rpois(200, 0.3 * d$exposure)
+  fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                 data = d, lambda = 0)
+  dir <- tempfile("tariff")
+  expect_error(act_tariff(fit, dir), class = "zuactglm_error_data")
+  expect_false(file.exists(file.path(dir, "tariff.json"))) # nothing written
+})
+
+test_that("the JSON writer escapes every control character (#27)", {
+  skip_if_not_installed("zujson")
+  s <- paste0("a", paste(intToUtf8(1:31, multiple = TRUE), collapse = ""), "\"\\é")
+  json <- act_json_serialize(list(s = s))
+  expect_identical(zujson::json_parse(json)$s, enc2utf8(s))
+})
+
+test_that("non-finite numbers are written as JSON null (#27)", {
+  expect_identical(act_json_serialize(list(a = Inf, b = -Inf, c = NaN, d = 1.5)),
+                   "{\"a\":null,\"b\":null,\"c\":null,\"d\":1.5}")
+})
+
+test_that("the coefficient hash is FNV-1a-64, checked on published vectors (#28)", {
+  # FNV test vectors (Fowler, Noll, Vo; draft-eastlake-fnv)
+  input <- c("", "a", "foobar")
+  want <- c("cbf29ce484222325", "af63dc4c8601ec8c", "85944171f73967e8")
+  for (i in seq_along(input)) {
+    expect_identical(act_fnv1a64(charToRaw(input[i])), want[i], label = input[i])
+    expect_identical(fnv1a64_ref(charToRaw(input[i])), want[i], label = input[i])
+  }
+  x <- c(`(Intercept)` = -1.25, `a b` = 0.1, `a c` = 1e-300)
+  expect_identical(act_coef_hash(x), hash_coef_vec(x))
+  expect_false(act_coef_hash(x) == act_coef_hash(rev(x))) # order matters
+})
+
+test_that("act_tariff refuses what the tables cannot price (#26)", {
+  withr::local_seed(6)
+  n <- 400L
+  d <- data.frame(a = factor(sample(c("p", "q", "r"), n, TRUE)),
+                  b = factor(sample(c("u", "v"), n, TRUE)),
+                  x = rnorm(n), exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, 0.3 * d$exposure)
+  d$yy <- 5 + d$x + rnorm(n)
+  refused <- list(
+    linear = act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
+                     offset = log(exposure), data = d, lambda = 0),
+    spline = act_fit(y ~ t_nominal(a) + t_spline(x), family = poisson(),
+                     offset = log(exposure), data = d, lambda = 0),
+    inter = act_fit(y ~ t_nominal(a) + t_inter(a, b), family = poisson(),
+                    offset = log(exposure), data = d, lambda = 0),
+    identity = act_fit(yy ~ t_nominal(a), family = gaussian(), data = d, lambda = 0)
+  )
+  for (nm in names(refused)) {
+    dir <- tempfile("tariff")
+    expect_error(act_tariff(refused[[nm]], dir), class = "zuactglm_error_data", label = nm)
+    expect_false(dir.exists(dir), label = nm) # nothing written
+  }
+})
+
+test_that("pricing from the tables of nominal and fused terms equals predict() (#26)", {
+  d <- fused_midbase_fixture()
+  withr::local_seed(2)
+  d$b <- factor(sample(c("u", "v", "w"), nrow(d), TRUE, prob = c(.5, .25, .25)))
+  eff <- c(a = 0.8, b = 0, c = 0, d = 0.4, e = 0.8)
+  d$y <- rpois(nrow(d), 0.3 * d$exposure * exp(eff[as.character(d$f)] + 0.5 * (d$b == "w")))
+  fit <- act_fit(y ~ t_fused(f) + t_nominal(b, penalty = "lasso"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 20)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
+  tf <- utils::read.csv(file.path(dir, "tariff_f.csv"))
+  tb <- utils::read.csv(file.path(dir, "tariff_b.csv"))
+  rate <- base * tf$relativity[match(as.character(d$f), tf$level)] *
+    tb$relativity[match(as.character(d$b), tb$level)]
+  # oracle: glm() on the selected structure, fused groups collapsed and the
+  # lasso-zeroed level of b merged with its base
+  g <- act_groups(fit)[[1]]
+  d$fg <- stats::relevel(factor(g$group[match(as.character(d$f), g$level)]),
+                         ref = as.character(g$group[g$type == "base"]))
+  zero <- setdiff(levels(d$b), fit$structure[[2]]$base)
+  zero <- zero[abs(fit$coefficients[paste0("b ", zero)]) <= 1e-8]
+  d$b2 <- as.character(d$b)
+  d$b2[d$b2 %in% zero] <- fit$structure[[2]]$base
+  d$b2 <- stats::relevel(factor(d$b2), ref = fit$structure[[2]]$base)
+  ref <- glm(y ~ fg + b2, family = poisson(), offset = log(exposure), data = d)
+  expect_equal(rate, unname(fitted(ref)) / d$exposure, tolerance = 1e-8)
+})
+
+test_that("the recorded exposure comes from the offset, not the weights (#29)", {
+  skip_if_not_installed("zujson")
+  withr::local_seed(12)
+  n <- 400L
+  d <- data.frame(a = factor(sample(c("p", "q"), n, TRUE)),
+                  exposure = runif(n, 0.2, 1), w = runif(n, 1, 3))
+  d$y <- rpois(n, 0.3 * d$exposure)
+  d$exposure[1:3] <- c(0, NA, Inf) # dropped rows carry no exposure
+  by_offset <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                       weights = w, data = d, lambda = 0)
+  doc <- act_tariff(by_offset, tempfile("tariff"))$document
+  expect_identical(doc$nrow, n - 3L)
+  expect_equal(doc$exposure, sum(d$exposure[-(1:3)]), tolerance = 1e-14)
+  no_offset <- act_fit(y ~ t_nominal(a), family = poisson(), weights = w,
+                       data = d, lambda = 0)
+  expect_equal(act_tariff(no_offset, tempfile("tariff"))$document$exposure, n)
 })

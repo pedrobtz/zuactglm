@@ -44,3 +44,16 @@ if (!identical(path_smurf, path_ours))
   stop("merge path differs from smurf: ", paste(path_smurf, collapse = " -> "),
        " vs ", paste(path_ours, collapse = " -> "))
 cat("merge path equals smurf's\n")
+
+# The fused penalty is on adjacent differences, so the base is a relabelling:
+# with a mid-order base (#24) the merge path must still equal smurf's.
+path_mid <- unique(vapply(lams_ours, function(l) {
+  fit <- act_fit(y ~ t_fused(f, base = "d"), family = poisson(),
+                 offset = log(e), data = d, lambda = l)
+  grp_ours(fit)
+}, character(1)))
+cat("ours, base d:   ", paste(path_mid, collapse = " -> "), "\n")
+if (!identical(path_smurf, path_mid))
+  stop("merge path with a mid-order base differs from smurf: ",
+       paste(path_mid, collapse = " -> "))
+cat("merge path with a mid-order base equals smurf's\n")

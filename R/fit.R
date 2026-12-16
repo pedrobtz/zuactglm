@@ -265,8 +265,10 @@ act_scale_weights <- function(enc, w_null, terms) {
         unit[[j]] <- sqrt(pmax(pi[as.character(seq_along(lev))] *
                                  (1 - pi[as.character(seq_along(lev))]), 0))
       } else {
-        # δ_i between the base (i = 1) or u_{i-1} and u_i, in level order.
-        prev <- c(s$base, lev[-length(lev)])
+        # δ_i between lev[i] and its neighbour toward the base, in level order.
+        p <- match(s$base, s$levels)
+        q <- match(lev, s$levels)
+        prev <- s$levels[ifelse(q > p, q - 1L, q + 1L)]
         pi_prev <- ifelse(prev == s$base, pi["0"], pi[as.character(match(prev, lev))])
         unit[[j]] <- sqrt(pi_prev + pi[as.character(seq_along(lev))])
       }
@@ -292,14 +294,37 @@ act_scale_weights <- function(enc, w_null, terms) {
   list(unit = unit, col_sd = col_sd)
 }
 
-# The split-coding map (D13): block-diagonal, lower-triangular ones for each
-# mapped term (fused δ coding; spline first differences when monotone).
+# Fused δ coding (D13) for one term: β of a non-base level is the sum of the
+# δ on the path from the base to it in level order, so each δ is the
+# difference between two adjacent levels whatever the base's position (#24).
+# Rows are β, columns δ, both over the non-base levels in level order.
+act_fused_block <- function(levels, base) {
+  p <- match(base, levels)
+  pos <- setdiff(seq_along(levels), p)
+  B <- matrix(0L, length(pos), length(pos))
+  for (i in seq_along(pos)) {
+    q <- pos[i]
+    B[i, if (q > p) pos > p & pos <= q else pos < p & pos >= q] <- 1L
+  }
+  B
+}
+
+# TRUE for the δ columns of a fused term that lie below the base in level
+# order; there δ = β(level) - β(next level up), so a monotone bound flips.
+act_fused_below_base <- function(levels, base) {
+  setdiff(seq_along(levels), match(base, levels)) < match(base, levels)
+}
+
+# The split-coding map (D13): block-diagonal, one block per mapped term
+# (fused δ coding; lower-triangular spline first differences when monotone).
 act_map_matrix <- function(enc, mapped) {
   k <- enc$k
   M <- diag(k)
   for (j in which(mapped)) {
     w <- enc$widths[j]
-    L <- matrix(as.integer(lower.tri(diag(w), diag = TRUE)), w, w)
+    s <- enc$specs[[j]]
+    L <- if (s$kind == "fused") act_fused_block(s$levels, s$base)
+         else matrix(as.integer(lower.tri(diag(w), diag = TRUE)), w, w)
     M[(enc$offsets[j] + 1L):(enc$offsets[j] + w), (enc$offsets[j] + 1L):(enc$offsets[j] + w)] <- L
   }
   M
@@ -313,6 +338,10 @@ act_map_matrix <- function(enc, mapped) {
 #' pairs tied by the bound. The two are shown apart because they mean
 #' different things to a reviewer (§6.6).
 #'
+#' Fused rows are in level order. `group` numbers the runs of adjacent
+#' levels with equal coefficients; `type` says how a level relates to its
+#' neighbour toward the base (`"base"` for the base itself).
+#'
 #' @param fit an [act_fit()] object.
 #' @return A list with one data frame per fused or monotone-spline term.
 #' @export
@@ -324,19 +353,25 @@ act_groups <- function(fit) {
     tm <- fit$terms[[i]]
     st <- fit$structure[[i]]
     if (tm$kind == "fused") {
-      lev <- setdiff(st$levels, st$base)
-      beta_lev <- c(0, coef[paste0(deparse(tm$f), " ", lev)])
-      names(beta_lev) <- c(st$base, lev)
-      delta <- diff(beta_lev)
+      # Rows in level order (#24). Groups are runs of adjacent levels with a
+      # zero difference; the type of a level is its δ, the step to its
+      # neighbour toward the base.
+      beta_lev <- vapply(st$levels, function(lv)
+        if (lv == st$base) 0 else coef[[paste0(deparse(tm$f), " ", lv)]], numeric(1))
       tol <- 1e-8
-      tied <- abs(delta) <= tol
+      grp <- cumsum(c(1L, as.integer(abs(diff(beta_lev)) > tol)))
+      p <- match(st$base, st$levels)
+      q <- seq_along(st$levels)
+      nb <- ifelse(q > p, q - 1L, q + 1L)
+      nb[p] <- p
+      tied <- abs(beta_lev - beta_lev[nb]) <= tol
       type <- ifelse(tied,
                      if (tm$monotone == "none") "lasso" else "constraint",
                      "free")
-      grp <- cumsum(c(1L, as.integer(!tied)))
+      type[p] <- "base"
       out[[length(out) + 1L]] <- data.frame(
-        term = deparse(tm$f), level = names(beta_lev),
-        coefficient = unname(beta_lev), group = grp, type = c("base", type),
+        term = deparse(tm$f), level = st$levels,
+        coefficient = unname(beta_lev), group = grp, type = type,
         stringsAsFactors = FALSE)
     } else if (tm$kind == "spline" && tm$monotone != "none") {
       b <- coef[paste0(deparse(tm$x), "[", seq_len(st$df), "]")]
@@ -484,5 +519,6 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     batch_size = getOption("zuactglm.batch_size", 4096L),
                     call = match.call(), call_env = env)
   fit$tweedie <- tweedie
+  fit$formula <- formula # the evaluated formula, even when passed as a variable
   fit
 }

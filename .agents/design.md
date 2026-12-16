@@ -318,9 +318,9 @@ while `predict.glm()` re-evaluates the offset in `newdata`).
 | --- | --- |
 | `act_relativities(fit, term)` | relativity, group, s.e., interval per level |
 | `act_groups(fit)` | which levels were merged, per term |
-| `act_lift(fit, data)` | lift and double-lift tables |
-| `act_gini(fit, data)` | Gini index on held-out data |
-| `act_compare(old, new, data)` | changes between two model versions |
+| `act_lift(fit, data, g, exposure)` | lift and double-lift tables |
+| `act_gini(fit, data, exposure)` | ordered Lorenz Gini on held-out data |
+| `act_compare(old, new, data, exposure)` | changes between two model versions |
 | `act_tariff(fit, path)` | export relativities as CSV or JSON (§6.8) |
 | `zuactglm_info()` | build and runtime facts |
 
@@ -582,12 +582,19 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `linkinv(intercept)`; `act_tariff()` exports the refit's per-term tables
   (D5) plus the base rate as CSVs (numbers at `%.17g`, so `read.csv` is
   hex-exact) and one JSON document recording version, family, formula, λ,
-  kept row count, total exposure (sum of the fit's weights over kept rows)
-  and a two-lane FNV-1a-64 hash over the raw little-endian bytes of the
-  exported coefficient vector. `act_lift()` is the exposure-weighted lift over
-  near-equal groups of the predicted response (largest first), double-lift
-  crossing those groups with the first factor term's levels; `act_gini()` is
-  the weighted Gini of the predicted claim cost `mu * exposure`;
+  kept row count, total exposure (`sum(exp(offset))` over kept rows,
+  amended 2026-12-16, #29) and an FNV-1a-64 hash over the little-endian
+  IEEE-754 bytes of the exported coefficient vector, computed exactly (#28).
+  `act_lift()` is the lift over near-equal groups of the predicted rate
+  (largest first), double-lift crossing those groups with the first factor
+  term's levels; `act_gini()` is the ordered Lorenz Gini, observed losses
+  against exposure with rows sorted by predicted rate, tied rates as one
+  block. Exposure in both is an explicit `exposure =` argument, by default
+  `exp(offset)` for a log link with an offset and 1 per row otherwise, never
+  the weights; predicted counts include the offset (amended 2026-12-16, #29:
+  the weights are not exposure in the usual `offset = log(exposure)`
+  frequency model, and a Gini of the predictions alone cannot rank models
+  on a holdout);
   `act_compare()` reports per-level old/new relativity with status
   unchanged/moved plus both Ginis. `zujson` joins `Suggests` as the JSON
   reader for the round-trip test (on CRAN, no Remotes).

@@ -168,8 +168,12 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (identical(s$penalty, "ridge") && s$kind != "spline") ridge_unit[cols] <- s$weight / u^2
     if (identical(s$bound, "positive")) lo[cols] <- 0
     if (identical(s$bound, "negative")) hi[cols] <- 0
-    if (s$kind == "fused" && s$monotone == "increasing") lo[cols] <- 0
-    if (s$kind == "fused" && s$monotone == "decreasing") hi[cols] <- 0
+    if (s$kind == "fused" && s$monotone != "none") {
+      below <- act_fused_below_base(s$levels, s$base)
+      up <- if (s$monotone == "increasing") !below else below # δ >= 0 columns
+      lo[cols[up]] <- 0
+      hi[cols[!up]] <- 0
+    }
     if (s$kind == "spline" && s$monotone == "increasing") lo[cols] <- 0
     if (s$kind == "spline" && s$monotone == "decreasing") hi[cols] <- 0
   }
@@ -181,10 +185,13 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start) {
     la <- lam * lasso_unit; ri <- lam * ridge_unit
     qu <- if (is.null(quad_unit) || lam == 0) NULL else lam * quad_unit
+    # Penalised deviance for the line search: twice the objective the inner
+    # solver minimises (0.5 b'Hb - g'b approximates deviance / 2), so a step
+    # the inner solver takes is a descent step here too.
     pen <- function(c, base_dev) {
-      p <- base_dev + sum(la * abs(c)) + 0.5 * sum(ri * c^2)
+      p <- sum(la * abs(c)) + 0.5 * sum(ri * c^2)
       if (!is.null(qu)) p <- p + 0.5 * sum(c * (qu %*% c))
-      p
+      base_dev + 2 * p
     }
     beta <- beta_start
     init_x <- new.env(parent = baseenv())
@@ -223,7 +230,10 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       repeat {
         beta_try <- beta + t * (beta_new - beta)
         dev_try <- pen(beta_try, sum(family$dev.resids(yk_x, family$linkinv(act_eta(enc_x, beta_of(beta_try), ok_x)), wk_x)))
-        if (it == 1L || dev_try <= dev) break
+        # An increase below the convergence tolerance is round-off: take the
+        # full step, so the returned beta solves the stored inner system and
+        # its KKT conditions hold.
+        if (it == 1L || dev_try <= dev + tol * (0.1 + abs(dev))) break
         if (t < 2^-30) { beta_try <- beta; dev_try <- dev; break }
         t <- t / 2
       }
@@ -244,7 +254,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     structure(list(coefficients = beta, deviance = res$dev, family = family,
                    terms = terms, structure = enc$structure,
                    widths = enc$widths, strides = enc$strides, offsets = enc$offsets,
-                   dropped = enc$dropped, n_iter = res$it, kkt = res$kkt, lambda = lam,
+                   dropped = enc$dropped, nobs = length(yk), weight_sum = sum(wk),
+                   exposure_sum = if (identical(family$link, "log")) sum(exp(ok)) else NA_real_,
+                   n_iter = res$it, kkt = res$kkt, lambda = lam,
                    hessian = res$H, rhs = res$g,
                    quad = res$qu, map = M, scale_weights = unit_w,
                    lasso = res$la, ridge = res$ri, lower = lo, upper = hi,

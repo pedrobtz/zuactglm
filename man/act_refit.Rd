@@ -17,8 +17,9 @@ An \code{act_refit} object: \code{coefficients}, \code{se}, \code{vcov}, the und
 }
 \description{
 Fixes the structure of a penalised fit — levels merged by the lasso or
-tied by a constraint are collapsed, terms whose coefficients are all zero
-are dropped — and refits without penalty, so the published relativities are
+tied by a constraint are collapsed, nominal levels the lasso set to zero
+are merged with the base, terms whose coefficients are all zero are
+dropped — and refits without penalty, so the published relativities are
 unshrunk maximum-likelihood estimates on the chosen grouping (D5).
 Standard errors are Wald from the refit's Hessian (Pearson dispersion for
 gaussian, gamma and Tweedie).

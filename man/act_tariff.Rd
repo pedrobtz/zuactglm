@@ -19,10 +19,14 @@ Writes one CSV table per factor term of the fit (variable, level, merged
 group, relativity, s.e. and refit interval — exactly what
 \code{\link[=act_relativities]{act_relativities()}} returns), a \code{base_rate.csv}, and one JSON document
 \code{tariff.json} that also records the package version, family, formula, λ,
-the kept training rows' count and total exposure (the sum of the fit's
-weights), the base rate, the exported coefficients and a hash of the
+the kept training rows' count and total exposure (the sum of
+\code{exp(offset)} over them, so the row count when there is no offset), the
+base rate, the exported coefficients and a hash of the
 coefficient vector. The tables and base rate come from the unpenalised
 refit on the selected structure (D5), so a rating engine can reprice
 from the tables alone: rate = base rate x product of the term
-relativities.
+relativities. That holds for a log link and factor terms only: a fit with
+another link, or with a surviving \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_spline]{t_spline()}}, \code{\link[=t_inter]{t_inter()}}
+or \code{\link[=t_fixed]{t_fixed()}} term, is refused. Files are UTF-8 whatever the session's locale; a level name
+with a control character is refused, as no CSV reader keeps it intact.
 }

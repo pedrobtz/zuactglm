@@ -1,4 +1,6 @@
-# Stage 7: act_lift() (lift and double-lift) and act_gini() (§5.3).
+# Stage 7: act_lift() (lift and double-lift) and act_gini() (§5.3), with
+# exposure from the log offset or an explicit argument and the ordered
+# Lorenz Gini of observed losses (#29).
 
 test_that("lift and double lift match a hand-computed small example", {
   d <- data.frame(
@@ -9,23 +11,25 @@ test_that("lift and double lift match a hand-computed small example", {
   fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
                  data = d, lambda = 0)
   L <- act_lift(fit, d, g = 2L)
-  mu <- predict(fit, d, type = "response")
-  w <- rep(1, 6L)
+  rate <- predict(fit, d, type = "response") # per unit of exposure
+  e <- d$exposure                            # exp(offset), the default
   y <- d$y
-  # hand computation: sort mu descending, first 3 rows in group 1
-  o <- order(mu, decreasing = TRUE)
+  # hand computation: sort the rate descending, first 3 rows in group 1
+  o <- order(rate, decreasing = TRUE)
   g1 <- o[1:3]; g2 <- o[4:6]
-  rate <- sum(y) / sum(w)
+  overall <- sum(y) / sum(e)
   expect_equal(L$lift$observed, c(sum(y[g1]), sum(y[g2])))
-  expect_equal(L$lift$exposure, c(sum(w[g1]), sum(w[g2])))
+  expect_equal(L$lift$exposure, c(sum(e[g1]), sum(e[g2])))
   expect_equal(L$lift$lift,
-               c((sum(y[g1]) / sum(w[g1])) / rate, (sum(y[g2]) / sum(w[g2])) / rate))
-  expect_equal(L$lift$predicted, c(sum(mu[g1] * w[g1]), sum(mu[g2] * w[g2])))
-  # double lift: lift within each (group, level) cell of the first factor term
+               c((sum(y[g1]) / sum(e[g1])) / overall, (sum(y[g2]) / sum(e[g2])) / overall))
+  # predicted counts include the offset: they sum to the observed total,
+  # as the Poisson score equations of an unpenalised fit require
+  expect_equal(L$lift$predicted, c(sum(rate[g1] * e[g1]), sum(rate[g2] * e[g2])))
+  expect_equal(sum(L$lift$predicted), sum(y), tolerance = 1e-8)
   for (i in 1:2) for (lv in levels(d$a)) {
     idx <- which((seq_len(6L) %in% if (i == 1L) g1 else g2) & d$a == lv)
-    if (sum(w[idx]) > 0)
-      expect_equal(unname(L$double_lift[i, lv]), (sum(y[idx]) / sum(w[idx])) / rate)
+    if (sum(e[idx]) > 0)
+      expect_equal(unname(L$double_lift[i, lv]), (sum(y[idx]) / sum(e[idx])) / overall)
   }
   expect_equal(dim(L$double_lift), c(2L, 3L))
 })
@@ -33,50 +37,111 @@ test_that("lift and double lift match a hand-computed small example", {
 test_that("lift and Gini equal a direct R implementation on random data", {
   d <- pricing_fixture(n = 300L, seed = 1234L)
   fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
-                 weights = exposure, data = d, lambda = 0.05)
-  mu <- predict(fit, d, type = "response")
-  w <- d$exposure
+                 data = d, lambda = 0.05)
+  rate <- predict(fit, d, type = "response")
+  e <- d$exposure
   y <- d$y
   g <- 10L
   L <- act_lift(fit, d, g = g)
-  exp_lift <- direct_lift(mu, y, w, g)
+  exp_lift <- direct_lift(rate, y, e, rate * e, g)
+  expect_equal(L$lift$n, exp_lift$n)
   expect_equal(L$lift$observed, exp_lift$observed)
   expect_equal(L$lift$exposure, exp_lift$exposure)
   expect_equal(L$lift$predicted, exp_lift$predicted, tolerance = 1e-12)
   expect_equal(L$lift$lift, exp_lift$lift, tolerance = 1e-12)
-  expect_equal(act_gini(fit, d), direct_gini(mu * w, w), tolerance = 1e-12)
-  # double lift cells agree with the direct formula
-  o <- order(mu, decreasing = TRUE)
-  grp <- integer(length(mu)); grp[o] <- ceiling(seq_along(mu) * g / length(mu))
-  rate <- sum(y) / sum(w)
+  expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, y, e), tolerance = 1e-12)
+  o <- order(rate, decreasing = TRUE)
+  grp <- integer(length(rate)); grp[o] <- ceiling(seq_along(rate) * g / length(rate))
+  overall <- sum(y) / sum(e)
   for (i in seq_len(g)) for (lv in levels(d$a)) {
     idx <- which(grp == i & d$a == lv)
-    if (sum(w[idx]) > 0)
-      expect_equal(unname(L$double_lift[i, lv]), (sum(y[idx]) / sum(w[idx])) / rate,
+    if (sum(e[idx]) > 0)
+      expect_equal(unname(L$double_lift[i, lv]), (sum(y[idx]) / sum(e[idx])) / overall,
                    tolerance = 1e-12)
   }
 })
 
-test_that("Gini matches a literal hand-computed value", {
-  # s = 1,2,3,4 with unit weights: G = sum|si-sj| / (2 n^2 mean) = 20/80 = 0.25
-  d <- data.frame(a = factor(c("p", "q", "r", "s")),
-                  exposure = rep(1, 4),
-                  y = c(1, 2, 3, 4))
-  fit <- act_fit(y ~ t_nominal(a), family = gaussian(), data = d, lambda = 0)
-  mu <- predict(fit, d, type = "response") # fitted values
-  w <- rep(1, 4)
-  expect_equal(direct_gini(mu * w, w),
-               sum(abs(outer(mu, mu, "-"))) / (2 * sum(w)^2 * (sum(w * mu) / sum(w))),
-               tolerance = 1e-12)
-  expect_equal(act_gini(fit, d), direct_gini(mu * w, w), tolerance = 1e-12)
+test_that("an explicit exposure equals the one the log offset implies", {
+  d <- pricing_fixture(n = 300L, seed = 77L)
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                 data = d, lambda = 0.05)
+  expect_identical(act_lift(fit, d, exposure = exposure), act_lift(fit, d))
+  expect_identical(act_gini(fit, d, exposure = exposure), act_gini(fit, d))
+  ex <- d$exposure # also from the calling frame
+  expect_identical(act_gini(fit, d, exposure = ex), act_gini(fit, d))
 })
 
-test_that("lift arguments are validated", {
+test_that("weights are not exposure: without an offset each row counts 1", {
+  d <- pricing_fixture(n = 300L, seed = 5L)
+  fit <- act_fit(pricing_form, family = poisson(), weights = exposure,
+                 data = d, lambda = 0)
+  L <- act_lift(fit, d, g = 3L)
+  expect_equal(L$lift$exposure, as.numeric(L$lift$n))
+  rate <- predict(fit, d, type = "response")
+  expect_equal(L$lift$predicted, direct_lift(rate, d$y, rep(1, 300), rate, 3L)$predicted,
+               tolerance = 1e-12)
+  expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, d$y, rep(1, 300)),
+               tolerance = 1e-12)
+})
+
+test_that("Gini matches literal hand-computed values", {
+  # rates 1..4, losses 1..4, unit exposure: Lorenz points 0 .1 .3 .6 1,
+  # area 0.375, Gini 1 - 2 * 0.375 = 0.25
+  d <- data.frame(a = factor(c("p", "q", "r", "s")), y = c(1, 2, 3, 4))
+  fit <- act_fit(y ~ t_nominal(a), family = gaussian(), data = d, lambda = 0)
+  expect_equal(unname(predict(fit, d, type = "response")), 1:4, tolerance = 1e-10)
+  expect_equal(act_gini(fit, d), 0.25, tolerance = 1e-10)
+  # the same model on a holdout whose losses run the other way: -0.25
+  holdout <- data.frame(a = d$a, y = c(4, 3, 2, 1))
+  expect_equal(act_gini(fit, holdout), -0.25, tolerance = 1e-10)
+  # rows tied on the prediction form one block: rates 1, 1, 2 with losses
+  # 0, 2, 2 and exposures 1, 1, 2 give points (0, 0), (.5, .5), (1, 1), so 0
+  # (either order of the tied pair alone would give +0.125 or -0.125)
+  tied <- data.frame(a = factor(c("p", "p", "q")), y = c(0, 2, 2), e = c(1, 1, 2))
+  fit2 <- act_fit(y ~ t_nominal(a), family = gaussian(), data = tied, lambda = 0)
+  expect_equal(act_gini(fit2, tied, exposure = e), 0, tolerance = 1e-12)
+})
+
+test_that("the Gini reads the observed losses, not only the predictions", {
+  d <- pricing_fixture(n = 400L, seed = 21L)
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                 data = d, lambda = 0)
+  shuffled <- d
+  withr::local_seed(3)
+  shuffled$y <- sample(d$y)
+  expect_false(isTRUE(all.equal(act_gini(fit, d), act_gini(fit, shuffled))))
+  expect_gt(act_gini(fit, d), act_gini(fit, shuffled))
+})
+
+test_that("lift and Gini arguments are validated", {
   d <- pricing_fixture()
   fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
-                 weights = exposure, data = d, lambda = 0)
+                 data = d, lambda = 0)
   expect_error(act_lift(fit, d, g = 1L), class = "zuactglm_error_data")
   expect_error(act_lift(fit, d, g = nrow(d) + 1L), class = "zuactglm_error_data")
   expect_error(act_lift(list(), d), class = "zuactglm_error_data")
   expect_error(act_gini(list(), d), class = "zuactglm_error_data")
+  expect_error(act_gini(fit, d[0, ]), class = "zuactglm_error_data")
+  bad <- list(-d$exposure, d$exposure[-1], rep(NA_real_, nrow(d)),
+              rep(0, nrow(d)), as.character(d$exposure))
+  for (b in bad) {
+    expect_error(act_gini(fit, d, exposure = b), class = "zuactglm_error_data")
+    expect_error(act_lift(fit, d, exposure = b), class = "zuactglm_error_data")
+  }
+  nolosses <- d
+  nolosses$y <- 0
+  expect_error(act_gini(fit, nolosses), class = "zuactglm_error_data")
+})
+
+test_that("act_gini() scales to a large holdout (#29)", {
+  withr::local_seed(8)
+  n <- 100000L # pairwise n x n matrices would need 80 GB each
+  d <- data.frame(a = factor(sample(letters[1:6], n, TRUE)),
+                  exposure = runif(n, 0.2, 1))
+  d$y <- rpois(n, 0.3 * d$exposure * exp(0.2 * as.integer(d$a)))
+  fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                 data = d, lambda = 0)
+  rate <- predict(fit, d, type = "response")
+  expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, d$y, d$exposure),
+               tolerance = 1e-10)
 })
