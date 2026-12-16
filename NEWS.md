@@ -1,5 +1,12 @@
 # zuactglm 0.0.0.9000
 
+* The Tweedie profile-likelihood fits over the power grid now use the
+  call's `threads` and `batch_size`, as the final fit does; they ran on one
+  thread with the default batch size. Results do not change (#51).
+* The design no longer promises that a large number of coefficients runs on
+  fewer threads before it is refused: `max_coef` alone refuses a model, and
+  section 4.5 gives the measured memory instead of a byte formula (D13,
+  #49).
 * A missing factor value no longer reorders the factor's levels or drops
   its unused ones: the declared levels keep their order and the `ordered`
   class, and `(missing)` is added last, so a `t_fused()` term fuses the
