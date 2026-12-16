@@ -20,7 +20,8 @@ t_linear(
 \item{weight}{penalty multiplier for the term.}
 
 \item{na}{\code{"error"} (default) refuses missing values; \code{"level"} adds an
-indicator column for them.}
+indicator column for them when the fit's data has one, priced for every
+later missing value; the term's own column takes such a row as 0.}
 
 \item{bound}{\code{"none"} (default), \code{"positive"} (coefficient >= 0) or
 \code{"negative"} (coefficient <= 0).}

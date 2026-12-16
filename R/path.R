@@ -66,25 +66,14 @@ act_tweedie_profile_ll <- function(y, mu, p, weights) {
   sum(w * ll)
 }
 
-# Coefficient names of one term of a fit (mirrors act_coef_names for a term).
-act_term_coef_names <- function(fit, i) {
-  tm <- fit$terms[[i]]
-  st <- fit$structure[[i]]
-  if (tm$kind == "linear") deparse(tm$x)
-  else if (tm$kind %in% c("nominal", "fused"))
-    paste0(deparse(tm$f), " ", setdiff(act_est_levels(st), st$base))
-  else if (tm$kind == "spline") paste0(deparse(tm$x), "[", seq_len(st$df), "]")
-  else if (tm$kind == "inter") paste0(
-    deparse(tm$f), ":", deparse(tm$g), " ", act_inter_keys(st)[act_inter_cells(st)])
-  else character(0)
-}
-
 #' Refit on the selected structure
 #'
 #' Fixes the structure of a penalised fit — levels merged by the lasso or
 #' tied by a constraint are collapsed, nominal levels the lasso set to zero
 #' are merged with the base, terms whose coefficients are all zero are
-#' dropped — and refits without penalty, so the published relativities are
+#' dropped, and a numeric term whose own coefficients are zero but whose
+#' missing-value indicator (`na = "level"`) is not keeps the indicator alone
+#' — and refits without penalty, so the published relativities are
 #' unshrunk maximum-likelihood estimates on the chosen grouping (D5).
 #' Standard errors are Wald from the refit's Hessian (Pearson dispersion for
 #' gaussian, gamma and Tweedie).
@@ -131,7 +120,7 @@ act_refit <- function(fit, data = NULL) {
   for (i in seq_along(fit$terms)) {
     tm <- fit$terms[[i]]
     st <- fit$structure[[i]]
-    nms <- act_term_coef_names(fit, i)
+    nms <- act_term_names(tm, st)
     if (tm$kind == "fused") {
       g <- NULL
       for (gg in groups) if (length(gg) && all(gg$term == deparse(tm$f))) g <- gg
@@ -147,6 +136,13 @@ act_refit <- function(fit, data = NULL) {
                                class = "act_term")
     } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
       terms2[i] <- list(NULL) # lasso dropped the whole term; the slot stays (#38)
+    } else if (tm$kind %in% c("linear", "spline") && identical(st$na, "level") &&
+               all(abs(coef[nms[-1L]]) <= 1e-8)) {
+      # The term's own coefficients are zero and its missing-value indicator
+      # is not: the selected structure keeps the indicator alone (#58).
+      terms2[[i]] <- structure(list(kind = "linear", x = tm$x, penalty = "none", weight = 1,
+                                    na = "level", bound = "none", indicator_only = TRUE),
+                               class = "act_term")
     } else if (tm$kind == "nominal" && !identical(tm$penalty, "none")) {
       # A level the lasso set to zero is merged with the base (#25), through
       # the term's level map (#30), as is an empty level (#36).

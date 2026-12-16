@@ -30,7 +30,9 @@ refit on the selected structure (D5), so a rating engine can reprice
 from the tables alone: rate = base rate x product of the term
 relativities. That holds for a log link and factor terms only: a fit with
 another link, or with a surviving \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_spline]{t_spline()}}, \code{\link[=t_inter]{t_inter()}}
-or \code{\link[=t_fixed]{t_fixed()}} term, is refused. Files are UTF-8 whatever the session's locale; a level name
+or \code{\link[=t_fixed]{t_fixed()}} term, is refused, and so is one whose numeric term has a
+missing-value indicator (\code{na = "level"}), even when the term's own
+coefficients are zero. Files are UTF-8 whatever the session's locale; a level name
 with a control character is refused, as no CSV reader keeps it intact.
 Numbers are written with 17 significant digits, which any correctly
 rounded reader turns back into the same doubles; R's own

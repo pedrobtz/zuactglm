@@ -370,7 +370,9 @@ act_write_csv <- function(df, file) {
 #' from the tables alone: rate = base rate x product of the term
 #' relativities. That holds for a log link and factor terms only: a fit with
 #' another link, or with a surviving [t_linear()], [t_spline()], [t_inter()]
-#' or [t_fixed()] term, is refused. Files are UTF-8 whatever the session's locale; a level name
+#' or [t_fixed()] term, is refused, and so is one whose numeric term has a
+#' missing-value indicator (`na = "level"`), even when the term's own
+#' coefficients are zero. Files are UTF-8 whatever the session's locale; a level name
 #' with a control character is refused, as no CSV reader keeps it intact.
 #' Numbers are written with 17 significant digits, which any correctly
 #' rounded reader turns back into the same doubles; R's own
@@ -394,10 +396,16 @@ act_tariff <- function(fit, path) {
   for (i in seq_along(fit$terms)) {
     tm <- fit$terms[[i]]
     if (tm$kind %in% c("nominal", "fused")) next
-    nms <- act_term_coef_names(fit, i)
+    st <- fit$structure[[i]]
+    nms <- act_term_names(tm, st)
     if (tm$kind != "fixed" && length(nms) && all(abs(fit$coefficients[nms]) <= 1e-8)) next
-    abort_data(sprintf("a tariff has level tables only; the %s term %s has none",
-                       tm$kind, act_term_var(fit, i)))
+    # A numeric term whose own coefficients are zero still prices its
+    # missing values through its indicator, which has no table (#58).
+    what <- if (tm$kind %in% c("linear", "spline") && identical(st$na, "level") &&
+                all(abs(fit$coefficients[nms[-1L]]) <= 1e-8))
+      sprintf("the missing-value indicator of %s", act_term_var(fit, i))
+    else sprintf("the %s term %s", tm$kind, act_term_var(fit, i))
+    abort_data(sprintf("a tariff has level tables only; %s has none", what))
   }
   rf <- act_refit(fit)
   base_rate <- fit$family$linkinv(rf$coefficients[["(Intercept)"]])

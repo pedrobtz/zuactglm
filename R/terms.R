@@ -7,7 +7,8 @@
 #' @param penalty `"none"`, `"lasso"` or `"ridge"`.
 #' @param weight penalty multiplier for the term.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
-#'   indicator column for them.
+#'   indicator column for them when the fit's data has one, priced for every
+#'   later missing value; the term's own column takes such a row as 0.
 #' @param bound `"none"` (default), `"positive"` (coefficient >= 0) or
 #'   `"negative"` (coefficient <= 0).
 #' @return An `act_term` object for use inside `act_fit()` formulas.
@@ -128,7 +129,8 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #'   within the boundary knots, or the fit is refused with
 #'   `zuactglm_error_data`.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
-#'   indicator column for them.
+#'   indicator column for them when the fit's data has one, priced for every
+#'   later missing value.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
 t_spline <- function(x, df = 5, monotone = c("none", "increasing", "decreasing"),

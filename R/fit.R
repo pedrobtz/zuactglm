@@ -180,6 +180,34 @@ act_empty_levels <- function(terms, structure) {
   out
 }
 
+# The missing-value indicator of a numeric term (§6.7): "level" when it has
+# one, "none" when not. At fit time (st NULL) the term has one when it says
+# na = "level" and its data has a missing value. Against a fit's structure
+# it has the fit's, whatever the data holds, so newdata without a missing
+# value keeps the column at 0, and a missing value where the fit has no
+# indicator is refused, naming the term (#58).
+act_numeric_na <- function(tm, st, x) {
+  if (is.null(st)) {
+    if (!anyNA(x)) return("none")
+    if (tm$na == "error")
+      abort_data(sprintf("missing value in the numeric term %s without na = \"level\"",
+                         deparse(tm$x)))
+    return("level")
+  }
+  na <- if (is.null(st$na)) "none" else st$na
+  if (na == "none" && anyNA(x))
+    abort_data(sprintf("newdata has a missing value of %s, which had none in the fit",
+                       deparse(tm$x)))
+  na
+}
+
+# The indicator column of a numeric term's missing values, over the kept
+# rows; it is unpenalised and comes before the term's own columns.
+act_indicator_spec <- function(tm, x, keep) {
+  list(kind = "linear", name = paste0(deparse(tm$x), "(missing)"),
+       values = as.numeric(is.na(x))[keep], penalty = "none", weight = 1, bound = "none")
+}
+
 # Build the encoded design for the kept rows. When structure is given (from a
 # fit), levels and bases come from it and unseen factor levels are refused.
 act_encode <- function(terms, structure, data, env, offset, weights) {
@@ -202,14 +230,15 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       x <- eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a linear term is one numeric column")
       x <- as.double(x) # the C core reads doubles; an integer column is its double (#34)
-      if (anyNA(x)) {
-        if (tm$na == "error")
-          abort_data("missing value in a numeric term without na = \"level\"")
-        miss <- is.na(x)
-        x[miss] <- 0
-        specs[[length(specs) + 1L]] <- list(
-          kind = "linear", name = paste0(deparse(tm$x), "(missing)"),
-          values = as.numeric(miss)[keep], penalty = "none", weight = 1, bound = "none")
+      na <- act_numeric_na(tm, st, x)
+      if (na == "level")
+        specs[[length(specs) + 1L]] <- act_indicator_spec(tm, x, keep)
+      x[is.na(x)] <- 0
+      struct[[i]] <- list(kind = "linear", na = na)
+      # A refit whose selected structure kept the indicator alone (#58).
+      if (isTRUE(tm$indicator_only)) {
+        struct[[i]]$indicator_only <- TRUE
+        next
       }
       specs[[length(specs) + 1L]] <- list(
         kind = "linear", name = deparse(tm$x), values = x[keep],
@@ -248,15 +277,10 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       x <- eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a spline term is one numeric column")
       observed <- !is.na(x)
-      if (anyNA(x)) {
-        if (tm$na == "error")
-          abort_data("missing value in a numeric term without na = \"level\"")
-        miss <- is.na(x)
-        x[miss] <- 0
-        specs[[length(specs) + 1L]] <- list(
-          kind = "linear", name = paste0(deparse(tm$x), "(missing)"),
-          values = as.numeric(miss)[keep], penalty = "none", weight = 1, bound = "none")
-      }
+      na <- act_numeric_na(tm, st, x)
+      if (na == "level")
+        specs[[length(specs) + 1L]] <- act_indicator_spec(tm, x, keep)
+      x[!observed] <- 0
       xk <- x[keep]
       ord <- 4L
       knots <- if (is.null(st)) {
@@ -293,7 +317,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       # on every first difference of the full coefficient vector.
       block <- splines::splineDesign(knots, xk, ord)[, -1L, drop = FALSE]
       struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
-                          monotone = tm$monotone)
+                          monotone = tm$monotone, na = na)
       specs[[length(specs) + 1L]] <- list(
         kind = "spline", name = deparse(tm$x), block = block, df = tm$df - 1L,
         monotone = tm$monotone, penalty = tm$penalty, weight = tm$weight)
@@ -392,15 +416,26 @@ act_eta_at <- function(enc, beta, base, threads = 1L) {
         as.double(base), as.integer(threads))
 }
 
-act_coef_names <- function(enc) {
-  nms <- character(0)
-  for (s in enc$specs) {
-    if (s$kind == "linear") nms <- c(nms, s$name)
-    else if (s$kind %in% c("nominal", "fused")) nms <- c(nms, paste0(s$name, " ", setdiff(s$levels, s$base)))
-    else if (s$kind == "spline") nms <- c(nms, paste0(s$name, "[", seq_len(s$df), "]"))
-    else nms <- c(nms, paste0(s$name, " ", act_inter_keys(s)[s$cells]))
-  }
-  nms
+# The coefficient names of one term, from the term and its structure, in the
+# order act_encode() lays out its columns: a numeric term's missing-value
+# indicator first. The one naming helper of the fit, the refit and the
+# tariff (#58).
+act_term_names <- function(tm, st) {
+  if (tm$kind %in% c("linear", "spline")) {
+    var <- deparse(tm$x)
+    ind <- if (identical(st$na, "level")) paste0(var, "(missing)") else character(0)
+    if (isTRUE(st$indicator_only)) ind
+    else c(ind, if (tm$kind == "linear") var else paste0(var, "[", seq_len(st$df), "]"))
+  } else if (tm$kind %in% c("nominal", "fused")) {
+    paste0(deparse(tm$f), " ", setdiff(act_est_levels(st), st$base))
+  } else if (tm$kind == "inter") {
+    paste0(deparse(tm$f), ":", deparse(tm$g), " ", act_inter_keys(st)[act_inter_cells(st)])
+  } else character(0)
+}
+
+act_coef_names <- function(terms, structure) {
+  c("(Intercept)", unlist(lapply(seq_along(terms), function(i)
+    act_term_names(terms[[i]], structure[[i]]))))
 }
 
 act_structure <- function(enc) enc$structure

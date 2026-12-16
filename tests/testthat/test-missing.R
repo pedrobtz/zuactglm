@@ -280,3 +280,91 @@ test_that("a CV fold whose training rows have no missing value pins γ = 0 (#41)
   expect_identical(pinned, 1L)
   expect_equal(unname(as.matrix(fit$cv$fold)), dev_mat, tolerance = 1e-6)
 })
+
+# A numeric term's missing-value indicator is the fit's, recorded in its
+# structure, whatever newdata holds (#58).
+
+test_that("predict() gives a numeric term the fit's indicator, one NA term (#58)", {
+  withr::local_seed(4)
+  n <- 2000L
+  x1 <- stats::rnorm(n)
+  x2 <- stats::rnorm(n)
+  x1[sample(n, 200)] <- NA
+  y <- stats::rpois(n, exp(-1 + 0.3 * ifelse(is.na(x1), 0, x1) + 0.2 * x2 + 0.5 * is.na(x1)))
+  d <- data.frame(y, x1, x2)
+  fit <- act_fit(y ~ t_linear(x1, na = "level") + t_linear(x2, na = "level"),
+                 family = poisson(), data = d)
+  b <- coef(fit)
+  expect_identical(names(b), c("(Intercept)", "x1(missing)", "x1", "x2"))
+  g <- glm(y ~ is.na(x1) + ifelse(is.na(x1), 0, x1) + x2, family = poisson(), data = d)
+  expect_equal(unname(b), unname(coef(g)), tolerance = 1e-8)
+  hand <- function(nd) b[["(Intercept)"]] + b[["x1(missing)"]] * is.na(nd$x1) +
+    b[["x1"]] * ifelse(is.na(nd$x1), 0, nd$x1) + b[["x2"]] * nd$x2
+  nd <- data.frame(x1 = c(0.5, 1, NA), x2 = c(0.3, -1, 2))
+  expect_equal(predict(fit, nd), hand(nd), tolerance = 1e-12)
+  # newdata without a missing value keeps the indicator, at 0.
+  expect_equal(predict(fit, nd[1:2, ]), hand(nd[1:2, ]), tolerance = 1e-12)
+  # A missing value of x2, which had none in the fit, is refused by name;
+  # it used to shift the columns.
+  expect_error(predict(fit, data.frame(x1 = c(0.5, 1), x2 = c(NA, 0.3))),
+               class = "zuactglm_error_data", regexp = "x2")
+  # The columns are checked by name, not only by count.
+  renamed <- fit
+  names(renamed$coefficients)[2:3] <- c("x1", "x1(missing)")
+  expect_error(predict(renamed, nd), class = "zuactglm_error_data", regexp = "terms")
+})
+
+test_that("predict() gives numeric terms the fit's indicators, two NA terms and a spline (#58)", {
+  withr::local_seed(58)
+  n <- 2000L
+  d <- data.frame(x1 = stats::rnorm(n), x2 = stats::runif(n, 0, 10))
+  d$y <- stats::rpois(n, exp(-1 + 0.3 * d$x1 + 0.1 * d$x2))
+  d$x1[sample(n, 150)] <- NA
+  d$x2[sample(n, 150)] <- NA
+  fit <- act_fit(y ~ t_linear(x1, na = "level") + t_spline(x2, df = 5, na = "level"),
+                 family = poisson(), data = d)
+  b <- coef(fit)
+  expect_identical(names(b), c("(Intercept)", "x1(missing)", "x1", "x2(missing)",
+                               paste0("x2[", 1:4, "]")))
+  # The hand-built design: a missing spline value has the basis row of the
+  # fit's training rows with one, so both are scored by the fit itself.
+  nd <- data.frame(x1 = c(0.4, NA, 0.4, NA), x2 = c(3, 3, NA, NA))
+  st <- fit$structure[[2]]
+  basis <- function(x) splines::splineDesign(st$knots, x, 4L)[, -1L, drop = FALSE]
+  row_na <- basis(st$knots[4])
+  B <- rbind(basis(3), basis(3), row_na, row_na)
+  hand <- b[["(Intercept)"]] + b[["x1(missing)"]] * is.na(nd$x1) +
+    b[["x1"]] * ifelse(is.na(nd$x1), 0, nd$x1) + b[["x2(missing)"]] * is.na(nd$x2) +
+    as.vector(B %*% b[paste0("x2[", 1:4, "]")])
+  expect_equal(predict(fit, nd), hand, tolerance = 1e-12)
+  # Each row alone, with or without missing values in newdata.
+  for (i in seq_len(nrow(nd))) expect_equal(predict(fit, nd[i, ]), hand[i], tolerance = 1e-12)
+  expect_identical(predict(fit, d), predict(fit, d)) # the training rows themselves
+})
+
+test_that("act_refit() keeps a live indicator whose slope the lasso dropped (#58)", {
+  withr::local_seed(5)
+  n <- 3000L
+  f <- factor(sample(c("a", "b", "c"), n, TRUE))
+  x <- stats::rnorm(n)
+  x[sample(n, 400)] <- NA
+  d <- data.frame(y = stats::rpois(n, exp(-1 + 0.3 * (f == "b") + 0.8 * is.na(x))), f, x)
+  form <- y ~ t_nominal(f) + t_linear(x, penalty = "lasso", na = "level")
+  fit <- act_fit(form, family = poisson(), data = d, lambda = 1000)
+  expect_identical(fit$coefficients[["x"]], 0)
+  expect_gt(abs(fit$coefficients[["x(missing)"]]), 0.5)
+  rf <- act_refit(fit)
+  expect_identical(names(rf$coefficients), c("(Intercept)", "f b", "f c", "x(missing)"))
+  g <- glm(y ~ f + is.na(x), family = poisson(), data = d,
+           control = glm.control(epsilon = 1e-12, maxit = 100))
+  expect_equal(unname(rf$coefficients), unname(coef(g)), tolerance = 1e-8)
+  expect_equal(unname(predict(rf$fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
+  # A tariff has no table for the indicator, so it refuses rather than
+  # pricing the missing rows at the base rate.
+  dir <- tempfile("tariff")
+  expect_error(act_tariff(fit, dir), class = "zuactglm_error_data", regexp = "indicator of x")
+  expect_false(dir.exists(dir))
+  # A streamed fit's refit is the in-memory one (D23).
+  f_str <- act_fit(form, family = poisson(), data = stream_of(d), lambda = 1000)
+  expect_identical(act_refit(f_str)$coefficients, rf$coefficients)
+})

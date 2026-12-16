@@ -400,7 +400,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
 
   make_fit <- function(res, lam) {
     beta <- beta_of(res$beta)
-    names(beta) <- act_coef_names(enc)
+    names(beta) <- act_coef_names(terms, enc$structure)
     structure(list(coefficients = beta, deviance = res$dev, family = family,
                    terms = terms, structure = enc$structure,
                    widths = enc$widths, strides = enc$strides, offsets = enc$offsets,
@@ -482,7 +482,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     res <- run_irls(enc, yk, wk, ok, grid[nlambda], beta_in(path_coef[, nlambda]), warm = TRUE)
   }
   fit <- make_fit(res, chosen)
-  rownames(path_coef) <- act_coef_names(enc)
+  rownames(path_coef) <- act_coef_names(terms, enc$structure)
   fit$path <- list(lambda = grid, deviance = path_dev, coefficients = path_coef)
   fit$cv <- cv_tab
   fit

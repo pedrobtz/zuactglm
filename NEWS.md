@@ -6,7 +6,8 @@ Initial release.
   severity and pure premium: the `stats` families and `act_tweedie(power)`
   (`act_tweedie(NULL)` chooses the power by profile likelihood), with offsets
   and weights. Rows with zero exposure or weight are dropped and counted, a
-  missing factor value becomes a `(missing)` level, and a model too large for
+  missing factor value becomes a `(missing)` level, a missing numeric value
+  gets an indicator with `na = "level"`, and a model too large for
   `max_coef` is refused with `zuactglm_error_size` before any allocation.
   Unpenalised fits match `stats::glm()`.
 * Terms are built with `t_linear()`, `t_nominal()`, `t_fused()`, `t_spline()`,

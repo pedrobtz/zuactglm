@@ -441,8 +441,9 @@ dropped row. It is added after the declared levels, which keep their
 order, their unused members and the `ordered` class; in a fused term it
 is off the chain of adjacent levels, a step of its own from the base
 (D28). A missing numeric value is an error unless the term says
-`na = "level"`, which adds an indicator. Pricing data has missing values
-by design, and dropping rows changes the exposure base.
+`na = "level"`, which adds an indicator; the fit records whether the term
+has one and scores later data with the same columns (D32). Pricing data
+has missing values by design, and dropping rows changes the exposure base.
 
 ### 6.8 Tariff export
 
@@ -884,6 +885,25 @@ Marked **(M)** when the maintainer decided it in the conversation and
   values would leave a holdout unscoreable for one policy older than the
   training data, and the cubic's own extrapolation is unstable and would
   break a monotone constraint.
+- **D32 (C, 2026-12-16).** A numeric term's missing-value indicator (#58).
+  Each `t_linear()` and `t_spline()` term records in the fit's structure
+  whether it has an indicator (`na`, `"level"` or `"none"`), decided once at
+  fit time. Encoding against the structure adds the indicator exactly when
+  the fit has one: newdata without a missing value keeps the column at 0,
+  and a missing value of a term whose fit has none is `zuactglm_error_data`
+  naming the term. The coefficient names come from one helper built from
+  the term and its structure, the indicator `x(missing)` before the term's
+  own columns, used by the fit, `predict()` (which compares the names, not
+  only their count), `act_refit()` and `act_tariff()`. In `act_refit()` a
+  numeric term whose own coefficients are zero and whose indicator is not
+  keeps the indicator alone, as `glm(y ~ ... + is.na(x))` would. `act_tariff()`
+  refuses a fit with a live indicator, as it refuses a surviving numeric
+  term, since its tables have no row for a value that is not missing.
+  Reason: the indicator used to be added whenever the data being encoded
+  had a missing value, so a missing value in another term shifted the
+  columns silently, a clean holdout was refused, and the refit and tariff,
+  naming coefficients without the indicator, dropped it and priced the
+  missing rows at the base rate.
 
 ## 14. Later versions, in the order they are expected
 

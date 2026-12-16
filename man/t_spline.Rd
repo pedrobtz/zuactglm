@@ -34,7 +34,8 @@ within the boundary knots, or the fit is refused with
 \code{zuactglm_error_data}.}
 
 \item{na}{\code{"error"} (default) refuses missing values; \code{"level"} adds an
-indicator column for them.}
+indicator column for them when the fit's data has one, priced for every
+later missing value.}
 }
 \value{
 An \code{act_term} object for use inside \code{act_fit()} formulas.
