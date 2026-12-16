@@ -1,175 +1,45 @@
-# zuactglm 0.0.0.9000
+# zuactglm 0.1.0
 
-* The Tweedie profile-likelihood fits over the power grid now use the
-  call's `threads` and `batch_size`, as the final fit does; they ran on one
-  thread with the default batch size. Results do not change (#51).
-* The design no longer promises that a large number of coefficients runs on
-  fewer threads before it is refused: `max_coef` alone refuses a model, and
-  section 4.5 gives the measured memory instead of a byte formula (D13,
-  #49).
-* A missing factor value no longer reorders the factor's levels or drops
-  its unused ones: the declared levels keep their order and the `ordered`
-  class, and `(missing)` is added last, so a `t_fused()` term fuses the
-  bands in their declared order and an unused band is priced as an empty
-  level. In a `t_fused()` term `(missing)` is kept off the chain of
-  adjacent levels (D28): its own step from the base is lassoed with weight
-  √(π(missing) + π(base)) and has no monotone bound, so it merges with the
-  base or with nothing. It is in the base's group when that step is zero,
-  when it has no rows, and in a cross-validation fold with no missing value
-  in its training rows; `act_groups()`, `act_refit()`, `act_relativities()`
-  and `act_tariff()` show it there, so a group is no longer always a run of
-  adjacent levels. `(missing)` is never the default base of a `t_fused()` or
-  `t_nominal()` term, and `base = "(missing)"` on a `t_fused()` term is
-  `zuactglm_error_data`. A fit whose data has no missing value refuses one
-  in `predict()`, naming the term (#41).
-* A `t_fixed()` term can be fitted: it failed before fitting began. Its
-  relativities enter as an offset of their logs, in the working response as
-  well as the linear predictor, and in the intercept-only fit behind the
-  penalty weights and λ_max, so a fit equals `glm()` with that offset, in
-  memory or streamed, on a path, in cross-validation and in `act_refit()`.
-  The Tweedie power's profile likelihood counts it too. Relativities must
-  be positive and finite and name every level, `(missing)` included when
-  the factor has missing values, or the fit is `zuactglm_error_data`.
-  `act_tariff()` still refuses a fit with a `t_fixed()` term (#43).
-* `predict()` includes the `t_fixed()` relativities in every type: they are
-  a rating factor of the tariff, so only the call's `offset` (exposure) is
-  left out. `act_lift()` and `act_gini()` rank by and predict with them, and
-  the predicted total of an unpenalised fit equals the observed total
-  (D29, #46).
-* Fits are faster: the case study's 50-λ path on freMTPL2 takes 11 s and
-  its 5-fold cross-validation 50 s on four cores, down from 135 s and 728 s.
-  The linear predictor is computed in C, as are the means, working values
-  and deviance of `poisson()` and `Gamma(link = "log")`. Each λ of a path
-  or fold starts from the previous λ's state. The accumulation over rows
-  is about twice as fast and divides better across threads, and no IRLS
-  step calls the BLAS, whose idle threads competed with the fit's own.
-  Results are unchanged up to the convergence tolerance, and still
-  identical across thread counts and batch sizes (#39).
-* A factor level with no rows, declared but unused or left empty by dropped
-  rows, now stays in the fit and is priced as another level: an empty
-  `t_fused()` level joins the more exposed of its nearest levels with rows
-  (the base's side on a tie), and an empty `t_nominal()` level or
-  `t_inter()` cell joins the base. `fit$empty_levels` lists them,
-  `act_groups()` and `act_relativities()` flag them in a new `empty`
-  column, `act_tariff()` writes their rows and lists them in the JSON, and
-  `predict()` prices them. They used to make the solver fail or stall. A
-  cross-validation fold whose training rows lack a level joins it the same
-  way. A `base` with no rows, a term with fewer than two levels with rows,
-  and an interaction with no cell with rows outside its bases are refused
-  with `zuactglm_error_data`. The default base is now the most exposed
-  level among the rows kept (#36).
-* Coordinate descent that does not converge within `inner_maxit` sweeps is
-  now `zuactglm_error_converge`, as are an IRLS line search with no descent
-  step and an intercept-only fit that does not converge; each used to
-  return a fit short of its optimum without a word. The default
-  `inner_maxit` is now 100 000 (was 1000, too few for ordinary fused and
-  spline fits), each inner solve starts from the current coefficients, and
-  `act_refit()` uses the fit's own iteration limits (#37).
-* New data set `policies`: a simulated motor portfolio with known bands,
-  built by the base-R script `inst/scripts/policies.R`, for the examples and
-  the Get started vignette, which now runs on it (#10).
-* `lambda = "path"` and `lambda = "cv"` now fuse a `t_fused()` term on
-  adjacent differences, as a single λ does; they used to penalise each level
-  against the base. λ_max is taken in the same basis, so the path starts with
-  every penalised coefficient at zero (#35).
-* `act_refit()`, and so `act_relativities()`, `act_tariff()` and
-  `act_compare()`, refit the right terms when a term ahead of a merged one is
-  dropped; the later terms used to shift into the dropped term's place (#38).
-* `t_linear()` accepts an integer column (#34).
-* `act_refit()`, and so `act_relativities()` and `act_tariff()`, now work on
-  a streamed fit: the batch source is called again and read through the same
-  path as the fit, so the refit and the exported tariff are identical to the
-  in-memory ones. A source that cannot be read again is refused with
-  `zuactglm_error_data`. `predict()` on the refit's `fit` now scores raw data
-  when fused levels were collapsed or nominal levels merged with the base
-  (#30).
-* `t_fused()` now fuses adjacent levels in level order whatever the base:
-  with a base other than the first level the chain used to run from the base
-  to the first non-base level, merging non-adjacent levels (#24).
-  `act_groups()` lists fused levels in level order. The IRLS line search now
-  uses the same penalty scale as the inner solver, so it no longer stops
-  short of the penalised optimum.
-* `act_refit()` merges a nominal level the lasso set to zero with the base,
-  and refits a model whose terms were all dropped as intercept-only.
-  `act_relativities()` aligns fused groups with their levels by name and
-  flags lasso-zeroed nominal levels as merged with the base, with `NA`
-  intervals rather than `[1, 1]`; a fully fused term gives relativities of
-  1 instead of an error (#25).
-* `act_tariff()` records the formula itself when it was passed as a
-  variable, writes valid JSON (every control character escaped, non-finite
-  numbers as `null`) and UTF-8 files in any locale, and refuses level names
-  with control characters. The row count and exposure come from the fit, and
-  `act_lift()` and `act_gini()` no longer need the training data to still
-  exist (#27, #29).
-* The tariff's coefficient hash is now FNV-1a-64 computed exactly, as
-  documented, so a reviewer can reproduce it; the JSON names the algorithm
-  (#28).
-* `act_tariff()` refuses a fit whose link is not log, or that keeps a
-  `t_linear()`, `t_spline()`, `t_inter()` or `t_fixed()` term, with
-  `zuactglm_error_data` before writing anything: the exported tables price
-  as base rate x product of relativities, which those fits break (#26).
-* `act_gini()` is now the ordered Lorenz Gini: observed losses against
-  exposure, rows sorted by predicted rate. It reads the holdout's outcomes,
-  so it can rank models, and it runs in O(n log n) time and O(n) memory, so
-  it scores large holdouts. `act_lift()`, `act_gini()` and `act_compare()`
-  take an `exposure` argument, by default `exp(offset)` for a log-link fit
-  with an offset; the fit's weights are no longer treated as exposure, and
-  lift's `predicted` column is expected counts, offset included. The
-  tariff's `exposure` field is the kept rows' `sum(exp(offset))` (#29).
-* `act_refit()` cuts the offset to the kept rows when computing standard
-  errors, so Gaussian, Gamma and Tweedie fits with dropped rows get the
-  right dispersion (#31).
-* Pricing outputs and tariff export: `act_relativities(fit, term, interval =
-  "refit")` gives per-level relativities, merged groups, standard errors and
-  refit Wald intervals (levels merged with the base are flagged, not given
-  zero-width intervals; D15), `predict(fit, newdata, type = "relativity")`
-  predicts on the relativity scale, and `act_lift()`, `act_gini()` and
-  `act_compare()` score a fit on data. `act_tariff(fit, path)` exports one CSV
-  table per factor term plus `base_rate.csv`, and one `tariff.json` document
-  with the package version, family, formula, λ, row count, exposure and a hash
-  of the coefficient vector; `zujson` (Suggests) reads it back in the tests.
-* `act_fit()` fits unpenalised GLMs from `t_linear()`, `t_nominal()`,
-  `t_inter()` and `t_fixed()` terms on a data frame, for the `stats`
-  families and `act_tweedie(power)`, matching `stats::glm()`. IRLS runs
-  over the C accumulation core with a line search on the deviance;
-  `predict(fit, newdata, type = "link" | "response")` predicts without
-  the offset. Zero-exposure and zero-weight rows are dropped and counted,
-  a missing factor value is a `(missing)` level, a numeric missing value
-  is an error unless the term says `na = "level"`, and `max_coef` is
-  refused with `zuactglm_error_size` before any allocation.
-* `act_fit()` takes `lambda =` and per-term `penalty = "lasso" | "ridge" |
-  "none"`, `weight =` and sign `bound =` on `t_linear()`: the inner step is
-  bounded coordinate descent in C on the K x K system, and every fit stores
-  its KKT residual (`fit$kkt`), checked in the tests against a brute-force
-  oracle. `lambda = 0` reproduces `stats::glm()`.
-* The C accumulation core (`src/core/zag_*.c`) computes X'WX and X'Wz in fixed
-  row blocks added in block order, with factor columns kept as level indices,
-  and builds and runs without R through `ctest/`.
+Initial release.
+
+* `act_fit()` fits penalised generalised linear models for claim frequency,
+  severity and pure premium: the `stats` families and `act_tweedie(power)`
+  (`act_tweedie(NULL)` chooses the power by profile likelihood), with offsets
+  and weights. Rows with zero exposure or weight are dropped and counted, a
+  missing factor value becomes a `(missing)` level, and a model too large for
+  `max_coef` is refused with `zuactglm_error_size` before any allocation.
+  Unpenalised fits match `stats::glm()`.
+* Terms are built with `t_linear()`, `t_nominal()`, `t_fused()`, `t_spline()`,
+  `t_inter()` and `t_fixed()`. A `t_fused()` term merges adjacent levels of an
+  ordered factor, optionally monotone; `t_nominal()` merges levels with the
+  base; `t_spline()` fits a cubic B-spline with a second-difference ridge,
+  optionally monotone. Each term takes a lasso, ridge or no penalty, with
+  weights and sign bounds, and all are solved by one bounded coordinate
+  descent engine in C.
+* `lambda` can be a single value, `"path"` (a warm-started path from the
+  smallest λ that zeroes every penalised coefficient) or `"cv"` (grouped
+  cross-validation with `act_folds()`, by the minimum or one-standard-error
+  rule). `act_path()` returns the path and `act_refit()` refits without
+  penalty on the selected structure, with Wald standard errors. A fit that
+  does not converge is a `zuactglm_error_converge` error, never a warning.
+* Factor levels with no rows stay in the fit and are priced as another level;
+  `fit$empty_levels` lists them.
+* `data` can be a function yielding batches (data frames, or `zuarrow`
+  record batches when zuarrow is installed), fitted through the same engine
+  as in-memory data. Accumulation runs in fixed row blocks on `threads`
+  worker threads (OpenMP when available), and results are bit-identical
+  across thread counts, batch sizes, and between streamed and in-memory data.
+* Pricing outputs: `act_groups()`, `act_relativities()` (with refit Wald
+  intervals), `predict()` on the link, response or relativity scale,
+  `act_lift()`, `act_gini()` and `act_compare()`. `act_tariff()` exports one
+  CSV table per factor term, `base_rate.csv` and a `tariff.json` with the
+  package version, family, formula, λ, row count, exposure and a coefficient
+  hash. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
+  or `t_fixed()` term are refused by `act_tariff()`, as the tables price as
+  a base rate times a product of relativities.
+* `policies`, a simulated motor portfolio with known bands, for the examples
+  and the Get started vignette.
 * `zuactglm_info()` reports the BLAS and LAPACK libraries used by R and the
-  package's build-time C flags.
-* Data, size and convergence errors can be caught individually or through
-  the shared `zuactglm_error` class.
-* `act_fit()` takes `lambda = "path"` or `"cv"`: a λ path from λ_max down a log
-  grid with warm starts, and grouped cross-validation with `act_folds()`
-  (a pure hash of the group key) selecting λ by `rule = "min"` or `"1se"`.
-  `act_path(fit)` returns the path; `act_refit(fit)` refits without penalty on
-  the selected structure (merged levels collapsed, zero terms dropped) with
-  Wald standard errors. `act_tweedie(NULL)` chooses the power by profile
-  likelihood over a grid on (1, 2).
-* `act_fit()` accepts `data` as a function called once to yield a list of
-  batches (data frames, or zuarrow stream handles when zuarrow is installed);
-  batches are assembled and fitted through the same engine, bit-identically to
-  in-memory data. Accumulation runs in row blocks on `threads` worker threads
-  (OpenMP when available, serial otherwise) with results bit-identical across
-  thread counts and `options(zuactglm.batch_size =)`; the resolved thread
-  count respects `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked
-  children, and is stored in `fit$threads` and reported by
-  `zuactglm_info()`.
-* `t_fused(f, monotone =)` fuses adjacent levels of an ordered factor by
-  split coding onto the inner solver; `t_spline(x, df =, monotone =)` fits a
-  cubic B-spline (quantile knots) with a second-difference ridge. Penalty
-  weights follow §6.4: √(π(1−π)) per nominal level, √(π_{j−1}+π_j) per
-  fused step, weighted sd for linear and spline columns, computed once from
-  the null fit. `act_groups(fit)` reports level merges, with lasso merges
-  shown apart from constraint ties. The C core accumulates dense block terms
-  (spline bases) alongside the sparse factor and linear encodings.
+  package's build-time C flags. Data, size and convergence errors have the
+  classes `zuactglm_error_data`, `zuactglm_error_size` and
+  `zuactglm_error_converge`, all inheriting from `zuactglm_error`.

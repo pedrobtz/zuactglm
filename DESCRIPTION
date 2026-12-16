@@ -1,6 +1,6 @@
 Package: zuactglm
 Title: Penalised Generalised Linear Models for Insurance Pricing
-Version: 0.0.0.9000
+Version: 0.1.0
 Authors@R:
     person("Pedro", "Baltazar", , "pedrobtz@gmail.com",
            role = c("aut", "cre", "cph"))
@@ -18,7 +18,7 @@ Suggests:
     withr,
     zuarrow,
     zujson
-Remotes: pedrobtz/zuarrow
+Additional_repositories: https://pedrobtz.r-universe.dev
 VignetteBuilder: knitr
 Encoding: UTF-8
 LazyData: true
