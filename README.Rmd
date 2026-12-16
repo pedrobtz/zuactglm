@@ -90,14 +90,16 @@ part of the package.
 [tools/fremtpl2-data.R](https://github.com/pedrobtz/zuactglm/blob/main/tools/fremtpl2-data.R)
 holds the download and the column preparation: exposure capped at one
 year, driver age split at 30, vehicle age capped at 20 years, and the hand
-bands of a traditional model.
+bands of a traditional model. A fifth of the policies is held out, drawn
+by a key of its own so that it is not one of the cross-validation folds
+below, which would then have no rows.
 
 ```{r data}
 source("tools/fremtpl2-data.R")
 raw <- fremtpl2_load()
 d <- fremtpl2_prepare(raw$freq)
 dim(d)
-holdout <- act_folds(d$IDpol, k = 5) == 1
+holdout <- act_folds(paste("holdout", d$IDpol), k = 5) == 1
 train <- d[!holdout, ]
 test <- d[holdout, ]
 ```
@@ -184,7 +186,7 @@ c(hand = length(hand$coefficients),
 ```
 
 On the holdout the fused model ranks the risks a little better, with a
-Gini of 0.284 against 0.279. It spends more coefficients, 71 against 54,
+Gini of 0.287 against 0.283. It spends more coefficients, 67 against 54,
 because cross-validation kept fine steps in driver age and vehicle power.
 Its age curve follows the data instead of fixed band edges:
 

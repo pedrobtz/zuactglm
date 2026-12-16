@@ -11,11 +11,13 @@ source(file.path("tools", "fremtpl2-data.R"))
 
 raw <- fremtpl2_load()
 d <- fremtpl2_prepare(raw$freq)
-train <- d[act_folds(d$IDpol, k = 5) != 1, ]
+# The README's training rows: its holdout is drawn by a key of its own, so
+# that it is not one of the cross-validation folds of IDpol (D39).
+train <- d[act_folds(paste("holdout", d$IDpol), k = 5) != 1, ]
 
 # The λ the README's five-fold cross-validation chose on the same training
 # rows (README.Rmd, chunk "frequency"), as printed there.
-lambda <- 34.44863
+lambda <- 34.59886
 fit <- act_fit(fremtpl2_formula, family = poisson(), offset = log(Exposure),
                data = train, lambda = lambda)
 
