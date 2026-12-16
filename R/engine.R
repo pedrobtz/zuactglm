@@ -241,7 +241,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (s$kind == "spline" && s$monotone == "decreasing") hi[cols] <- 0
   }
   enc$lasso_mask <- lasso_mask
-  beta_of <- function(c) if (use_map) as.vector(M %*% c) else c
+  # Products in C, not through the BLAS, whose spinning worker threads
+  # compete with the fit's own (#39).
+  beta_of <- function(c) if (use_map) .Call(C_zag_matvec, M, as.double(c)) else c
   # Under a log link mu.eta is linkinv itself, so the means serve as
   # d mu / d eta and are not computed twice (#39).
   mu_eta_is_mu <- identical(family$mu.eta, family$linkinv)
@@ -287,7 +289,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     # the inner solver takes is a descent step here too.
     pen <- function(c, base_dev) {
       p <- sum(la * abs(c)) + 0.5 * sum(ri * c^2)
-      if (!is.null(qu)) p <- p + 0.5 * sum(c * (qu %*% c))
+      if (!is.null(qu)) p <- p + 0.5 * sum(c * .Call(C_zag_matvec, qu, as.double(c)))
       base_dev + 2 * p
     }
     beta <- beta_start
@@ -335,8 +337,12 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
           w <- wz[[1L]]; z <- wz[[2L]]
         }
         acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
-        H <- if (use_map) unname(t(M) %*% acc$hessian %*% M) else acc$hessian
-        g <- if (use_map) as.vector(t(M) %*% acc$rhs) else acc$rhs
+        if (use_map) {
+          mq <- .Call(C_zag_map_quadratic, M, acc$hessian, acc$rhs)
+          H <- mq[[1L]]; g <- mq[[2L]]
+        } else {
+          H <- acc$hessian; g <- acc$rhs
+        }
       }
       if (is.null(pinned) && !use_map && lam == 0 && all(is.infinite(lo)) &&
           all(is.infinite(hi))) {

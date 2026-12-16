@@ -431,6 +431,94 @@ SEXP zag_family_dev(SEXP code, SEXP y, SEXP mu, SEXP wt, SEXP threads)
     return dev;
 }
 
+/* The small dense products of an IRLS step, in plain loops on the calling
+ * thread rather than through R's %*% (#39): a multi-threaded BLAS keeps
+ * its worker threads spinning for a while after each call, and on the
+ * fit's cores they competed with the accumulation's threads and slowed
+ * the serial steps between. Every sum runs over its index in order from
+ * zero, so a product is the same on every run of one build. */
+static const double *zag_square(SEXP x, R_xlen_t k, const char *message)
+{
+    if (!Rf_isMatrix(x) || !Rf_isReal(x) || Rf_nrows(x) != (int)k || Rf_ncols(x) != (int)k)
+        zag_abort("abort_data", message);
+    return REAL(x);
+}
+
+/* t(M) %*% H %*% M, exactly symmetric, and t(M) %*% g. */
+SEXP zag_map_quadratic(SEXP map, SEXP hessian, SEXP rhs)
+{
+    if (!Rf_isReal(rhs)) zag_abort("abort_data", "the gradient must be a real vector");
+    R_xlen_t k = Rf_xlength(rhs);
+    const char *message = "the map and the Hessian must be real square matrices matching the gradient";
+    const double *m = zag_square(map, k, message), *h = zag_square(hessian, k, message);
+    const double *g = REAL(rhs);
+    size_t n = (size_t)k;
+    double *hm = (double *)R_alloc(n * n > 0 ? n * n : 1, sizeof(double));
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SEXP q = Rf_allocMatrix(REALSXP, (int)k, (int)k);
+    SET_VECTOR_ELT(out, 0, q);
+    SEXP v = Rf_allocVector(REALSXP, k);
+    SET_VECTOR_ELT(out, 1, v);
+    double *qo = REAL(q), *vo = REAL(v);
+    /* hm = H M, column by column; a zero of M adds nothing. */
+    for (size_t j = 0; j < n; ++j) {
+        double *col = hm + j * n;
+        for (size_t i = 0; i < n; ++i) col[i] = 0;
+        for (size_t l = 0; l < n; ++l) {
+            double f = m[l + j * n];
+            if (f == 0) continue;
+            const double *hl = h + l * n;
+            for (size_t i = 0; i < n; ++i) {
+                double p = hl[i] * f;
+                col[i] = col[i] + p;
+            }
+        }
+    }
+    for (size_t j = 0; j < n; ++j) {
+        for (size_t i = 0; i <= j; ++i) {
+            const double *mi = m + i * n, *hmj = hm + j * n;
+            double s = 0;
+            for (size_t l = 0; l < n; ++l) {
+                double p = mi[l] * hmj[l];
+                s = s + p;
+            }
+            qo[i + j * n] = qo[j + i * n] = s;
+        }
+        const double *mj = m + j * n;
+        double s = 0;
+        for (size_t l = 0; l < n; ++l) {
+            double p = mj[l] * g[l];
+            s = s + p;
+        }
+        vo[j] = s;
+    }
+    UNPROTECT(1);
+    return out;
+}
+
+/* A %*% x for a square A. */
+SEXP zag_matvec(SEXP a, SEXP x)
+{
+    if (!Rf_isReal(x)) zag_abort("abort_data", "the vector must be real");
+    R_xlen_t k = Rf_xlength(x);
+    const double *av = zag_square(a, k, "the matrix must be real, square and match the vector");
+    const double *xv = REAL(x);
+    SEXP y = PROTECT(Rf_allocVector(REALSXP, k));
+    double *yo = REAL(y);
+    size_t n = (size_t)k;
+    for (size_t i = 0; i < n; ++i) yo[i] = 0;
+    for (size_t j = 0; j < n; ++j) {
+        double f = xv[j];
+        const double *aj = av + j * n;
+        for (size_t i = 0; i < n; ++i) {
+            double p = aj[i] * f;
+            yo[i] = yo[i] + p;
+        }
+    }
+    UNPROTECT(1);
+    return y;
+}
+
 /* Solve H beta = rhs for the SPD Hessian H, in place via LAPACK's Cholesky
  * factorisation on the main thread (never inside the threaded outer step).
  * Returns the solution vector; a non-positive-definite H signals
