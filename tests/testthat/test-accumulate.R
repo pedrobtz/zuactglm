@@ -26,6 +26,35 @@ test_that("global block sums are bit-identical across arbitrary batch cuts", {
   }
 })
 
+test_that("threads add the block sums in block order wherever a batch starts (#39)", {
+  # Blocks sum to 2^54, 2, 2 and 0: in block order each 2 is lost to
+  # rounding, while any other order would reach 2^54 + 4.
+  z <- numeric(4L * 1024L)
+  z[c(1L, 1025L, 2049L)] <- c(2^54, 2, 2)
+  ones <- rep(1, length(z))
+  rows_acc <- function(size, threads)
+    .Call(zuactglm:::C_zag_accumulate_rows, 1L, -1L, list(ones), ones, z,
+          as.integer(size), Inf, as.integer(threads))
+  for (threads in c(1L, 2L, 3L, 4L, 8L)) {
+    for (size in c(1L, 1000L, 1024L, 1025L, 2048L, 4096L)) {
+      expect_identical(rows_acc(size, threads)$rhs, 2^54)
+    }
+  }
+  # A batch on a block boundary goes to the threads whole; one starting
+  # inside a block first completes it.
+  f <- accumulation_fixture(9L * 1024L + 300L)
+  rows <- seq_along(f$z)
+  ref <- accumulate_blocks(f$widths, f$strides, list(f$batch(rows)), threads = 1L)
+  for (cuts in list(c(0L, 2048L, 9516L), c(0L, 1000L, 9516L),
+                    c(0L, 1023L, 1024L, 6144L, 9516L))) {
+    batches <- lapply(split(rows, cut(rows, cuts)), f$batch)
+    for (threads in c(2L, 3L, 4L, 8L)) {
+      expect_identical(accumulate_blocks(f$widths, f$strides, batches,
+                                         threads = threads), ref)
+    }
+  }
+})
+
 test_that("the dense Hessian budget is straddled before allocation", {
   f <- accumulation_fixture(8L)
   batch <- list(f$batch(1:8))

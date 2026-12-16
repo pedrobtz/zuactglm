@@ -201,19 +201,35 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
      * block sums are added to the total in block order: the result is
      * bit-identical at any thread count (D7). */
     size_t start = 0;
-    size_t first_room = ZAG_BLOCK_ROWS - state->used;
-    if (rows > first_room) {
-        add_rows(partial, state->packed, terms, nterms, w, z, 0, first_room);
+    if (state->used > 0) {
+        /* Complete the partial block an earlier batch began. A batch that
+         * starts on a block boundary has none and goes to the threads
+         * whole (#39). */
+        size_t room = ZAG_BLOCK_ROWS - state->used;
+        if (rows < room) {
+            add_rows(partial, state->packed, terms, nterms, w, z, 0, rows);
+            state->used += rows;
+            state->rows_total += rows;
+            return ZAG_OK;
+        }
+        add_rows(partial, state->packed, terms, nterms, w, z, 0, room);
         for (size_t i = 0; i < cells; ++i) total[i] += partial[i];
         memset(partial, 0, cells * sizeof(double));
         state->used = 0;
-        start = first_room;
-        size_t nfull = (rows - start) / ZAG_BLOCK_ROWS;
-        unsigned nt = state->nthreads;
-        for (size_t chunk = 0; chunk < nfull; chunk += nt) {
-            size_t cb = nfull - chunk < nt ? nfull - chunk : nt;
+        start = room;
+    }
+    size_t nfull = (rows - start) / ZAG_BLOCK_ROWS;
+    unsigned nt = state->nthreads;
+    for (size_t chunk = 0; chunk < nfull; chunk += nt) {
+        size_t cb = nfull - chunk < nt ? nfull - chunk : nt;
+        /* One block per thread, then each cell adds the block sums in block
+         * order; splitting the cells across threads keeps that order. */
 #ifdef _OPENMP
-#pragma omp parallel for num_threads((int)nt) schedule(static)
+#pragma omp parallel num_threads((int)nt)
+#endif
+        {
+#ifdef _OPENMP
+#pragma omp for schedule(static)
 #endif
             for (size_t t = 0; t < cb; ++t) {
                 double *buf = bufs + t * cells;
@@ -221,14 +237,17 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
                 add_rows(buf, state->packed, terms, nterms, w, z,
                          start + t * ZAG_BLOCK_ROWS, start + (t + 1) * ZAG_BLOCK_ROWS);
             }
-            for (size_t t = 0; t < cb; ++t)
-                for (size_t i = 0; i < cells; ++i) total[i] += bufs[t * cells + i];
-            start += cb * ZAG_BLOCK_ROWS;
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+            for (size_t i = 0; i < cells; ++i)
+                for (size_t t = 0; t < cb; ++t) total[i] += bufs[t * cells + i];
         }
+        start += cb * ZAG_BLOCK_ROWS;
     }
     if (start < rows) {
         add_rows(partial, state->packed, terms, nterms, w, z, start, rows);
-        state->used += rows - start;
+        state->used = rows - start;
     }
     state->rows_total += rows;
     return ZAG_OK;
