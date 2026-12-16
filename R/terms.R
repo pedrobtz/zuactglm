@@ -110,6 +110,11 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #' by the mean variance of its basis columns in the fit's data, so that one
 #' `lambda` means a similar strength on every spline.
 #'
+#' Beyond the boundary knots the curve is held at its value at the nearer
+#' one: [predict()] prices a value above the fit's range as the range's
+#' maximum and one below it as its minimum, so a monotone curve stays
+#' monotone.
+#'
 #' @param x numeric variable, evaluated in `data`.
 #' @param df number of B-spline basis columns (>= 4).
 #' @param monotone `"none"` (default), `"increasing"` or `"decreasing"` on
@@ -117,7 +122,11 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #' @param penalty `"ridge"` (default) or `"none"`.
 #' @param weight penalty multiplier for the term.
 #' @param knots optional full knot vector passed to
-#'   `splines::splineDesign()`; default places interior knots at quantiles.
+#'   `splines::splineDesign()`, finite and taken in sorted order; the default
+#'   places the boundary knots at the range of the fit's values and the
+#'   interior knots at their quantiles. Every value of the fit must lie
+#'   within the boundary knots, or the fit is refused with
+#'   `zuactglm_error_data`.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
 #'   indicator column for them.
 #' @return An `act_term` object for use inside `act_fit()` formulas.

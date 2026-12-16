@@ -34,9 +34,9 @@ test_that("monotone spline: fitted curve is monotone, KKT holds, ties reported",
   d$y <- rpois(nrow(d), exp(0.2 + 0.05 * d$x)) # increasing in x
   f <- act_fit(y ~ t_spline(x, df = 6, monotone = "increasing") + t_nominal(f),
                family = poisson(), offset = log(exposure), data = d, lambda = 0.05)
-  # Monotonicity is a property on the data range; beyond the boundary knots
-  # splineDesign extrapolates, which is not part of the constraint.
-  grid <- seq(min(d$x), max(d$x), length.out = 50)
+  # Beyond the boundary knots the curve is held at its boundary value (#56),
+  # so the grid runs past them on both sides.
+  grid <- seq(min(d$x) - 2, max(d$x) + 2, length.out = 50)
   nd <- data.frame(x = grid, f = factor("a", levels = levels(d$f)),
                    y = 1, exposure = 1)
   curve <- predict(f, nd, type = "link")
@@ -148,4 +148,53 @@ test_that("an unpenalised spline fits beside penalised terms (#67)", {
                    data = d, lambda = 0.5)
   expect_kkt(fused)
   expect_identical(unname(coef(fused)[paste0("x[", 1:4, "]")]) != 0, rep(TRUE, 4))
+})
+
+test_that("values outside the boundary knots are priced at the nearer boundary (#56)", {
+  withr::local_seed(2)
+  n <- 3000L
+  d <- data.frame(x = stats::runif(n, 0, 10))
+  d$y <- stats::rpois(n, exp(-1 + 0.15 * d$x))
+  lo <- min(d$x)
+  hi <- max(d$x)
+  nd <- data.frame(x = c(lo, hi, hi + 1e-6, 12, 2 * hi, Inf, lo - 1e-6, -5, -Inf))
+  forms <- list(y ~ t_spline(x, df = 6, penalty = "none"),
+                y ~ t_spline(x, df = 6, monotone = "increasing"))
+  for (form in forms) {
+    fit <- act_fit(form, family = poisson(), data = d, lambda = 1)
+    expect_identical(fit$structure[[1]]$knots[c(4, 7)], c(lo, hi))
+    p <- predict(fit, nd, type = "response")
+    expect_identical(p[3:6], rep(p[2], 4))
+    expect_identical(p[7:9], rep(p[1], 3))
+    expect_gt(p[2], p[1]) # the right end is not priced at the left end
+  }
+})
+
+test_that("a fit refuses values outside its own boundary knots (#56)", {
+  withr::local_seed(56)
+  n <- 1000L
+  d <- data.frame(x = stats::runif(n, 0, 10))
+  d$y <- stats::rpois(n, exp(-1 + 0.15 * d$x))
+  knots <- c(rep(1, 4), 5, rep(9, 4)) # boundary knots 1 and 9, inside the data
+  expect_error(act_fit(y ~ t_spline(x, df = 5, knots = knots), family = poisson(), data = d),
+               class = "zuactglm_error_data", regexp = "x")
+  # Rows outside the knots that the fit drops are not refused, and the fit
+  # equals glm() on its kept rows and the same basis.
+  d$w <- as.numeric(d$x >= 1 & d$x <= 9)
+  fit <- act_fit(y ~ t_spline(x, df = 5, knots = knots, penalty = "none"),
+                 family = poisson(), weights = w, data = d)
+  expect_identical(fit$dropped, sum(d$w == 0))
+  kept <- d[d$w > 0, ]
+  B <- splines::splineDesign(knots, kept$x, 4L)[, -1L]
+  g <- glm(kept$y ~ B, family = poisson(), control = glm.control(epsilon = 1e-12, maxit = 100))
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
+  expect_equal(unname(predict(fit, kept)), unname(g$linear.predictors), tolerance = 1e-8)
+  # The boundary knots are those of the sorted knots, as splineDesign()
+  # sorts them, and the knots must be finite.
+  rev_fit <- act_fit(y ~ t_spline(x, df = 5, knots = rev(knots), penalty = "none"),
+                     family = poisson(), weights = w, data = d)
+  expect_identical(coef(rev_fit), coef(fit))
+  expect_error(act_fit(y ~ t_spline(x, df = 5, knots = c(NA, knots[-1])), family = poisson(),
+                       weights = w, data = d),
+               class = "zuactglm_error_data")
 })

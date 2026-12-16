@@ -27,7 +27,11 @@ the fitted curve (first differences of the coefficients bounded).}
 \item{weight}{penalty multiplier for the term.}
 
 \item{knots}{optional full knot vector passed to
-\code{splines::splineDesign()}; default places interior knots at quantiles.}
+\code{splines::splineDesign()}, finite and taken in sorted order; the default
+places the boundary knots at the range of the fit's values and the
+interior knots at their quantiles. Every value of the fit must lie
+within the boundary knots, or the fit is refused with
+\code{zuactglm_error_data}.}
 
 \item{na}{\code{"error"} (default) refuses missing values; \code{"level"} adds an
 indicator column for them.}
@@ -42,4 +46,10 @@ basis column is dropped, its coefficient 0, as the basis sums to one and
 the intercept carries the level. The ridge is scaled for the whole term
 by the mean variance of its basis columns in the fit's data, so that one
 \code{lambda} means a similar strength on every spline.
+}
+\details{
+Beyond the boundary knots the curve is held at its value at the nearer
+one: \code{\link[=predict]{predict()}} prices a value above the fit's range as the range's
+maximum and one below it as its minimum, so a monotone curve stays
+monotone.
 }

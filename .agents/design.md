@@ -868,6 +868,22 @@ Marked **(M)** when the maintainer decided it in the conversation and
   scaling to apply (#67). The previous ridge also left out the second
   difference through the dropped coefficient, so the curve's bend at the
   left end was not penalised.
+- **D31 (C, 2026-12-16).** Spline values outside the boundary knots (#56).
+  A `t_spline()` value beyond the fit's boundary knots (the range of its
+  values by default) is priced at the nearer boundary knot: the encoding
+  clamps x into the boundary knots before evaluating the basis, so
+  `predict()` and everything built on it (`act_lift()`, `act_gini()`,
+  `act_compare()`) hold the curve constant beyond them, the usual tariff
+  convention. A fit refuses a kept row outside its own boundary knots, as
+  `knots =` narrower than the data gives, with `zuactglm_error_data`; rows
+  the fit drops are not checked. User knots must be finite and are taken
+  sorted, as `splineDesign()` sorts them. Reason: outside the boundary
+  knots `splineDesign(outer.ok = TRUE)` returns a zero row, which with the
+  first column dropped is the curve's value at the left end, so a value
+  above the training maximum was priced as the minimum. Refusing new
+  values would leave a holdout unscoreable for one policy older than the
+  training data, and the cubic's own extrapolation is unstable and would
+  break a monotone constraint.
 
 ## 14. Later versions, in the order they are expected
 

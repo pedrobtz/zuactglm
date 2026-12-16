@@ -13,7 +13,7 @@ Initial release.
   `t_inter()` and `t_fixed()`. A `t_fused()` term merges adjacent levels of an
   ordered factor, optionally monotone; `t_nominal()` merges levels with the
   base; `t_spline()` fits a cubic B-spline with a second-difference ridge,
-  optionally monotone. Each term takes a lasso, ridge or no penalty, with
+  optionally monotone, held constant beyond its boundary knots. Each term takes a lasso, ridge or no penalty, with
   weights and sign bounds, and all are solved by one bounded coordinate
   descent engine in C.
 * `lambda` can be a single value, `"path"` (a warm-started path from the

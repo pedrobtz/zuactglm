@@ -247,6 +247,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
     } else if (tm$kind == "spline") {
       x <- eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a spline term is one numeric column")
+      observed <- !is.na(x)
       if (anyNA(x)) {
         if (tm$na == "error")
           abort_data("missing value in a numeric term without na = \"level\"")
@@ -259,7 +260,13 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       xk <- x[keep]
       ord <- 4L
       knots <- if (is.null(st)) {
-        if (!is.null(tm$knots)) tm$knots else {
+        if (!is.null(tm$knots)) {
+          # splineDesign() sorts the knots; sorted here, the boundary knots
+          # below are the basis's (#56).
+          if (!is.numeric(tm$knots) || any(!is.finite(tm$knots)))
+            abort_data(sprintf("the knots of %s must be finite numbers", deparse(tm$x)))
+          sort(as.double(tm$knots))
+        } else {
           n_int <- max(tm$df - ord, 0L)
           interior <- if (n_int > 0L)
             stats::quantile(xk, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
@@ -269,12 +276,22 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       } else st$knots
       if (length(knots) != tm$df + ord)
         abort_data("knots must give exactly df B-spline basis columns")
+      # The basis is zero outside the boundary knots, which with the first
+      # column dropped would price the left end (#56). The fit's own values
+      # must lie inside them; a later value outside is priced at the nearer
+      # boundary knot, the curve held constant beyond them (D31).
+      lo <- knots[ord]
+      hi <- knots[length(knots) - ord + 1L]
+      if (is.null(st) && any(xk[observed[keep]] < lo | xk[observed[keep]] > hi))
+        abort_data(sprintf("values of %s lie outside its boundary knots %s and %s",
+                           deparse(tm$x), format(lo), format(hi)))
+      xk <- pmin(pmax(xk, lo), hi)
       # B-splines sum to one, so with the intercept one column is redundant;
       # the first is dropped (the span, and hence the fitted values, are
       # unchanged) and the fit stays identified without a penalty. Dropping
       # the first also makes monotone bounds on the kept coefficients a bound
       # on every first difference of the full coefficient vector.
-      block <- splines::splineDesign(knots, xk, ord, outer.ok = TRUE)[, -1L, drop = FALSE]
+      block <- splines::splineDesign(knots, xk, ord)[, -1L, drop = FALSE]
       struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
                           monotone = tm$monotone)
       specs[[length(specs) + 1L]] <- list(
