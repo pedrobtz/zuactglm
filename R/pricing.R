@@ -112,7 +112,8 @@ act_holdout <- function(fit, data, exposure) {
     rep_len(as.numeric(eval(fit$call$offset, data, env)), n)
   # The response is finite, but a holdout is scored, not fitted, so the
   # family's domain is not checked (#83).
-  resp <- act_response(eval(fit$formula[[2]], data, env), rep(1, n), fit$family,
+  resp <- act_response(eval(fit$formula[[2]], data, act_formula_env(fit$formula, env)),
+                       rep(1, n), fit$family,
                        domain = FALSE)
   y <- as.numeric(resp$total)
   if (is.null(exposure)) {
@@ -186,7 +187,8 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
   }
   double_lift <- NULL
   if (!is.null(fterm)) {
-    f <- act_term_factor(fit$terms[[fterm]], data, act_call_env(fit), "a factor term")
+    f <- act_term_factor(fit$terms[[fterm]], data,
+                         act_formula_env(fit$formula, act_call_env(fit)), "a factor term")
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))

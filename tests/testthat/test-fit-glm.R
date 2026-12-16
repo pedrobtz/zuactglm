@@ -187,3 +187,31 @@ test_that("a response outside the family's domain is zuactglm_error_data (#83)",
   bad$y[1] <- -1
   expect_error(act_refit(fit, data = bad), class = "zuactglm_error_data")
 })
+
+test_that("terms and the response are evaluated in the formula's environment (#75)", {
+  withr::local_seed(17)
+  n <- 1000L
+  d <- data.frame(b = factor(sample(c("u", "v", "w"), n, TRUE)), x = runif(n, 0, 10))
+  d$y <- rpois(n, exp(-0.5 + 0.1 * d$x))
+  # The formula's own variables live in the function that built it.
+  mkf <- function() {
+    rel <- c(u = 1, v = 2, w = 0.5)
+    brks <- c(-1, 3, 6, 11)
+    resp <- function(v) v
+    resp(y) ~ t_fixed(b, relativities = rel) + t_nominal(cut(x, brks))
+  }
+  rel <- c(u = 1, v = 1, w = 1) # a caller's variable of the same name
+  resp <- function(v) v + 1
+  fit <- act_fit(mkf(), poisson(), data = d)
+  d$xc <- cut(d$x, c(-1, 3, 6, 11))
+  g <- glm(y ~ xc, family = poisson(), offset = log(c(u = 1, v = 2, w = 0.5)[d$b]), data = d)
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-10)
+  # The same environment in predict() and act_refit(), from a frame that has
+  # no brks.
+  score <- function(f, nd) predict(f, nd)
+  expect_equal(unname(score(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
+  expect_equal(unname(score(act_refit(fit)$fit, d)), unname(g$linear.predictors),
+               tolerance = 1e-8)
+  rm(rel)
+  expect_equal(act_fit(mkf(), poisson(), data = d)$deviance, g$deviance, tolerance = 1e-10)
+})

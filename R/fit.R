@@ -1,5 +1,12 @@
 # act_fit(): unpenalised GLM by IRLS over the C accumulation core.
 
+# The environment a fit's terms and response are evaluated in: the
+# formula's, as for glm(), or fallback when it has none (#75).
+act_formula_env <- function(formula, fallback) {
+  env <- environment(formula)
+  if (is.null(env)) fallback else env
+}
+
 act_parse_terms <- function(formula, env) {
   rhs <- formula[[length(formula)]]
   if (is.name(rhs)) abort_data("act_fit() needs terms built from t_*() constructors")
@@ -797,7 +804,11 @@ act_groups <- function(fit) {
 #' deviance.
 #'
 #' @param formula terms of `t_*()` constructors, e.g.
-#'   `y ~ t_linear(x) + t_nominal(f)`.
+#'   `y ~ t_linear(x) + t_nominal(f)`. The terms, their arguments and the
+#'   response are evaluated in `data`, then in the formula's environment, as
+#'   [stats::glm()] evaluates them; `offset`, `weights` and `group` in
+#'   `data`, then in the caller's frame. [predict()] and [act_refit()] use the
+#'   same environments.
 #' @param family a `stats` family (`poisson()`, `gaussian()`, `binomial()`,
 #'   `Gamma()`) or [act_tweedie()]. A Tweedie power of `NULL` is chosen by
 #'   profile likelihood over a grid on (1, 2) (D9).
@@ -859,7 +870,11 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   rule <- match.arg(rule)
   if (is.function(data)) data <- act_collect_batches(data)
   if (!is.data.frame(data)) abort_data("data must be a data frame or a function yielding batches")
-  env <- parent.frame()
+  # The terms and the response are evaluated in the formula's environment,
+  # as glm() evaluates them (#75); the call's own arguments (offset, weights,
+  # group, data) in the caller's frame, where they were written.
+  caller <- parent.frame()
+  env <- act_formula_env(formula, caller)
   terms <- act_parse_terms(formula, env)
   n <- nrow(data)
   y <- eval(formula[[2]], data, env)
@@ -868,14 +883,14 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   if (is.null(offset_call)) {
     offset <- rep(0, n)
   } else {
-    offset <- eval(offset_call, data, env)
+    offset <- eval(offset_call, data, caller)
     if (!is.numeric(offset) || length(offset) != n)
       abort_data("offset must be numeric, one per row")
   }
   if (is.null(weights_call)) {
     weights <- rep(1, n)
   } else {
-    weights <- eval(weights_call, data, env)
+    weights <- eval(weights_call, data, caller)
     if (!is.numeric(weights) || length(weights) != n || anyNA(weights))
       abort_data("weights must be numeric, one per row")
   }
@@ -885,7 +900,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   weights <- resp$weights
   group_call <- substitute(group)
   group_vec <- if (is.null(group_call)) NULL else {
-    g <- eval(group_call, data, env)
+    g <- eval(group_call, data, caller)
     if (length(g) != n) abort_data("group must be one key per row")
     g
   }
@@ -927,7 +942,7 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     group = group_vec, k = k, rule = rule, start = start,
                     threads = threads,
                     batch_size = batch_size,
-                    call = match.call(), call_env = env)
+                    call = match.call(), call_env = caller)
   fit$tweedie <- tweedie
   fit$formula <- formula # the evaluated formula, even when passed as a variable
   fit

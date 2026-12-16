@@ -137,11 +137,14 @@ act_tweedie_profile_ll <- function(y, mu, p, w, k) {
 #' @export
 act_refit <- function(fit, data = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_refit() needs an act_fit object")
-  env <- if (is.null(fit$call_env)) environment() else fit$call_env
+  # The call's arguments are evaluated where the fit was called, the terms
+  # and the response in the formula's environment (#75).
+  call_env <- if (is.null(fit$call_env)) environment() else fit$call_env
+  env <- act_formula_env(fit$formula, call_env)
   own <- is.null(data)
   if (own) {
     if (is.null(fit$call_env)) abort_data("the fit carries no training data; pass data =")
-    data <- eval(fit$call$data, envir = env)
+    data <- eval(fit$call$data, envir = call_env)
     # A streamed fit's source is read again through the same assembly as the
     # fit (D6, #30); a source that cannot be read again is a data error.
     if (is.function(data)) data <- tryCatch(
@@ -153,8 +156,10 @@ act_refit <- function(fit, data = NULL) {
     if (!is.data.frame(data))
       abort_data("the fit's data is not a data frame or a batch source; pass data =")
   }
-  offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
-  weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
+  offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else
+    eval(fit$call$offset, data, call_env)
+  weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
+    eval(fit$call$weights, data, call_env)
   # The response and weights as the fit read them: a cbind() response's
   # trials in the weights (#59).
   resp <- act_response(eval(fit$formula[[2]], data, env), weights, fit$family, quiet = TRUE)
@@ -221,7 +226,7 @@ act_refit <- function(fit, data = NULL) {
                       inner_maxit = ctl$inner_maxit, inner_tol = ctl$inner_tol,
                       threads = fit$threads,
                       batch_size = if (is.null(fit$batch_size)) 4096L else fit$batch_size,
-                      call = fit$call, call_env = env)
+                      call = fit$call, call_env = call_env)
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian (§6.5, #61).
   enc2 <- act_encode(terms2, fit2$structure, data, env, offset, weights)

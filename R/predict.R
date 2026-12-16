@@ -23,7 +23,9 @@ predict.act_fit <- function(object, newdata, type = c("link", "response", "relat
   type <- match.arg(type)
   if (!is.data.frame(newdata)) abort_data("newdata must be a data frame")
   n <- nrow(newdata)
-  enc <- act_encode(object$terms, object$structure, newdata, parent.frame(),
+  # The terms are evaluated in the formula's environment, as in the fit (#75).
+  enc <- act_encode(object$terms, object$structure, newdata,
+                    act_formula_env(object$formula, parent.frame()),
                     rep(0, n), rep(1, n))
   # The columns are the fit's by name, not only by count (#58).
   if (!identical(act_coef_names(object$terms, enc$structure), names(object$coefficients)))

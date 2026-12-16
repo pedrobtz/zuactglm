@@ -27,7 +27,11 @@ act_fit(
 }
 \arguments{
 \item{formula}{terms of \verb{t_*()} constructors, e.g.
-\code{y ~ t_linear(x) + t_nominal(f)}.}
+\code{y ~ t_linear(x) + t_nominal(f)}. The terms, their arguments and the
+response are evaluated in \code{data}, then in the formula's environment, as
+\code{\link[stats:glm]{stats::glm()}} evaluates them; \code{offset}, \code{weights} and \code{group} in
+\code{data}, then in the caller's frame. \code{\link[=predict]{predict()}} and \code{\link[=act_refit]{act_refit()}} use the
+same environments.}
 
 \item{family}{a \code{stats} family (\code{poisson()}, \code{gaussian()}, \code{binomial()},
 \code{Gamma()}) or \code{\link[=act_tweedie]{act_tweedie()}}. A Tweedie power of \code{NULL} is chosen by
