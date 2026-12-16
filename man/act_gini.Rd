@@ -4,20 +4,27 @@
 \alias{act_gini}
 \title{Gini index of the predictions on data}
 \usage{
-act_gini(fit, data)
+act_gini(fit, data, exposure = NULL)
 }
 \arguments{
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
-\item{data}{data frame scored with \code{\link[=predict.act_fit]{predict.act_fit()}}.}
+\item{data}{data frame scored with \code{\link[=predict.act_fit]{predict.act_fit()}}; the response and
+offset are taken from the fit's call.}
+
+\item{exposure}{optional exposure per row, evaluated in \code{data} like
+\code{\link[=act_fit]{act_fit()}}'s \code{offset}: finite, non-negative, with a positive total.}
 }
 \value{
-The Gini index, a single number in [0, 1).
+The Gini index, a single number in (-1, 1).
 }
 \description{
-The weighted Gini of the predicted claim cost `predict(type = "response")
-\itemize{
-\item exposure`, with the fit's weights as exposures — the concentration of the
-predicted loss distribution on held-out data.
-}
+The ordered Lorenz Gini: rows are sorted by predicted rate, lowest first,
+and the cumulative share of observed losses (the response) is set
+against the cumulative share of exposure. The Gini is twice the area
+between the line of equality and that curve. It is 0 for a model that
+ranks no better than chance, positive when it ranks the risks that turn
+out costlier higher, and negative when it ranks them the wrong way. Rows
+tied on the prediction count as one block. Exposure is as in
+\code{\link[=act_lift]{act_lift()}}.
 }

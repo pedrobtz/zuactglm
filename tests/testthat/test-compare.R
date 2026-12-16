@@ -50,3 +50,16 @@ test_that("act_compare refuses non-fits and reports Gini on the given data", {
   expect_equal(unname(cmp$gini[1]), act_gini(fit, d))
   expect_equal(unname(cmp$gini[2]), act_gini(fit, d))
 })
+
+test_that("act_compare passes the exposure on to both Ginis (#29)", {
+  d <- pricing_fixture(n = 300L, seed = 9L)
+  fit1 <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                  data = d, lambda = 0.05)
+  fit2 <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                  data = d, lambda = 0)
+  d$other <- runif(300L, 0.1, 2)
+  cmp <- act_compare(fit1, fit2, d, exposure = other)
+  expect_identical(unname(cmp$gini), c(act_gini(fit1, d, exposure = other),
+                                       act_gini(fit2, d, exposure = other)))
+  expect_false(isTRUE(all.equal(unname(cmp$gini[1]), act_gini(fit1, d))))
+})

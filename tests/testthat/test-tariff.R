@@ -210,3 +210,21 @@ test_that("pricing from the tables of nominal and fused terms equals predict() (
   ref <- glm(y ~ fg + b2, family = poisson(), offset = log(exposure), data = d)
   expect_equal(rate, unname(fitted(ref)) / d$exposure, tolerance = 1e-8)
 })
+
+test_that("the recorded exposure comes from the offset, not the weights (#29)", {
+  skip_if_not_installed("zujson")
+  withr::local_seed(12)
+  n <- 400L
+  d <- data.frame(a = factor(sample(c("p", "q"), n, TRUE)),
+                  exposure = runif(n, 0.2, 1), w = runif(n, 1, 3))
+  d$y <- rpois(n, 0.3 * d$exposure)
+  d$exposure[1:3] <- c(0, NA, Inf) # dropped rows carry no exposure
+  by_offset <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                       weights = w, data = d, lambda = 0)
+  doc <- act_tariff(by_offset, tempfile("tariff"))$document
+  expect_identical(doc$nrow, n - 3L)
+  expect_equal(doc$exposure, sum(d$exposure[-(1:3)]), tolerance = 1e-14)
+  no_offset <- act_fit(y ~ t_nominal(a), family = poisson(), weights = w,
+                       data = d, lambda = 0)
+  expect_equal(act_tariff(no_offset, tempfile("tariff"))$document$exposure, n)
+})

@@ -92,43 +92,81 @@ act_relativities <- function(fit, term, interval = "refit") {
              stringsAsFactors = FALSE)
 }
 
+# What lift and Gini need from data (#29): the predicted rate per unit of
+# exposure (predict(type = "response"), the offset left out), the expected
+# count with the fit's offset evaluated on data, the observed response and
+# the exposure. Exposure is the caller's, or exp(offset) for a log link with
+# an offset, or 1 per row; the fit's weights are never exposure.
+act_holdout <- function(fit, data, exposure) {
+  n <- nrow(data)
+  env <- act_call_env(fit)
+  eta <- stats::predict(fit, data, type = "link")
+  off <- if (is.null(fit$call$offset)) rep(0, n) else
+    rep_len(as.numeric(eval(fit$call$offset, data, env)), n)
+  y <- as.numeric(eval(fit$formula[[2]], data, env))
+  if (length(y) != n || any(!is.finite(y)))
+    abort_data("the response must be finite, one value per row of data")
+  if (is.null(exposure)) {
+    exposure <- if (identical(fit$family$link, "log") && !is.null(fit$call$offset))
+      exp(off) else rep(1, n)
+  }
+  if (!is.numeric(exposure) || length(exposure) != n || any(!is.finite(exposure)) ||
+      any(exposure < 0) || !(sum(exposure) > 0))
+    abort_data("exposure must be finite, non-negative, one value per row, with a positive total")
+  list(rate = fit$family$linkinv(eta), expected = fit$family$linkinv(eta + off),
+       y = y, exposure = as.numeric(exposure))
+}
+
+# Evaluates a caller's exposure argument in data, then the caller's frame.
+act_exposure_arg <- function(expr, data, env) {
+  if (is.null(expr)) NULL else eval(expr, data, env)
+}
+
 #' Lift and double-lift tables
 #'
-#' Rows of `data` are sorted by predicted response, largest first, and
-#' split into `g` near-equal groups. The lift of a group is its observed
-#' claim rate over its exposure, divided by the overall rate
-#' `(sum(y) / sum(exposure))`. The double lift crosses those groups with the
-#' levels of the first factor term of the fit.
+#' Rows of `data` are sorted by predicted rate (`predict(type =
+#' "response")`, per unit of exposure), largest first, and split into `g`
+#' near-equal groups. The lift of a group is its observed claim rate,
+#' observed response over exposure, divided by the overall rate. The double
+#' lift crosses those groups with the levels of the first factor term of the
+#' fit.
+#'
+#' Exposure is `exposure` when given. Otherwise it is `exp(offset)` for a
+#' log-link fit with an offset (the usual `offset = log(exposure)`), and 1
+#' per row for any other fit. The fit's weights are not exposure. The
+#' response is taken as each row's total (a claim count or amount), and
+#' `predicted` is the expected total, offset included.
 #'
 #' @param fit an [act_fit()] object.
 #' @param data data frame scored with [predict.act_fit()]; the response and
-#'   weights are taken from the fit's call.
+#'   offset are taken from the fit's call.
 #' @param g number of groups (>= 2, <= nrow(data)).
+#' @param exposure optional exposure per row, evaluated in `data` like
+#'   [act_fit()]'s `offset`: finite, non-negative, with a positive total.
 #' @return A list: `lift`, a data frame with `group`, `n`, `exposure`,
 #'   `observed`, `predicted` and `lift`; and `double_lift`, a `g` x levels
 #'   matrix of cell lifts (`NA` where a cell has no exposure).
 #' @export
-act_lift <- function(fit, data, g = 10L) {
+act_lift <- function(fit, data, g = 10L, exposure = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_lift() needs an act_fit object")
   if (!is.data.frame(data)) abort_data("data must be a data frame")
   n <- nrow(data)
   if (!is.numeric(g) || length(g) != 1L || !is.finite(g) || g != trunc(g) ||
       g < 2 || g > n) abort_data("g must be one integer in 2..nrow(data)")
   g <- as.integer(g)
-  env <- act_call_env(fit)
-  mu <- stats::predict(fit, data, type = "response")
-  y <- eval(fit$formula[[2]], data, env)
-  w <- if (is.null(fit$call$weights)) rep(1, n) else eval(fit$call$weights, data, env)
-  o <- order(mu, decreasing = TRUE)
+  h <- act_holdout(fit, data, act_exposure_arg(substitute(exposure), data, parent.frame()))
+  y <- h$y; e <- h$exposure
+  o <- order(h$rate, decreasing = TRUE)
   grp <- integer(n)
   grp[o] <- ceiling(seq_len(n) * g / n)
-  rate <- sum(y) / sum(w)
+  overall <- sum(y) / sum(e)
   lift <- data.frame(group = seq_len(g),
                      n = as.integer(tabulate(grp, nbins = g)),
-                     exposure = as.numeric(rowsum(w, grp)),
+                     exposure = as.numeric(rowsum(e, grp)),
                      observed = as.numeric(rowsum(y, grp)),
-                     predicted = as.numeric(rowsum(mu * w, grp)))
-  lift$lift <- (lift$observed / lift$exposure) / rate
+                     predicted = as.numeric(rowsum(h$expected, grp)))
+  lift$lift <- ifelse(lift$exposure > 0, (lift$observed / lift$exposure) / overall,
+                      NA_real_)
   # double lift: group x level of the first factor term
   fterm <- NULL
   for (i in seq_along(fit$terms)) {
@@ -136,14 +174,14 @@ act_lift <- function(fit, data, g = 10L) {
   }
   double_lift <- NULL
   if (!is.null(fterm)) {
-    f <- act_factor(eval(fit$terms[[fterm]]$f, data, env), "a factor term")
+    f <- act_factor(eval(fit$terms[[fterm]]$f, data, act_call_env(fit)), "a factor term")
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))
     for (i in seq_len(g)) for (lv in levs) {
       idx <- which(grp == i & as.character(f) == lv)
-      e <- sum(w[idx])
-      if (e > 0) double_lift[i, lv] <- (sum(y[idx]) / e) / rate
+      ex <- sum(e[idx])
+      if (ex > 0) double_lift[i, lv] <- (sum(y[idx]) / ex) / overall
     }
   }
   list(lift = lift, double_lift = double_lift)
@@ -151,31 +189,37 @@ act_lift <- function(fit, data, g = 10L) {
 
 #' Gini index of the predictions on data
 #'
-#' The weighted Gini of the predicted claim cost `predict(type = "response")
-#' * exposure`, with the fit's weights as exposures — the concentration of the
-#' predicted loss distribution on held-out data.
+#' The ordered Lorenz Gini: rows are sorted by predicted rate, lowest first,
+#' and the cumulative share of observed losses (the response) is set
+#' against the cumulative share of exposure. The Gini is twice the area
+#' between the line of equality and that curve. It is 0 for a model that
+#' ranks no better than chance, positive when it ranks the risks that turn
+#' out costlier higher, and negative when it ranks them the wrong way. Rows
+#' tied on the prediction count as one block. Exposure is as in
+#' [act_lift()].
 #'
-#' @param fit an [act_fit()] object.
-#' @param data data frame scored with [predict.act_fit()].
-#' @return The Gini index, a single number in [0, 1).
+#' @inheritParams act_lift
+#' @return The Gini index, a single number in (-1, 1).
 #' @export
-act_gini <- function(fit, data) {
+act_gini <- function(fit, data, exposure = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_gini() needs an act_fit object")
   if (!is.data.frame(data) || !nrow(data)) abort_data("data must be a data frame with rows")
-  mu <- stats::predict(fit, data, type = "response")
-  w <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
-    eval(fit$call$weights, data, act_call_env(fit))
-  s <- mu * w
-  W <- sum(w)
-  # Weighted mean difference sum_ij w_i w_j |s_i - s_j| in O(n log n) (#29):
-  # in ascending order, each s_j exceeds every earlier s_i, so the pairs with
-  # j later sum to w_j (s_j W_before - SW_before), counted twice.
-  o <- order(s)
-  s <- s[o]; w <- w[o]
-  n <- length(s)
-  w_before <- c(0, cumsum(w)[-n])
-  sw_before <- c(0, cumsum(w * s)[-n])
-  2 * sum(w * (s * w_before - sw_before)) / (2 * W^2 * (sum(w * s) / W))
+  act_gini_of(act_holdout(fit, data, act_exposure_arg(substitute(exposure), data,
+                                                       parent.frame())))
+}
+
+# The ordered Lorenz Gini in O(n log n) (#29): rows sorted by rate, tied
+# rates merged into one block, then 1 - 2 x the trapezoid area under the
+# block ends' (exposure share, loss share) points.
+act_gini_of <- function(h) {
+  if (!(sum(h$y) > 0)) abort_data("the observed losses must have a positive total")
+  o <- order(h$rate)
+  rate <- h$rate[o]
+  blk <- cumsum(c(TRUE, diff(rate) != 0))
+  x <- c(0, cumsum(as.numeric(rowsum(h$exposure[o], blk)))) / sum(h$exposure)
+  l <- c(0, cumsum(as.numeric(rowsum(h$y[o], blk)))) / sum(h$y)
+  m <- length(x)
+  1 - sum((x[-1] - x[-m]) * (l[-1] + l[-m]))
 }
 
 #' Compare two model versions
@@ -186,14 +230,16 @@ act_gini <- function(fit, data) {
 #'
 #' @param old,new [act_fit()] objects.
 #' @param data data frame both are scored on for the Gini comparison.
+#' @param exposure optional exposure per row, as in [act_lift()].
 #' @return A list: `changes`, a data frame with `variable`, `level`, `old`,
 #'   `new`, `ratio` and `status`; and `gini`, the named pair of [act_gini()]
 #'   values on `data`.
 #' @export
-act_compare <- function(old, new, data) {
+act_compare <- function(old, new, data, exposure = NULL) {
   if (!inherits(old, "act_fit")) abort_data("act_compare() needs act_fit objects")
   if (!inherits(new, "act_fit")) abort_data("act_compare() needs act_fit objects")
-  if (!is.data.frame(data)) abort_data("data must be a data frame")
+  if (!is.data.frame(data) || !nrow(data)) abort_data("data must be a data frame with rows")
+  e <- act_exposure_arg(substitute(exposure), data, parent.frame())
   vars_old <- vapply(seq_along(old$terms), function(i) act_term_var(old, i), character(1))
   vars_new <- vapply(seq_along(new$terms), function(i) act_term_var(new, i), character(1))
   factor_old <- which(vapply(old$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
@@ -215,7 +261,8 @@ act_compare <- function(old, new, data) {
     data.frame(variable = character(0), level = character(0), old = numeric(0),
                new = numeric(0), ratio = numeric(0), status = character(0))
   list(changes = changes,
-       gini = c(old = act_gini(old, data), new = act_gini(new, data)))
+       gini = c(old = act_gini_of(act_holdout(old, data, e)),
+                new = act_gini_of(act_holdout(new, data, e))))
 }
 
 # FNV-1a-64 of a raw vector, exact in doubles: the state is four 16-bit
@@ -306,8 +353,9 @@ act_write_csv <- function(df, file) {
 #' group, relativity, s.e. and refit interval — exactly what
 #' [act_relativities()] returns), a `base_rate.csv`, and one JSON document
 #' `tariff.json` that also records the package version, family, formula, λ,
-#' the kept training rows' count and total exposure (the sum of the fit's
-#' weights), the base rate, the exported coefficients and a hash of the
+#' the kept training rows' count and total exposure (the sum of
+#' `exp(offset)` over them, so the row count when there is no offset), the
+#' base rate, the exported coefficients and a hash of the
 #' coefficient vector. The tables and base rate come from the unpenalised
 #' refit on the selected structure (D5), so a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
@@ -364,7 +412,7 @@ act_tariff <- function(fit, path) {
     formula = paste(deparse(fit$formula), collapse = " "),
     lambda = fit$lambda,
     nrow = fit$nobs,
-    exposure = fit$weight_sum,
+    exposure = fit$exposure_sum,
     base_rate = base_rate,
     coefficient_hash = act_coef_hash(rf$coefficients),
     coefficient_hash_algorithm = "FNV-1a-64 over the little-endian IEEE-754 doubles of the coefficients, in order",

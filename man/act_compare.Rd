@@ -4,12 +4,14 @@
 \alias{act_compare}
 \title{Compare two model versions}
 \usage{
-act_compare(old, new, data)
+act_compare(old, new, data, exposure = NULL)
 }
 \arguments{
 \item{old, new}{\code{\link[=act_fit]{act_fit()}} objects.}
 
 \item{data}{data frame both are scored on for the Gini comparison.}
+
+\item{exposure}{optional exposure per row, as in \code{\link[=act_lift]{act_lift()}}.}
 }
 \value{
 A list: \code{changes}, a data frame with \code{variable}, \code{level}, \code{old},

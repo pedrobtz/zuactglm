@@ -54,32 +54,37 @@ hash_coef_vec <- function(coef) {
   fnv1a64_ref(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
 }
 
-# Direct R implementation of the exposure-weighted lift table (deciles of the
-# predicted response, largest first), independent of act_lift().
-direct_lift <- function(mu, y, w, g) {
-  n <- length(mu)
-  o <- order(mu, decreasing = TRUE)
+# Direct R implementation of the lift table (groups of the predicted rate,
+# largest first; expected counts include the offset), independent of
+# act_lift().
+direct_lift <- function(rate, y, e, expected, g) {
+  n <- length(rate)
+  o <- order(rate, decreasing = TRUE)
   grp <- integer(n)
   grp[o] <- ceiling(seq_len(n) * g / n)
   out <- data.frame(group = seq_len(g))
   out$n <- as.integer(tabulate(grp, nbins = g))
-  out$exposure <- as.numeric(rowsum(w, grp))
-  out$observed <- as.numeric(rowsum(y, grp))
-  out$predicted <- as.numeric(rowsum(mu * w, grp))
-  out$lift <- (out$observed / out$exposure) / (sum(y) / sum(w))
+  out$exposure <- vapply(seq_len(g), function(i) sum(e[grp == i]), 0)
+  out$observed <- vapply(seq_len(g), function(i) sum(y[grp == i]), 0)
+  out$predicted <- vapply(seq_len(g), function(i) sum(expected[grp == i]), 0)
+  out$lift <- (out$observed / out$exposure) / (sum(y) / sum(e))
   out
 }
 
-# Direct R implementation of the weighted Gini of the predicted claim cost
-# s = mu * w, via the sorted Lorenz curve, independent of act_gini().
-direct_gini <- function(s, w) {
-  o <- order(s)
-  s <- s[o]; w <- w[o]
-  cw <- cumsum(w) / sum(w)
-  cs <- cumsum(w * s) / sum(w * s)
-  prev_cw <- c(0, cw[-length(cw)])
-  prev_cs <- c(0, cs[-length(cs)])
-  1 - sum((cw - prev_cw) * (cs + prev_cs))
+# Direct R implementation of the ordered Lorenz Gini, independent of
+# act_gini(): for each distinct predicted rate in ascending order, the
+# cumulative exposure share and observed loss share up to and including it,
+# then 1 - 2 x the trapezoid area under those points.
+direct_lorenz_gini <- function(rate, y, e) {
+  r <- sort(unique(rate))
+  x <- 0; l <- 0
+  for (v in r) {
+    x <- c(x, sum(e[rate <= v]) / sum(e))
+    l <- c(l, sum(y[rate <= v]) / sum(y))
+  }
+  area <- 0
+  for (i in 2:length(x)) area <- area + (x[i] - x[i - 1]) * (l[i] + l[i - 1]) / 2
+  1 - 2 * area
 }
 
 # Nominal lasso fixture: at lambda = 20 the lasso sets level d to zero (the

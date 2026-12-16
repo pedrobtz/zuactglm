@@ -25,8 +25,17 @@
   `t_linear()`, `t_spline()`, `t_inter()` or `t_fixed()` term, with
   `zuactglm_error_data` before writing anything: the exported tables price
   as base rate x product of relativities, which those fits break (#26).
-* `act_gini()` runs in O(n log n) time and O(n) memory instead of building
-  n x n matrices, so it scores large holdouts (#29).
+* `act_gini()` is now the ordered Lorenz Gini: observed losses against
+  exposure, rows sorted by predicted rate. It reads the holdout's outcomes,
+  so it can rank models, and it runs in O(n log n) time and O(n) memory, so
+  it scores large holdouts. `act_lift()`, `act_gini()` and `act_compare()`
+  take an `exposure` argument, by default `exp(offset)` for a log-link fit
+  with an offset; the fit's weights are no longer treated as exposure, and
+  lift's `predicted` column is expected counts, offset included. The
+  tariff's `exposure` field is the kept rows' `sum(exp(offset))` (#29).
+* `act_refit()` cuts the offset to the kept rows when computing standard
+  errors, so Gaussian, Gamma and Tweedie fits with dropped rows get the
+  right dispersion (#31).
 * Pricing outputs and tariff export: `act_relativities(fit, term, interval =
   "refit")` gives per-level relativities, merged groups, standard errors and
   refit Wald intervals (levels merged with the base are flagged, not given
