@@ -249,3 +249,86 @@ test_that("terms and the response are evaluated in the formula's environment (#7
   rm(rel)
   expect_equal(act_fit(mkf(), poisson(), data = d)$deviance, g$deviance, tolerance = 1e-10)
 })
+
+test_that("unpenalised fits match glm() to 1e-8 on every family at the default tol (#123)", {
+  # Gamma, inverse.gaussian, quasi(log, mu^2) and Tweedie under the log
+  # link are Fisher scoring on a non-canonical link, which converges
+  # linearly, at a rate set by the residuals: the mean here is not
+  # log-linear in x and the responses are dispersed. A relative deviance
+  # change of 1e-12 left those coefficients 1e-7 to 1e-6 from the optimum,
+  # and glm() at epsilon = 1e-14 is itself 1e-8 to 1e-7 from it, hence
+  # glm_tight().
+  withr::local_seed(123)
+  n <- 2000L
+  d <- data.frame(x = rnorm(n), v = runif(n, -1, 1),
+                  a = factor(sample(letters[1:4], n, TRUE, prob = c(0.4, 0.3, 0.2, 0.1))),
+                  w = runif(n, 0.2, 3), one = 1, exposure = runif(n, 0.3, 1))
+  eta <- 0.5 + 0.3 * d$x + 0.2 * d$x^2 - 0.4 * d$v + c(0, 0.2, -0.3, 0.5)[as.integer(d$a)]
+  mu <- exp(eta)
+  d$gau <- eta + rnorm(n)
+  d$cnt <- rpois(n, d$exposure * mu)
+  d$bin <- rbinom(n, 1, plogis(eta - 0.5))
+  d$m <- rpois(n, 4) + 1L
+  d$succ <- rbinom(n, d$m, plogis(eta - 0.5))
+  d$fail <- d$m - d$succ
+  d$gam <- rgamma(n, shape = 0.5, rate = 0.5 / mu)
+  # Inverse Gaussian of shape 4 by Michael, Schucany and Haas (1976), on a
+  # milder mean: its variance grows as the cube of the mean.
+  m_ig <- exp(0.4 * eta - 0.2)
+  y2 <- rnorm(n)^2
+  r <- m_ig + m_ig^2 * y2 / 8 - m_ig / 8 * sqrt(16 * m_ig * y2 + m_ig^2 * y2^2)
+  d$ig <- ifelse(runif(n) <= m_ig / (m_ig + r), r, m_ig^2 / r)
+  N <- rpois(n, d$exposure * mu) # compound Poisson-gamma: Tweedie, 1 < p < 2
+  d$tw <- vapply(N, function(k) if (k == 0) 0 else sum(rgamma(k, 0.5, 0.5)), 1)
+  # Response, family, whether log(exposure) is the offset, prior weights
+  # (none for binomial, where glm() warns of non-integer successes).
+  cases <- list(
+    gaussian = list("gau", gaussian(), FALSE, "w"),
+    poisson = list("cnt", poisson(), TRUE, "w"),
+    quasipoisson = list("cnt", quasipoisson(), TRUE, "w"),
+    binomial = list("bin", binomial(), FALSE, "one"),
+    cbind = list("cbind(succ, fail)", binomial(), FALSE, "one"),
+    gamma_log = list("gam", Gamma(link = "log"), FALSE, "w"),
+    inverse_gaussian_log = list("ig", inverse.gaussian(link = "log"), FALSE, "w"),
+    quasi_log_mu2 = list("gam", quasi(link = "log", variance = "mu^2"), FALSE, "w"),
+    tweedie = list("tw", act_tweedie(1.5), TRUE, "w")
+  )
+  for (nm in names(cases)) {
+    cs <- cases[[nm]]
+    d$off <- if (cs[[3]]) log(d$exposure) else 0
+    d$pw <- d[[cs[[4]]]]
+    f <- act_fit(stats::as.formula(paste(cs[[1]], "~ t_nominal(a) + t_linear(x) + t_linear(v)")),
+                 family = cs[[2]], weights = pw, offset = off, data = d)
+    base <- f$structure[[1]]$base
+    g <- glm_tight(stats::as.formula(paste(cs[[1]], "~ relevel(a, base) + x + v")),
+                   family = cs[[2]], weights = pw, offset = off, data = d)
+    expect_true(g$converged, label = nm)
+    # Every coefficient to 1e-8 relative, not only their mean difference.
+    expect_lt(max(abs(coef(f) - coef(g)) / abs(coef(g))), 1e-8, label = nm)
+    expect_equal(f$deviance, g$deviance, tolerance = 1e-10, label = nm)
+  }
+})
+
+test_that("a Tweedie level of zero amounts converges, its column untested by the step (#123)", {
+  # The level's coefficient runs off towards -Inf, and its IRLS weight with
+  # it: once that weight is below double precision of the intercept's, the
+  # step test of D47 skips it, and the other coefficients are the fit
+  # without the level's rows.
+  withr::local_seed(1231)
+  n <- 2000L
+  d <- data.frame(x = rnorm(n), exposure = runif(n, 0.5, 1),
+                  v = factor(sample(paste0("m", 1:4), n, TRUE, prob = c(0.5, 0.3, 0.18, 0.02))))
+  N <- rpois(n, d$exposure * exp(0.2 * d$x))
+  d$y <- vapply(N, function(k) if (k == 0) 0 else sum(rgamma(k, 1, 1)), 1)
+  d$y[d$v == "m4"] <- 0
+  fit <- act_fit(y ~ t_nominal(v) + t_linear(x), act_tweedie(1.5), data = d,
+                 offset = log(exposure))
+  expect_lt(coef(fit)[["v m4"]], -30)
+  rest <- droplevels(d[d$v != "m4", ])
+  ref <- act_fit(y ~ t_nominal(v) + t_linear(x), act_tweedie(1.5), data = rest,
+                 offset = log(exposure))
+  expect_equal(coef(fit)[names(coef(ref))], coef(ref), tolerance = 1e-8)
+  g <- glm_tight(y ~ relevel(v, "m1") + x, family = act_tweedie(1.5), data = rest,
+                 offset = log(exposure))
+  expect_equal(unname(coef(ref)), unname(coef(g)), tolerance = 1e-8)
+})

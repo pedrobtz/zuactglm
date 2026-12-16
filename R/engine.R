@@ -191,6 +191,12 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                        call = NULL, call_env = NULL, unit_w_override = NULL,
                        threads = 1L, batch_size = 4096L, scale = TRUE) {
   threads <- act_resolve_threads(threads)
+  # IRLS stops on the deviance test alone when the link is canonical, where
+  # it is Newton's method and converges quadratically; otherwise (Fisher
+  # scoring, which converges linearly) the step must also be small. A
+  # deviance change of tol leaves the coefficients about sqrt(tol) from the
+  # optimum, so the step test asks for 1e-4 of that (D47, #123).
+  step_tol <- if (act_canonical_link(family)) NULL else 1e-4 * sqrt(tol)
   enc <- act_encode(terms, NULL, data, env, offset, weights)
   if (enc$k > max_coef)
     abort_size(sprintf("%d coefficients exceed max_coef = %d", enc$k, max_coef))
@@ -447,7 +453,23 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
           })
         t <- t / 2
       }
-      if (is.finite(dev) && abs(dev_try - dev) < tol * (0.1 + abs(dev))) {
+      # Converged when the relative change of the penalised deviance is below
+      # tol, as glm.fit() tests it, and, for a non-canonical link, the whole
+      # step moves no coefficient c_j by more than
+      # step_tol * (|c_j| + s_j) + inner_tol (D47, #123). s_j is the
+      # coefficient that moves the linear predictor by one in IRLS-weighted
+      # root mean square, sqrt(H_11 / H_jj) for the intercept's H_11, at
+      # most 1; a column whose IRLS weight is below the double precision of
+      # the intercept's, a level whose means have run off to the family's
+      # floor (a Tweedie level of zero amounts), is not tested, as its step
+      # moves no mean. inner_tol is the inner solver's own resolution.
+      small_step <- is.null(step_tol) || {
+        hd <- diag(H)
+        s_j <- pmin(1, sqrt(H[1L, 1L] / hd))
+        s_j[!(hd > .Machine$double.eps * H[1L, 1L])] <- Inf
+        all(abs(beta_new - beta) <= step_tol * (abs(beta_new) + s_j) + inner_tol)
+      }
+      if (is.finite(dev) && abs(dev_try - dev) < tol * (0.1 + abs(dev)) && small_step) {
         beta <- beta_try; dev <- dev_try; converged <- TRUE
         eta <- eta_try; mu <- mu_try; base_dev <- base_try
         break

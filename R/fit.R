@@ -936,7 +936,18 @@ act_term_groups <- function(tm, st, coef) {
 #'   search finds. A search that does not end is `zuactglm_error_converge`.
 #' @param maxit maximum IRLS iterations, a whole number >= 1;
 #'   non-convergence is `zuactglm_error_converge`.
-#' @param tol relative deviance change for convergence, a number > 0.
+#' @param tol convergence tolerance, a number > 0. IRLS has converged when
+#'   the penalised deviance changes by less than `tol` relative, as
+#'   `glm.fit()` tests its `epsilon`. Under a non-canonical link (Gamma,
+#'   inverse Gaussian or [act_tweedie()] with the log link, for example),
+#'   where IRLS converges linearly, the step must also move no coefficient
+#'   by more than `1e-4 * sqrt(tol)` times its size plus the smaller of 1
+#'   and the coefficient that moves the linear predictor by one (in
+#'   IRLS-weighted root mean square), plus `inner_tol`: the deviance test
+#'   alone stops such a fit about 1e-7 from the optimum. Under a canonical link IRLS is Newton's method and the
+#'   deviance test is enough. The default puts unpenalised coefficients
+#'   within 1e-8 relative of the maximum-likelihood ones for every family,
+#'   closer than `glm()` at its own default `epsilon = 1e-8`.
 #' @param inner_maxit maximum coordinate-descent sweeps per inner step, a
 #'   whole number >= 1; a step that has not met `inner_tol` by then is
 #'   `zuactglm_error_converge`.
@@ -990,7 +1001,7 @@ act_term_groups <- function(tm, st, coef) {
 #'   fused term).
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
-                    max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
+                    max_coef = 4000, lambda = 0, maxit = 100, tol = 1e-12,
                     inner_maxit = 100000L, inner_tol = 1e-12,
                     nlambda = 100L, lambda.min.ratio = 0.01,
                     group = NULL, k = 10L, rule = c("min", "1se"), start = NULL,

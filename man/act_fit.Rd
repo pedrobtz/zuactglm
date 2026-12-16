@@ -12,7 +12,7 @@ act_fit(
   weights = NULL,
   max_coef = 4000,
   lambda = 0,
-  maxit = 50,
+  maxit = 100,
   tol = 1e-12,
   inner_maxit = 100000L,
   inner_tol = 1e-12,
@@ -78,7 +78,18 @@ search finds. A search that does not end is \code{zuactglm_error_converge}.}
 \item{maxit}{maximum IRLS iterations, a whole number >= 1;
 non-convergence is \code{zuactglm_error_converge}.}
 
-\item{tol}{relative deviance change for convergence, a number > 0.}
+\item{tol}{convergence tolerance, a number > 0. IRLS has converged when
+the penalised deviance changes by less than \code{tol} relative, as
+\code{glm.fit()} tests its \code{epsilon}. Under a non-canonical link (Gamma,
+inverse Gaussian or \code{\link[=act_tweedie]{act_tweedie()}} with the log link, for example),
+where IRLS converges linearly, the step must also move no coefficient
+by more than \code{1e-4 * sqrt(tol)} times its size plus the smaller of 1
+and the coefficient that moves the linear predictor by one (in
+IRLS-weighted root mean square), plus \code{inner_tol}: the deviance test
+alone stops such a fit about 1e-7 from the optimum. Under a canonical link IRLS is Newton's method and the
+deviance test is enough. The default puts unpenalised coefficients
+within 1e-8 relative of the maximum-likelihood ones for every family,
+closer than \code{glm()} at its own default \code{epsilon = 1e-8}.}
 
 \item{inner_maxit}{maximum coordinate-descent sweeps per inner step, a
 whole number >= 1; a step that has not met \code{inner_tol} by then is

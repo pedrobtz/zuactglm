@@ -47,6 +47,19 @@ act_tweedie <- function(power = NULL) {
   ), class = "family")
 }
 
+# Whether the link is canonical, up to an affine map of the natural
+# parameter: then d mu / d eta is proportional to the variance function, the
+# IRLS weights are the observed information and IRLS is Newton's method,
+# which converges quadratically (D47, #123). Tested at three means that every
+# supported family and link accepts.
+act_canonical_link <- function(family) {
+  mu <- c(0.2, 0.5, 0.7)
+  r <- tryCatch(family$mu.eta(family$linkfun(mu)) / family$variance(mu),
+                error = function(e) NA_real_)
+  length(r) == 3L && all(is.finite(r)) && r[1L] != 0 &&
+    all(abs(r - r[1L]) <= 1e-10 * abs(r[1L]))
+}
+
 # Accept a stats family object, requiring a link we implement.
 act_family <- function(family) {
   if (!inherits(family, "family"))

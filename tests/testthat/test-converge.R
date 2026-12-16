@@ -208,12 +208,12 @@ test_that("a step to an invalid mean or a non-finite deviance is halved, as glm(
   x <- runif(n, -1, 1)
   # A log-link binomial whose IRLS steps leave (0, 1) on the way: glm()
   # halves them and converges inside the domain, and so must the fit, to
-  # glm()'s coefficients. It failed with a base error.
+  # glm()'s coefficients. It failed with a base error. The log link is not
+  # canonical, so the oracle is glm_tight() (#123).
   d <- data.frame(x = x, y = rbinom(n, 1, exp(-0.15 + 0.12 * x)))
   seen <- character(0)
   g <- withCallingHandlers(
-    glm(y ~ x, binomial(link = "log"), data = d, start = c(-0.5, 0),
-        control = glm.control(epsilon = 1e-12, maxit = 100)),
+    glm_tight(y ~ x, binomial(link = "log"), data = d, start = c(-0.5, 0)),
     warning = function(w) {
       seen <<- c(seen, conditionMessage(w))
       invokeRestart("muffleWarning")

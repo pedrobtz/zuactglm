@@ -171,7 +171,9 @@ problem, the structure glum and `glmnet` both use:
    met `inner_tol` within `inner_maxit` sweeps is
    `zuactglm_error_converge` (D12, D26).
 3. Line search on the true penalised deviance; stop when its relative
-   change falls below `tol`. A line search that finds no step lowering
+   change falls below `tol` and, under a non-canonical link, the step
+   moves no coefficient by more than `1e-4 * sqrt(tol)` relative (D47).
+   A line search that finds no step lowering
    it is `zuactglm_error_converge` too (D26). A step to a non-finite
    deviance or to means outside the family's domain is halved, as
    `glm.fit()` halves it (D40).
@@ -1259,6 +1261,52 @@ Marked **(M)** when the maintainer decided it in the conversation and
   would leave a directory that mixes a tariff with other files, which the
   rule refuses instead; a refusal costs the caller one `unlink()`, a wrong
   deletion costs their file.
+
+- **D47 (C, 2026-12-16).** The IRLS stop rule (#123, amends §4.1 step 3).
+  IRLS has converged when the relative change of the penalised deviance,
+  |Δdev| / (|dev| + 0.1), is below `tol`, as `glm.fit()` tests its
+  `epsilon`, and, when the link is not canonical, the whole step (the
+  inner solution minus the current coefficients, in the solver's
+  coordinates) moves no coefficient c_j by more than
+  1e-4 · sqrt(`tol`) · (|c_j| + s_j) + `inner_tol`. s_j =
+  min(1, sqrt(H_11 / H_jj)), H the IRLS Hessian and H_11 the intercept's,
+  is the coefficient that moves the linear predictor by one in
+  IRLS-weighted root mean square, so a covariate on a wide scale is held
+  on the link scale; a column whose H_jj is below double precision of
+  H_11, a level whose means have run to the family's floor, is not
+  tested. A link is canonical when μ'(η) / V(μ) is constant (checked at
+  three means): IRLS is then Newton's method and converges quadratically,
+  and the deviance test alone left those fits 1e-12 from the optimum, so
+  their results are unchanged. `maxit` defaults to 100, was 50. Reason:
+  Fisher scoring on a non-canonical link (Gamma, inverse Gaussian, quasi
+  and Tweedie under the log link) converges linearly, and near the
+  optimum the deviance is quadratic in the coefficients, so a deviance
+  change of 1e-12 left them about 1e-7 from it (1e-6 on the freMTPL2
+  severity and pure premium fits), short of §9's 1e-8; a tighter
+  deviance test asks for changes below double precision. Measured with
+  the step factor at 1e-4 against 1e-3: the freMTPL2 Gamma(log) severity
+  model on hand bands takes 37 IRLS steps (23 before, 33 at 1e-3), with
+  λ = 5 on the case study's terms 49 (29, 41), a Tweedie(1.6) pure
+  premium on hand bands 22 (12, 20), and the #123 test's Gamma(log) fit
+  34 (19) at 1e-10 relative to the settled `glm()` (1.6e-6 before);
+  1e-3 left up to 1e-8 where the rate was 0.9 a step, 1e-4 keeps 100
+  times above the round-off floor of the step (1e-12 relative on 680 000
+  rows), and the Poisson frequency fits, path and CV take the same steps
+  as before (a test of every link added one step to each fit, 31 % on
+  the case study's 20-λ path). 49 steps is why `maxit` doubled. A step
+  test on the linear predictor instead needs a pass over the rows, and a
+  test of the step scaled by sqrt(H_jj) alone never ends for a level of
+  zero claims, whose IRLS weight stops at the family's floor of the mean.
+  Oracle: `glm()` at `epsilon = 1e-14` is itself 1e-8 to 1e-7 from the
+  optimum on these links, so the tests' `glm_tight()` restarts it from its
+  own coefficients until a Fisher step moves none by 1e-11 relative;
+  every unpenalised family to 1e-8 relative in each coefficient
+  (gaussian, poisson, quasipoisson, binomial with 0/1 and `cbind()`
+  responses, Gamma, inverse.gaussian and quasi(mu²) with the log link,
+  Tweedie); a Tweedie level of zero amounts, which runs off towards -Inf,
+  converges (64 steps, `glm()` 55) with the other coefficients those of
+  the fit without its rows, and fails at `maxit` without the skipped
+  column; tools/compare/glm.R against `statmod`'s Tweedie the same way.
 
 ## 14. Later versions, in the order they are expected
 

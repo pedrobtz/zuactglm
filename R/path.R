@@ -260,7 +260,7 @@ act_refit <- function(fit, data = NULL) {
   # The refit runs under the fit's own iteration limits, so a fit that
   # needed more sweeps than the default does not fail in its refit (#37),
   # and under its coefficient limit, threads and batch size (#71).
-  ctl <- list(maxit = 50, tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12,
+  ctl <- list(maxit = 100, tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12,
               max_coef = 4000)
   ctl[names(fit$control)] <- fit$control
   fit2 <- act_engine(terms2, fit$family, y, data, offset, weights, env,
