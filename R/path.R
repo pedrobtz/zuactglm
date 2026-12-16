@@ -153,13 +153,14 @@ act_refit <- function(fit, data = NULL) {
   # Wald standard errors from the refit Hessian, with Pearson dispersion for
   # the families that estimate one (§6.5).
   enc2 <- act_encode(terms2, fit2$structure, data2, env, offset, weights)
-  eta <- act_eta(enc2, fit2$coefficients, offset, include_fixed = TRUE)
-  mu <- fit2$family$linkinv(eta)
+  # The encoding holds the kept rows only, so every row vector is cut to them.
   keep <- enc2$keep
+  eta <- act_eta(enc2, fit2$coefficients, offset[keep], include_fixed = TRUE)
+  mu <- fit2$family$linkinv(eta)
   disp <- 1
   if (fit2$family$family %in% c("gaussian", "Gamma", "Tweedie")) {
     df <- sum(keep) - length(fit2$coefficients)
-    disp <- sum(weights[keep] * (y[keep] - mu[keep])^2 / fit2$family$variance(mu[keep])) / df
+    disp <- sum(weights[keep] * (y[keep] - mu)^2 / fit2$family$variance(mu)) / df
   }
   vcov <- disp * solve(fit2$hessian)
   se <- sqrt(diag(vcov))

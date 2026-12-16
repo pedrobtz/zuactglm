@@ -37,3 +37,19 @@ test_that("refit keeps surviving terms and drops zero ones", {
   expect_equal(unname(r$coefficients), unname(coef(gm)), tolerance = 1e-8)
   expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-5)
 })
+
+test_that("refit standard errors use the kept rows' offset when rows are dropped", {
+  withr::local_seed(31)
+  n <- 300L
+  d <- data.frame(a = factor(sample(c("p", "q", "r"), n, TRUE)),
+                  off = rnorm(n, 0, 0.3), w = runif(n, 0.5, 2))
+  d$y <- 2 + d$off + 0.5 * (d$a == "q") + rnorm(n)
+  d$w[1:7] <- 0 # dropped rows: the dispersion is over the other 293
+  fit <- act_fit(y ~ t_nominal(a), family = gaussian(), offset = off, weights = w,
+                 data = d, lambda = 0)
+  r <- expect_no_warning(act_refit(fit))
+  kept <- d[-(1:7), ]
+  kept$a <- relevel(kept$a, fit$structure[[1]]$base) # the fit's base level
+  gm <- glm(y ~ a, family = gaussian(), offset = off, weights = w, data = kept)
+  expect_equal(unname(r$se), unname(summary(gm)$coefficients[, 2]), tolerance = 1e-8)
+})
