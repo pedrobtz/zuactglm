@@ -24,17 +24,22 @@ act_resolve_threads <- function(threads) {
 }
 
 # The family's starting means, from its initialize evaluated as glm.fit()
-# evaluates it. The engine reads a cbind() response as proportions with the
-# trials in the weights (#59), where a binomial's initialize warns of
-# non-integer successes that glm() would not; act_response() has already run
-# it once on the response as given, as glm() does, so quiet mutes the
-# engine's own calls.
+# evaluates it. Its error is the response outside the family's domain, or
+# a response it cannot start from, and so a data error (#83). The engine
+# reads a cbind() response as proportions with the trials in the weights
+# (#59), where a binomial's initialize warns of non-integer successes that
+# glm() would not; act_response() has already run it once on the response
+# as given, as glm() does, so quiet mutes the engine's own calls.
 act_initialize <- function(family, y, weights, quiet = TRUE) {
   env <- new.env(parent = baseenv())
   env$y <- y; env$weights <- weights; env$nobs <- NROW(y)
   env$etastart <- NULL; env$mustart <- NULL; env$start <- NULL
   env$family <- family
-  if (quiet) suppressWarnings(eval(family$initialize, env)) else eval(family$initialize, env)
+  tryCatch(
+    if (quiet) suppressWarnings(eval(family$initialize, env)) else eval(family$initialize, env),
+    zuactglm_error = function(e) stop(e),
+    error = function(e) abort_data(sprintf("the response does not suit the %s family: %s",
+                                           family$family, conditionMessage(e))))
   env$mustart
 }
 

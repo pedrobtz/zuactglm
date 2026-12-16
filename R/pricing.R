@@ -110,11 +110,11 @@ act_holdout <- function(fit, data, exposure) {
   eta <- stats::predict(fit, data, type = "link")
   off <- if (is.null(fit$call$offset)) rep(0, n) else
     rep_len(as.numeric(eval(fit$call$offset, data, env)), n)
+  # The response is finite, but a holdout is scored, not fitted, so the
+  # family's domain is not checked (#83).
   resp <- act_response(eval(fit$formula[[2]], data, env), rep(1, n), fit$family,
                        domain = FALSE)
   y <- as.numeric(resp$total)
-  if (any(!is.finite(y)))
-    abort_data("the response must be finite, one value per row of data")
   if (is.null(exposure)) {
     exposure <- if (identical(fit$family$link, "log") && !is.null(fit$call$offset))
       exp(off) else rep(1, n)

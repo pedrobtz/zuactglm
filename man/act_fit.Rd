@@ -129,6 +129,15 @@ a linear term at 0), relativity 1 for the term; \code{empty_levels} lists
 \code{(missing)} for it. A cross-validation fold whose training rows have no
 missing value holds the indicator at 0.
 
+The response must be finite and in the family's domain, checked as
+\code{\link[stats:glm]{stats::glm()}} checks it, by the family's own \code{initialize}: a negative
+count for \code{\link[=poisson]{poisson()}}, an amount of zero or less for \code{\link[=Gamma]{Gamma()}} or
+\code{\link[=inverse.gaussian]{inverse.gaussian()}}, a proportion outside [0, 1] for \code{\link[=binomial]{binomial()}},
+a negative amount for \code{\link[=act_tweedie]{act_tweedie()}}, or a response a family cannot
+start from, is refused with \code{zuactglm_error_data}. A two-column response
+\code{cbind(successes, failures)} needs a binomial family and finite,
+non-negative counts.
+
 Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
 IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step
 (\code{inner_maxit}), and the line search when no step lowers the penalised

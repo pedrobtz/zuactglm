@@ -54,18 +54,26 @@ act_collect_batches <- function(source) {
 # proportion of successes, its trials multiplied into the prior weights,
 # and a row with no trials at proportion 0 and weight 0, which the fit drops
 # and counts. total is each row's own total, the successes of a cbind()
-# response, and trials is 1 per row for a one-column response. With domain,
-# the family's initialize runs once on the response as given, as glm()
-# runs it, with the rows the fit drops at weight 0, so its warnings are
-# glm()'s; quiet mutes them for data a fit has already read.
+# response, and trials is 1 per row for a one-column response.
+#
+# The response must be finite, and a cbind() one non-negative counts read
+# by a binomial family. With domain, the family's initialize runs once on
+# the response as given, as glm() runs it, with the rows the fit drops at
+# weight 0: its checks of the family's domain (no negative Poisson count, no
+# Gamma amount <= 0, a binomial proportion in [0, 1]) refuse the response
+# as a data error (#83), and its warnings are glm()'s; quiet mutes them for
+# data a fit has already read.
 act_response <- function(y, weights, family, domain = TRUE, quiet = FALSE) {
   n <- length(weights)
   two <- is.matrix(y) && ncol(y) == 2L
   if (two) {
-    if (!is.numeric(y) || nrow(y) != n || anyNA(y))
-      abort_data("a cbind(successes, failures) response must be numeric counts without missing values, one row per row of data")
-  } else if (!is.numeric(y) || length(y) != n || anyNA(y)) {
-    abort_data("the response must be a numeric vector without missing values")
+    if (!family$family %in% c("binomial", "quasibinomial"))
+      abort_data(sprintf("a two-column response cbind(successes, failures) needs a binomial family, not %s",
+                         family$family))
+    if (!is.numeric(y) || nrow(y) != n || any(!is.finite(y)) || any(y < 0))
+      abort_data("a cbind(successes, failures) response must be finite, non-negative counts, one row per row of data")
+  } else if (!is.numeric(y) || length(y) != n || any(!is.finite(y))) {
+    abort_data("the response must be a numeric vector of finite values, one per row of data")
   }
   if (domain)
     act_initialize(family, y, ifelse(is.finite(weights) & weights > 0, weights, 0), quiet)
@@ -712,6 +720,15 @@ act_groups <- function(fit) {
 #' a linear term at 0), relativity 1 for the term; `empty_levels` lists
 #' `(missing)` for it. A cross-validation fold whose training rows have no
 #' missing value holds the indicator at 0.
+#'
+#' The response must be finite and in the family's domain, checked as
+#' [stats::glm()] checks it, by the family's own `initialize`: a negative
+#' count for [poisson()], an amount of zero or less for [Gamma()] or
+#' [inverse.gaussian()], a proportion outside \[0, 1\] for [binomial()],
+#' a negative amount for [act_tweedie()], or a response a family cannot
+#' start from, is refused with `zuactglm_error_data`. A two-column response
+#' `cbind(successes, failures)` needs a binomial family and finite,
+#' non-negative counts.
 #'
 #' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
 #' IRLS steps (`maxit`), coordinate-descent sweeps per inner step

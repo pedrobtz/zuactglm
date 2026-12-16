@@ -39,7 +39,9 @@ act_tweedie <- function(power = NULL) {
                      y * mu^(1 - p) / (1 - p) + mu^(2 - p) / (2 - p)))
     },
     initialize = quote({
-      # 1 < p < 2 has a point mass at zero; positive y start at y.
+      # The response is a non-negative amount (#83). 1 < p < 2 has a point
+      # mass at zero; positive y start at y.
+      if (any(y < 0)) stop("negative values not allowed for the 'Tweedie' family")
       mustart <- ifelse(y > 0, y, 0.1)
     })
   ), class = "family")

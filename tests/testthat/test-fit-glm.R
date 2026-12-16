@@ -134,3 +134,56 @@ test_that("a cbind() binomial response multiplies the prior weights by its trial
                                        family = binomial(), data = d, weights = pw,
                                        lambda = "path", nlambda = 3L)), ref)
 })
+
+test_that("a response outside the family's domain is zuactglm_error_data (#83)", {
+  withr::local_seed(83)
+  n <- 50L
+  d <- data.frame(x = rnorm(n))
+  cnt <- rpois(n, 2)
+  pos <- rgamma(n, 2)
+  bin <- rbinom(n, 1, 0.5)
+  cases <- list(
+    list("poisson, a negative count", poisson(), c(-1, cnt[-1])),
+    list("quasipoisson, a negative count", quasipoisson(), c(-1, cnt[-1])),
+    list("Poisson, Inf", poisson(), c(Inf, cnt[-1])),
+    list("Gamma, a zero", Gamma(), c(0, pos[-1])),
+    list("Gamma(log), a negative amount", Gamma(link = "log"), c(-1, pos[-1])),
+    list("inverse.gaussian, a zero", inverse.gaussian(), c(0, pos[-1])),
+    list("binomial, above 1", binomial(), c(1.5, bin[-1])),
+    list("binomial, below 0", binomial(), c(-0.1, bin[-1])),
+    list("quasibinomial, above 1", quasibinomial(), c(1.5, bin[-1])),
+    list("gaussian, Inf", gaussian(), c(Inf, pos[-1])),
+    list("gaussian(log), no valid start", gaussian(link = "log"), c(0, pos[-1])),
+    list("Tweedie, a negative amount", act_tweedie(1.5), c(-1, pos[-1])),
+    list("Tweedie(NULL), a negative amount", act_tweedie(NULL), c(-1, pos[-1]))
+  )
+  for (cs in cases) {
+    d$y <- cs[[3]]
+    expect_error(act_fit(y ~ t_linear(x), family = cs[[2]], data = d),
+                 class = "zuactglm_error_data", label = cs[[1]])
+    # glm() refuses the same response (its Tweedie is statmod's, outside the
+    # tests, so act_tweedie() stands in).
+    expect_error(suppressWarnings(glm(y ~ x, family = cs[[2]], data = d)), label = cs[[1]])
+  }
+  # A cbind() response: counts must be finite and non-negative, and only a
+  # binomial family reads one.
+  d$s <- rbinom(n, 5, 0.4)
+  d$f <- 5 - d$s
+  d$neg <- c(-1, d$f[-1])
+  d$inf <- c(Inf, d$f[-1])
+  expect_error(act_fit(cbind(s, neg) ~ t_linear(x), family = binomial(), data = d),
+               class = "zuactglm_error_data")
+  expect_error(act_fit(cbind(s, inf) ~ t_linear(x), family = binomial(), data = d),
+               class = "zuactglm_error_data")
+  expect_error(act_fit(cbind(s, f) ~ t_linear(x), family = poisson(), data = d),
+               class = "zuactglm_error_data")
+  expect_error(act_fit(cbind(s, f, s) ~ t_linear(x), family = binomial(), data = d),
+               class = "zuactglm_error_data")
+  # A valid response still fits, and act_refit() checks data = as act_fit() does.
+  d$y <- cnt
+  fit <- act_fit(y ~ t_linear(x, penalty = "lasso"), family = poisson(), data = d,
+                 lambda = 0.1)
+  bad <- d
+  bad$y[1] <- -1
+  expect_error(act_refit(fit, data = bad), class = "zuactglm_error_data")
+})
