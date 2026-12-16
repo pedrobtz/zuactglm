@@ -210,23 +210,28 @@ act_compare <- function(old, new, data) {
        gini = c(old = act_gini(old, data), new = act_gini(new, data)))
 }
 
-# Two-lane FNV-1a (64-bit) over the raw little-endian bytes of a numeric
-# vector: lane 1 over the bytes, lane 2 over the reversed bytes. Deterministic
-# across sessions; the tariff's coefficient hash.
+# FNV-1a-64 of a raw vector, exact in doubles: the state is four 16-bit
+# limbs (least significant first), so no product exceeds 2^34 and every step
+# is exact (#28). Returns 16 lower-case hex digits.
+act_fnv1a64 <- function(bytes) {
+  h <- c(0x2325, 0x8422, 0x9ce4, 0xcbf2) # offset basis cbf29ce484222325
+  p <- c(0x01b3, 0x0000, 0x0100, 0x0000) # prime 2^40 + 0x1b3
+  for (b in as.integer(bytes)) {
+    h[1] <- bitwXor(as.integer(h[1]), b)
+    r <- c(h[1] * p[1],
+           h[1] * p[2] + h[2] * p[1],
+           h[1] * p[3] + h[2] * p[2] + h[3] * p[1],
+           h[1] * p[4] + h[2] * p[3] + h[3] * p[2] + h[4] * p[1])
+    carry <- 0
+    for (i in 1:4) { v <- r[i] + carry; h[i] <- v %% 65536; carry <- v %/% 65536 }
+  }
+  paste(sprintf("%04x", as.integer(rev(h))), collapse = "")
+}
+
+# The tariff's coefficient hash: FNV-1a-64 over the little-endian IEEE-754
+# bytes of the exported coefficients, in order (D22).
 act_coef_hash <- function(coef) {
-  raw <- writeBin(as.numeric(coef), raw(), size = 8L, endian = "little")
-  lane <- function(bytes) {
-    h <- 2166136261
-    for (b in bytes) h <- (h * 16777619 + as.numeric(as.integer(b))) %% 4294967296
-    h
-  }
-  act_hex8 <- function(h) { # exact for 0 <= h < 2^32; %x rejects doubles in R >= 4.3
-    d <- "0123456789abcdef"
-    out <- character(8L)
-    for (i in 8:1) { out[i] <- substr(d, h %% 16 + 1, h %% 16 + 1); h <- h %/% 16 }
-    paste0(out, collapse = "")
-  }
-  paste0(act_hex8(lane(raw)), act_hex8(lane(rev(raw))))
+  act_fnv1a64(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
 }
 
 # Minimal JSON serializer for the tariff document: named lists are objects,
@@ -339,6 +344,7 @@ act_tariff <- function(fit, path) {
     exposure = fit$weight_sum,
     base_rate = base_rate,
     coefficient_hash = act_coef_hash(rf$coefficients),
+    coefficient_hash_algorithm = "FNV-1a-64 over the little-endian IEEE-754 doubles of the coefficients, in order",
     coefficients = as.list(rf$coefficients),
     tables = tables
   )

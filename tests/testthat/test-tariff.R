@@ -144,3 +144,16 @@ test_that("non-finite numbers are written as JSON null (#27)", {
   expect_identical(act_json_serialize(list(a = Inf, b = -Inf, c = NaN, d = 1.5)),
                    "{\"a\":null,\"b\":null,\"c\":null,\"d\":1.5}")
 })
+
+test_that("the coefficient hash is FNV-1a-64, checked on published vectors (#28)", {
+  # FNV test vectors (Fowler, Noll, Vo; draft-eastlake-fnv)
+  input <- c("", "a", "foobar")
+  want <- c("cbf29ce484222325", "af63dc4c8601ec8c", "85944171f73967e8")
+  for (i in seq_along(input)) {
+    expect_identical(act_fnv1a64(charToRaw(input[i])), want[i], label = input[i])
+    expect_identical(fnv1a64_ref(charToRaw(input[i])), want[i], label = input[i])
+  }
+  x <- c(`(Intercept)` = -1.25, `a b` = 0.1, `a c` = 1e-300)
+  expect_identical(act_coef_hash(x), hash_coef_vec(x))
+  expect_false(act_coef_hash(x) == act_coef_hash(rev(x))) # order matters
+})

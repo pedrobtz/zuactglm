@@ -33,22 +33,25 @@ tariff_fixture_fit <- function() {
   list(fit = fit, d = d)
 }
 
-# Independent two-lane FNV-1a (64-bit) hash over the raw little-endian bytes of
-# a numeric vector, written out here rather than shared with the package.
+# Reference FNV-1a-64, written independently of the package: the state is
+# eight bytes (least significant first) and the multiply by the FNV prime
+# 2^40 + 0x1b3 is done as h * 0x1b3 + (h << 40), byte by byte with carries.
+fnv1a64_ref <- function(bytes) {
+  h <- c(0x25, 0x23, 0x22, 0x84, 0xe4, 0x9c, 0xf2, 0xcb) # cbf29ce484222325
+  for (b in as.integer(bytes)) {
+    h[1] <- bitwXor(as.integer(h[1]), b)
+    m <- h * 0x1b3
+    m[6:8] <- m[6:8] + h[1:3] # h << 40: byte i moves to byte i + 5
+    carry <- 0
+    for (i in 1:8) { v <- m[i] + carry; h[i] <- v %% 256; carry <- v %/% 256 }
+  }
+  paste(sprintf("%02x", as.integer(rev(h))), collapse = "")
+}
+
+# The tariff hash recomputed from a coefficient vector: FNV-1a-64 over the
+# little-endian IEEE-754 bytes of the doubles, in order.
 hash_coef_vec <- function(coef) {
-  raw <- writeBin(as.numeric(coef), raw(), size = 8L, endian = "little")
-  lane <- function(bytes) {
-    h <- 2166136261
-    for (b in bytes) h <- (h * 16777619 + as.numeric(as.integer(b))) %% 4294967296
-    h
-  }
-  hex8 <- function(h) { # exact for 0 <= h < 2^32; %x rejects doubles in R >= 4.3
-    d <- "0123456789abcdef"
-    out <- character(8L)
-    for (i in 8:1) { out[i] <- substr(d, h %% 16 + 1, h %% 16 + 1); h <- h %/% 16 }
-    paste0(out, collapse = "")
-  }
-  paste0(hex8(lane(raw)), hex8(lane(rev(raw))))
+  fnv1a64_ref(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
 }
 
 # Direct R implementation of the exposure-weighted lift table (deciles of the

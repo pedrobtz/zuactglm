@@ -32,7 +32,7 @@ stage issue that supplies its test or workflow.
 | Lasso path | glmnet on the same design, whole path at matched λ | tools/compare/glmnet.R; tests/testthat/test-path.R (λ_max vs independent null-fit gradient), test-cv.R (stored CV recomputed from per-fold fits), test-folds.R, test-refit.R |
 | Streamed fits | In-memory coefficients at different batch sizes and thread counts | tests/testthat/test-stream.R (batch function bit-identical to in-memory and to zuarrow batches; bit-identical across threads 1/2/8 and batch sizes 50/137/4096; mid-stream bad batch refused); test-invariance.R (row permutation, level relabel, 1e-10 rescale) |
 | CSV tariff | utils::read.csv and response predictions from the exported rates | tests/testthat/test-tariff.R (hex-exact %.17g round trip of every table; pricing from the exported tables alone equals predict(type = "response") on the refit) |
-| JSON tariff | zujson reads the tables and provenance, with a coefficient hash recomputed independently | tests/testthat/test-tariff.R (zujson round trip of tables, formula, λ, row count, exposure; two-lane FNV-1a hash recomputed from the coefficients; skipped without zujson) |
+| JSON tariff | zujson reads the tables and provenance, with a coefficient hash recomputed independently | tests/testthat/test-tariff.R (zujson round trip of tables, formula, λ, row count, exposure; FNV-1a-64 hash checked on published FNV test vectors and recomputed from the coefficient bytes by an independent reference; skipped without zujson) |
 
 ## Limits
 

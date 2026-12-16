@@ -583,8 +583,8 @@ Marked **(M)** when the maintainer decided it in the conversation and
   (D5) plus the base rate as CSVs (numbers at `%.17g`, so `read.csv` is
   hex-exact) and one JSON document recording version, family, formula, λ,
   kept row count, total exposure (sum of the fit's weights over kept rows)
-  and a two-lane FNV-1a-64 hash over the raw little-endian bytes of the
-  exported coefficient vector. `act_lift()` is the exposure-weighted lift over
+  and an FNV-1a-64 hash over the little-endian IEEE-754 bytes of the
+  exported coefficient vector, computed exactly (#28). `act_lift()` is the exposure-weighted lift over
   near-equal groups of the predicted response (largest first), double-lift
   crossing those groups with the first factor term's levels; `act_gini()` is
   the weighted Gini of the predicted claim cost `mu * exposure`;
