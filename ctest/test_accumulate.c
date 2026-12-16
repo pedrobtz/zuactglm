@@ -11,7 +11,9 @@ int zag_ctest_cd(void); /* test_cd.c */
     fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition); \
     return 1; } } while (0)
 
-struct counter { size_t calls, bytes, fail_at; double *allocation; };
+/* fail_at fails that call without allocating; failed records that malloc
+ * itself returned NULL, as the alloc-failure sweep makes it do. */
+struct counter { size_t calls, bytes, fail_at; double *allocation; int failed; };
 
 static double *counted_alloc(size_t count, void *context)
 {
@@ -20,8 +22,21 @@ static double *counted_alloc(size_t count, void *context)
     c->bytes += count * sizeof(double);
     if (c->calls == c->fail_at) return NULL;
     c->allocation = malloc(count * sizeof(double));
+    if (!c->allocation) c->failed = 1;
     return c->allocation;
 }
+
+/* zag_init through counted_alloc. Every allocation in this driver is one of
+ * these, so each position the alloc-failure sweep fails lands here: the core
+ * must then return ZAG_MEMORY with no workspace, and the run stops reporting
+ * ZAG_MEMORY, the sweep's target (#44). */
+#define INIT_OK(state, k, budget, counter) do { \
+    zag_status init_ = zag_init(&(state), (k), (budget), counted_alloc, &(counter)); \
+    if ((counter).failed) { \
+        CHECK(init_ == ZAG_MEMORY && (state).workspace == NULL); \
+        fputs("ZAG_MEMORY\n", stderr); \
+        return 2; } \
+    CHECK(init_ == ZAG_OK); } while (0)
 
 /* zag_init's workspace in doubles, from the layout zag_accumulate.h and
  * design §4.5 give it: the running total, one block buffer per thread and
@@ -107,7 +122,7 @@ static int equations(void)
                                 {3,1,1,1,0}, {4,0,1,0,1}};
     struct counter counter = {0};
     zag_accumulator state;
-    CHECK(zag_init(&state, 5, SIZE_MAX, counted_alloc, &counter) == ZAG_OK);
+    INIT_OK(state, 5, SIZE_MAX, counter);
     CHECK(zag_add(&state, terms, 4, w, z, 4) == ZAG_OK);
     double h[25], rhs[5], grad[] = {4,1,3,2,7};
     double original[5];
@@ -172,7 +187,7 @@ static int block_equations(void)
         struct counter counter = {0};
         zag_accumulator state;
         zag_term terms[5];
-        CHECK(zag_init(&state, bk, SIZE_MAX, counted_alloc, &counter) == ZAG_OK);
+        INIT_OK(state, bk, SIZE_MAX, counter);
         if (cut) {
             block_terms(terms, bdata, cdata, vdata, fdata, 0);
             CHECK(zag_add(&state, terms, 5, bw, bz, 2) == ZAG_OK);
@@ -222,7 +237,7 @@ static int threads_and_batches(void)
             struct counter counter = {0};
             zag_accumulator state;
             zag_set_threads(threads[t]);
-            CHECK(zag_init(&state, 3, SIZE_MAX, counted_alloc, &counter) == ZAG_OK);
+            INIT_OK(state, 3, SIZE_MAX, counter);
             CHECK(state.nthreads == threads[t]);
             for (size_t b = 0; b < 3; ++b) {
                 size_t from = cuts[c][b], to = cuts[c][b + 1];
@@ -307,7 +322,7 @@ static int refusals(void)
     struct counter counter = {0};
     zag_accumulator state;
     zag_term terms[5];
-    CHECK(zag_init(&state, bk, SIZE_MAX, counted_alloc, &counter) == ZAG_OK);
+    INIT_OK(state, bk, SIZE_MAX, counter);
     block_terms(terms, bdata, cdata, vdata, fdata, 0);
     CHECK(zag_add(&state, terms, 5, bw, bz, brows) == ZAG_OK);
     double h0[bk * bk], r0[bk], h[bk * bk], r[bk];
@@ -348,7 +363,7 @@ static int refusals(void)
     const double w2[] = {1, 1}, z2[] = {1, 1}, beta[2] = {1, 2};
     zag_term inter = {.offset = 0, .width = 2, .stride = 2, .left = left, .right = right};
     struct counter counter2 = {0};
-    CHECK(zag_init(&state, 2, SIZE_MAX, counted_alloc, &counter2) == ZAG_OK);
+    INIT_OK(state, 2, SIZE_MAX, counter2);
     CHECK(zag_add(&state, &inter, 1, w2, z2, 2) == ZAG_OK);
     double out[2];
     CHECK(zag_eta(&inter, 1, beta, z2, out, 2) == ZAG_OK && out[0] == 3 && out[1] == 1);
@@ -371,7 +386,7 @@ static int factor_memory(size_t rows, size_t *calls, size_t *bytes)
     enum { levels = 1000 };
     struct counter counter = {0};
     zag_accumulator state;
-    CHECK(zag_init(&state, levels, SIZE_MAX, counted_alloc, &counter) == ZAG_OK);
+    INIT_OK(state, levels, SIZE_MAX, counter);
     const double one = 1, two = 2;
     int level = levels;
     zag_term term = {0, levels, 0, NULL, &level, NULL};
@@ -388,22 +403,22 @@ static int factor_memory(size_t rows, size_t *calls, size_t *bytes)
     return 0;
 }
 
-static int allocation_case(size_t fail, int injected)
+static int allocation_case(size_t fail)
 {
     struct counter counter = {0};
     counter.fail_at = fail;
     zag_accumulator state;
     zag_status status = zag_init(&state, 2, 80, counted_alloc, &counter);
-    if (injected && status == ZAG_MEMORY) {
-        CHECK(counter.allocation == NULL && state.workspace == NULL);
-        fputs("ZAG_MEMORY\n", stderr);
-        return 2;
-    }
     CHECK(counter.calls == 1);
     if (fail) {
         CHECK(status == ZAG_MEMORY);
         CHECK(state.workspace == NULL && counter.allocation == NULL);
     } else {
+        if (counter.failed) {
+            CHECK(status == ZAG_MEMORY && state.workspace == NULL);
+            fputs("ZAG_MEMORY\n", stderr);
+            return 2;
+        }
         CHECK(status == ZAG_OK && state.workspace == counter.allocation);
         double h[4], rhs[2];
         zag_finish(&state, h, rhs);
@@ -431,7 +446,7 @@ static int limits(void)
     CHECK(zag_init(&state, 2, 79, counted_alloc, &counter) == ZAG_SIZE);
     CHECK(zag_init(&state, SIZE_MAX, SIZE_MAX, counted_alloc, &counter) == ZAG_SIZE);
     CHECK(counter.calls == 0 && state.workspace == NULL);
-    CHECK(zag_init(&state, 2, 81, counted_alloc, &counter) == ZAG_OK);
+    INIT_OK(state, 2, 81, counter);
     free(counter.allocation);
     return 0;
 }
@@ -439,7 +454,6 @@ static int limits(void)
 int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "--baseline") == 0) return 0;
-    if (argc == 2 && strcmp(argv[1], "--alloc") == 0) return allocation_case(0, 1);
     size_t small_calls, large_calls, small_bytes, large_bytes;
     CHECK(workspace() == 0);
     CHECK(equations() == 0);
@@ -454,7 +468,7 @@ int main(int argc, char **argv)
     CHECK(refusals() == 0);
     CHECK(zag_ctest_cd() == 0);
     CHECK(limits() == 0);
-    CHECK(allocation_case(1, 0) == 0);
-    CHECK(allocation_case(0, 0) == 0);
+    CHECK(allocation_case(1) == 0);
+    CHECK(allocation_case(0) == 0);
     return 0;
 }
