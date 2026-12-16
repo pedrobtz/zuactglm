@@ -14,7 +14,10 @@ jobs:
       # The interposer counts and fails allocations per process, and `run`
       # goes through `sh -c`, which execs a lone command. So `run` is the C
       # driver alone, built by the baseline, and the sweep fails its own
-      # allocations rather than make's or the shell's (#44). Every
+      # allocations rather than make's (#44). The shell's would be swept
+      # too; the driver's 4096-allocation startup floor, in the baseline as
+      # well, keeps them below the first position (pedrobtz/r-actions#161).
+      # Every
       # allocation it makes is a workspace the core asked for, and each one
       # failed must come back as ZAG_MEMORY with no workspace: 26 positions
       # on 2026-12-16, every one a target hit.

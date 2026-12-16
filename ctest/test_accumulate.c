@@ -568,6 +568,16 @@ static int limits(void)
 
 int main(int argc, char **argv)
 {
+    /* The alloc-failure sweep counts allocations per process and starts the
+     * run through `sh -c`, so it fails the shell's own allocations at the
+     * same positions (pedrobtz/r-actions#161). This floor, taken in the
+     * baseline too, puts every position it sweeps above any the shell
+     * reaches (#44). */
+    static void *volatile floor_block; /* volatile: the pair is not elided */
+    for (int i = 0; i < 4096; ++i) {
+        floor_block = malloc(16);
+        free(floor_block);
+    }
     if (argc == 2 && strcmp(argv[1], "--baseline") == 0) return 0;
     size_t small_calls, large_calls, small_bytes, large_bytes;
     CHECK(workspace() == 0);
