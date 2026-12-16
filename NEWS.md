@@ -24,6 +24,11 @@
   be positive and finite and name every level, `(missing)` included when
   the factor has missing values, or the fit is `zuactglm_error_data`.
   `act_tariff()` still refuses a fit with a `t_fixed()` term (#43).
+* `predict()` includes the `t_fixed()` relativities in every type: they are
+  a rating factor of the tariff, so only the call's `offset` (exposure) is
+  left out. `act_lift()` and `act_gini()` rank by and predict with them, and
+  the predicted total of an unpenalised fit equals the observed total
+  (D29, #46).
 * Fits are faster: the case study's 50-λ path on freMTPL2 takes 11 s and
   its 5-fold cross-validation 50 s on four cores, down from 135 s and 728 s.
   The linear predictor is computed in C, as are the means, working values

@@ -17,7 +17,12 @@ joined (see \code{\link[=act_fit]{act_fit()}}).}
 \item{type}{\code{"link"} (default), \code{"response"} or \code{"relativity"}. The
 relativity scale is the response prediction divided by the base rate
 \code{linkinv(intercept)}, so a rate is the base rate times the product of the
-term relativities (§5.3).}
+term relativities (§5.3).
+
+The prediction is the rate per unit exposure: the call's \code{offset} is left
+out, but a \code{\link[=t_fixed]{t_fixed()}} term is a rating factor of the tariff, so its
+relativities are included in every type (\code{"link"} adds their logs,
+\code{"relativity"} includes the fixed factor's relativity) (D29).}
 
 \item{...}{unused.}
 }

@@ -60,7 +60,8 @@ t_inter <- function(f, g, penalty = "none", weight = 1) {
 #'   values).
 #' @return An `act_term` object for use inside `act_fit()` formulas. Enters
 #'   the model as an offset of `log(relativities)`, never as estimated
-#'   columns, so it adds no coefficient and no penalty.
+#'   columns, so it adds no coefficient and no penalty. [predict.act_fit()]
+#'   includes its relativities, as they are a rating factor of the tariff.
 #' @export
 t_fixed <- function(f, relativities) {
   structure(list(kind = "fixed", f = substitute(f), relativities = relativities),

@@ -150,3 +150,34 @@ test_that("a Tweedie power chosen by profile likelihood counts the fixed term (#
   expect_identical(fit$tweedie$power, ref$tweedie$power)
   expect_equal(unname(coef(fit)), unname(coef(ref)), tolerance = 1e-8)
 })
+
+test_that("predict() includes the fixed relativities, rates per unit exposure (#46)", {
+  withr::local_seed(46)
+  n <- 900L
+  d <- data.frame(a = factor(sample(c("p", "q", "r"), n, TRUE)),
+                  f = factor(sample(c("u", "w", "z"), n, TRUE)),
+                  x = rnorm(n), exposure = runif(n, 0.3, 1))
+  rel <- c(u = 1, w = 1.7, z = 0.6)
+  d$y <- rpois(n, 0.4 * d$exposure * rel[as.character(d$f)] * exp(0.3 * d$x + 0.4 * (d$a == "q")))
+  form <- y ~ t_nominal(a) + t_linear(x) + t_fixed(f, rel)
+  fit <- act_fit(form, poisson(), offset = log(exposure), data = d)
+  d$a2 <- relevel(d$a, ref = fit$structure[[1]]$base)
+  g <- glm(y ~ a2 + x, family = poisson(),
+           offset = log(exposure) + log(rel[as.character(d$f)]), data = d)
+  eta_g <- unname(predict(g, type = "link")) - log(d$exposure)
+  expect_equal(predict(fit, d, type = "link"), eta_g, tolerance = 1e-8)
+  expect_equal(predict(fit, d, type = "response"), exp(eta_g), tolerance = 1e-8)
+  expect_equal(predict(fit, d, type = "relativity"),
+               exp(eta_g - unname(coef(g)[1])), tolerance = 1e-8)
+  # the fixed relativity is in the prediction: one level against another
+  d2 <- d[1:2, ]
+  d2[, "a"] <- d2$a[1]; d2$x <- d2$x[1]; d2$f <- factor(c("u", "w"), levels = levels(d$f))
+  expect_equal({ r <- unname(predict(fit, d2, type = "relativity")); r[2] / r[1] }, 1.7, tolerance = 1e-8)
+  # score equations of the unpenalised fit: predicted total equals observed
+  lift <- act_lift(fit, d)
+  expect_equal(sum(lift$lift$predicted), sum(d$y), tolerance = 1e-8)
+  # streamed: identical predictions
+  f_str <- act_fit(form, poisson(), offset = log(exposure), data = stream_of(d))
+  for (ty in c("link", "response", "relativity"))
+    expect_identical(predict(f_str, d, type = ty), predict(fit, d, type = ty))
+})

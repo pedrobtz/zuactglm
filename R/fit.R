@@ -363,8 +363,9 @@ act_cols <- function(enc) {
 # eta = offset + X beta from the sparse encoding, never a dense matrix, in C
 # (zag_eta: term by term, a spline's products summed in column order, each
 # row on its own, so the thread count never changes a value; #39).
-# include_fixed adds the t_fixed() offsets (fitting yes, prediction no, as in
-# predict.glm where the offset is not part of the prediction).
+# include_fixed adds the t_fixed() offsets, which are rating factors of the
+# tariff and so are in the fit and in predict(); only the call's offset
+# (exposure) is left out of predict() (D29).
 act_eta <- function(enc, beta, offset, include_fixed = TRUE, threads = 1L) {
   base <- offset + if (include_fixed) enc$fixed_offset else 0
   act_eta_at(enc, beta, base, threads)
