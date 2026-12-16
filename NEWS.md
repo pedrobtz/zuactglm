@@ -1,5 +1,12 @@
 # zuactglm 0.0.0.9000
 
+* Fits are faster: the case study's 50-λ path on freMTPL2 takes 17 s and
+  its 5-fold cross-validation 89 s on four cores, from 135 s and 728 s.
+  The linear predictor is computed in C, each λ of a path or fold starts
+  from the previous λ's state, and the accumulation over rows is about
+  twice as fast and divides better across threads. Results are unchanged
+  up to the convergence tolerance, and still identical across thread
+  counts and batch sizes (#39).
 * A factor level with no rows, declared but unused or left empty by dropped
   rows, now stays in the fit and is priced as another level: an empty
   `t_fused()` level joins the more exposed of its nearest levels with rows

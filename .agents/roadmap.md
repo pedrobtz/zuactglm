@@ -528,6 +528,12 @@ here with tests (#34, #35, #38), two left open and fixed after the stage
 (#36, D25; #37, D26, which also removed the case study's
 `inner_maxit = 10000L`).
 
+**Resolved (2026-12-16) by #39.** The dispatched benchmark job is green:
+the 50-λ path took 17.2 s against 20 s and 5-fold CV 89.1 s against 120 s
+([run 49797537067](https://github.com/pedrobtz/zuactglm/actions/runs/49797537067)).
+The changes are recorded in D27 and the numbers in
+[§8](design.md#8-performance-targets), next to the first measurement.
+
 **Design.** [§8](design.md#8-performance-targets),
 [§11](design.md#11-example-the-case-study-in-the-readme),
 [§12](design.md#12-acceptance-criteria-for-v010).

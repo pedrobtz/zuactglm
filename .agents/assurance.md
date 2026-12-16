@@ -25,7 +25,10 @@ stage issue that supplies its test or workflow.
 
 | Boundary | Oracle | Carried by |
 | --- | --- | --- |
-| C block accumulation | Weighted cross-products of an R model matrix | tests/testthat/test-accumulate.R; ctest/test_accumulate.c |
+| C block accumulation | Weighted cross-products of an R model matrix | tests/testthat/test-accumulate.R (#39: block terms on both sides of a factor with base rows and of linear terms; identical across threads 1–8 and batch cuts; block sums added in block order at any thread count and batch start); ctest/test_accumulate.c |
+| C linear predictor | The R computation in the same term order, identical(); the model-matrix product | tests/testthat/test-eta.R (#39: identical at threads 1–8, without fixed terms and on zero rows; interaction cells; codes outside a term and malformed input refused) |
+| Batch windows over encoded columns | The batch-list accumulation on the same cuts, identical() | tests/testthat/test-eta.R (#39: batch sizes 1 to 10⁶ either side of the 1024-row block, 3 threads, the budget straddle, refusals) |
+| Warm-started IRLS | Cold single-λ fits at each λ; KKT | tests/testthat/test-warm.R (#39: a start at the solution takes one step; a start with non-finite deviance equals the cold fit; every path column and the CV refit equal cold single-λ fits, with KKT) |
 | GLM coefficients and deviances | stats::glm and statmod's Tweedie family | tests/testthat/test-fit-glm.R (including an integer linear column, #34), test-missing.R, test-predict.R; tools/compare/glm.R |
 | Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | tests/testthat/test-inner.R with helper-inner-oracle.R; test-kkt.R with helper-kkt.R; test-converge.R (#37: the converged solve equals the oracle, a warm start at the solution stops after one sweep) |
 | Ordered factor fusion | smurf's merge path along the λ grid, identical grouping sequence | tools/compare/smurf.R; tests/testthat/test-fused.R (split coding vs glm, monotone KKT, act_groups tie types); test-scaling.R (§6.4 weights) |
