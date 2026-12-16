@@ -21,7 +21,7 @@ with one sub-issue per stage.
 | 8 | [Case study, benchmarks and vignette](#stage-8--case-study-benchmarks-and-vignette) | quick | [#10](https://github.com/pedrobtz/zuactglm/issues/10) | [#40](https://github.com/pedrobtz/zuactglm/pull/40), [#45](https://github.com/pedrobtz/zuactglm/pull/45) | 2026-12-16 |
 | 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | [#50](https://github.com/pedrobtz/zuactglm/pull/50) | 2026-12-16 |
 | 10 | [Full CI](#stage-10--full-ci) | full | [#12](https://github.com/pedrobtz/zuactglm/issues/12) | [#53](https://github.com/pedrobtz/zuactglm/pull/53) | 2026-12-16 |
-| 11 | [v0.1.0 readiness](#stage-11--v010-readiness) | full | [#13](https://github.com/pedrobtz/zuactglm/issues/13) | | |
+| 11 | [v0.1.0 readiness](#stage-11--v010-readiness) | full | [#13](https://github.com/pedrobtz/zuactglm/issues/13) | [#54](https://github.com/pedrobtz/zuactglm/pull/54) | 2026-12-16 |
 | 12 | [Review](#stage-12--review) | full | [#14](https://github.com/pedrobtz/zuactglm/issues/14) | | |
 
 The comparisons the family rule keeps out of the package (`statmod`,
@@ -635,6 +635,13 @@ mutation tested nothing and alloc-failure was red. Deviations, dated
 - `cran-comments.md` listing the r-actions CI legs as test environments.
 - `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
 - Any `Remotes:` removed; `zuarrow` and `zujson` checked as released.
+
+**Deviation (2026-12-16).** zuarrow is on r-universe only; `Remotes` replaced
+by `Additional_repositories: https://pedrobtz.r-universe.dev`. CRAN submission
+waits on zuarrow reaching CRAN or keeps it optional. Every use of zuarrow is
+conditional, so the package checks without it. pak, which the CI installers use,
+ignores `Additional_repositories`, so a repository-level `.Rprofile`
+(build-ignored) adds r-universe to `repos`. zujson 0.1.1 is on CRAN.
 
 **Tests.**
 

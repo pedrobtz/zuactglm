@@ -18,3 +18,4 @@
 ^pkgdown$
 ^README\.Rmd$
 ^README_cache$
+^\.Rprofile$
