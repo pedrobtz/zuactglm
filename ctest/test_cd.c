@@ -133,13 +133,15 @@ int zag_ctest_cd(void)
 {
     const double inf = INFINITY;
     /* Free; lasso zeroing a coordinate; zero bounds binding at b = 0 from
-     * above and below (the two b == 0 branches of kkt_violation); a non-zero
+     * above and below (the two b == 0 branches of kkt_violation), pushed
+     * past the bound and held there by the lasso alone; a non-zero
      * lower bound binding while the others stay free and coupled to it;
      * ridge with a bound. */
     const struct problem cases[] = {
         {{1, -2, 3}, {0, 0, 0}, {0, 0, 0}, {-inf, -inf, -inf}, {inf, inf, inf}},
         {{1, -2, 0.2}, {0.5, 1, 0.5}, {0, 0, 0}, {-inf, -inf, -inf}, {inf, inf, inf}},
         {{4, -3, 1}, {0, 0, 0.1}, {0, 0, 0}, {-inf, 0, -inf}, {0, inf, inf}},
+        {{0.1, -0.05, 1}, {0.3, 0.2, 0.1}, {0, 0, 0}, {-inf, 0, -inf}, {0, inf, inf}},
         {{-20, 2, 1}, {0, 0.2, 0}, {0, 0, 0}, {-1, -inf, -inf}, {inf, inf, inf}},
         {{3, 1, -4}, {0.1, 0, 0}, {1, 0, 2}, {-inf, -inf, -0.5}, {inf, 0.25, inf}},
     };

@@ -441,13 +441,13 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "--baseline") == 0) return 0;
     if (argc == 2 && strcmp(argv[1], "--alloc") == 0) return allocation_case(0, 1);
     size_t small_calls, large_calls, small_bytes, large_bytes;
+    CHECK(workspace() == 0);
     CHECK(equations() == 0);
     CHECK(factor_memory(1, &small_calls, &small_bytes) == 0);
     CHECK(factor_memory(1025, &large_calls, &large_bytes) == 0);
     CHECK(small_calls == 1 && large_calls == small_calls);
     CHECK(small_bytes == workspace_cells(1000, 1) * sizeof(double));
     CHECK(large_bytes == small_bytes);
-    CHECK(workspace() == 0);
     CHECK(block_equations() == 0);
     CHECK(threads_and_batches() == 0);
     CHECK(eta() == 0);
