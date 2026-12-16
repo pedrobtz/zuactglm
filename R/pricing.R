@@ -160,14 +160,21 @@ act_lift <- function(fit, data, g = 10L) {
 #' @export
 act_gini <- function(fit, data) {
   if (!inherits(fit, "act_fit")) abort_data("act_gini() needs an act_fit object")
-  if (!is.data.frame(data)) abort_data("data must be a data frame")
+  if (!is.data.frame(data) || !nrow(data)) abort_data("data must be a data frame with rows")
   mu <- stats::predict(fit, data, type = "response")
   w <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
     eval(fit$call$weights, data, act_call_env(fit))
   s <- mu * w
   W <- sum(w)
-  sum(outer(s, s, function(a, b) abs(a - b)) * outer(w, w)) /
-    (2 * W^2 * (sum(w * s) / W))
+  # Weighted mean difference sum_ij w_i w_j |s_i - s_j| in O(n log n) (#29):
+  # in ascending order, each s_j exceeds every earlier s_i, so the pairs with
+  # j later sum to w_j (s_j W_before - SW_before), counted twice.
+  o <- order(s)
+  s <- s[o]; w <- w[o]
+  n <- length(s)
+  w_before <- c(0, cumsum(w)[-n])
+  sw_before <- c(0, cumsum(w * s)[-n])
+  2 * sum(w * (s * w_before - sw_before)) / (2 * W^2 * (sum(w * s) / W))
 }
 
 #' Compare two model versions

@@ -79,4 +79,18 @@ test_that("lift arguments are validated", {
   expect_error(act_lift(fit, d, g = nrow(d) + 1L), class = "zuactglm_error_data")
   expect_error(act_lift(list(), d), class = "zuactglm_error_data")
   expect_error(act_gini(list(), d), class = "zuactglm_error_data")
+  expect_error(act_gini(fit, d[0, ]), class = "zuactglm_error_data")
+})
+
+test_that("act_gini() scales to a large holdout (#29)", {
+  withr::local_seed(8)
+  n <- 100000L # pairwise n x n matrices would need 80 GB each
+  d <- data.frame(a = factor(sample(letters[1:6], n, TRUE)),
+                  exposure = runif(n, 0.2, 1))
+  d$y <- rpois(n, 0.3 * d$exposure * exp(0.2 * as.integer(d$a)))
+  fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                 weights = exposure, data = d, lambda = 0)
+  mu <- predict(fit, d, type = "response")
+  expect_equal(act_gini(fit, d), direct_gini(mu * d$exposure, d$exposure),
+               tolerance = 1e-10)
 })

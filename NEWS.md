@@ -21,6 +21,8 @@
 * The tariff's coefficient hash is now FNV-1a-64 computed exactly, as
   documented, so a reviewer can reproduce it; the JSON names the algorithm
   (#28).
+* `act_gini()` runs in O(n log n) time and O(n) memory instead of building
+  n x n matrices, so it scores large holdouts (#29).
 * Pricing outputs and tariff export: `act_relativities(fit, term, interval =
   "refit")` gives per-level relativities, merged groups, standard errors and
   refit Wald intervals (levels merged with the base are flagged, not given
