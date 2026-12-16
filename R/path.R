@@ -103,9 +103,7 @@ act_refit <- function(fit, data = NULL) {
     if (is.null(fit$call_env)) abort_data("the fit carries no training data; pass data =")
     data <- eval(fit$call$data, envir = env)
   }
-  formula <- fit$call$formula
-  if (is.name(formula)) formula <- eval(formula, envir = env) # passed as a variable
-  y <- eval(formula[[2]], data, env)
+  y <- eval(fit$formula[[2]], data, env)
   offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
   weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
 
@@ -151,6 +149,7 @@ act_refit <- function(fit, data = NULL) {
                       lambda = 0, max_coef = 4000, maxit = 50, tol = 1e-12,
                       inner_maxit = 1000L, inner_tol = 1e-12,
                       call = fit$call, call_env = env)
+  fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian, with Pearson dispersion for
   # the families that estimate one (§6.5).
   enc2 <- act_encode(terms2, fit2$structure, data2, env, offset, weights)

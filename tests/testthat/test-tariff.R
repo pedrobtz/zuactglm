@@ -30,7 +30,7 @@ test_that("JSON document round-trips via zujson; hash recomputed from coefficien
   expect_equal(doc$package, "zuactglm")
   expect_equal(doc$version, as.character(utils::packageVersion("zuactglm")))
   expect_equal(doc$family, f$fit$family$family)
-  expect_equal(doc$formula, deparse(f$fit$call$formula))
+  expect_equal(doc$formula, paste(deparse(pricing_form), collapse = " "))
   expect_equal(doc$lambda, f$fit$lambda)
   expect_equal(doc$nrow, nrow(f$d))
   expect_equal(doc$exposure, sum(f$d$exposure))
@@ -68,4 +68,79 @@ test_that("act_tariff validates its arguments", {
   expect_error(act_tariff(list(), tempfile("t")), class = "zuactglm_error_data")
   expect_error(act_tariff(f$fit, c(tempfile("t"), tempfile("t"))),
                class = "zuactglm_error_data")
+})
+
+test_that("the JSON records the formula itself when it is passed as a variable (#27)", {
+  skip_if_not_installed("zujson")
+  d <- pricing_fixture()
+  form <- pricing_form
+  fit <- act_fit(form, family = poisson(), offset = log(exposure),
+                 weights = exposure, data = d, lambda = 0.05)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  expect_equal(doc$formula, paste(deparse(pricing_form), collapse = " "))
+})
+
+test_that("awkward level names round-trip through the JSON and the CSV (#27)", {
+  skip_if_not_installed("zujson")
+  lv <- c("plain", "com,ma", "quo\"te", "back\\slash", "café", " pad ", "NA ")
+  withr::local_seed(4)
+  n <- 800L
+  d <- data.frame(a = factor(sample(lv, n, TRUE), levels = lv),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, 0.3 * d$exposure)
+  fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                 data = d, lambda = 0)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  rel <- act_relativities(fit, "a")
+  expect_identical(vapply(doc$tables$a, function(r) r$level, character(1)), rel$level)
+  # The files hold UTF-8 bytes whatever the session's locale.
+  for (nm in c("tariff_a.csv", "tariff.json")) {
+    bytes <- readBin(file.path(dir, nm), "raw", 1e6)
+    expect_length(grepRaw(as.raw(c(0xc3, 0xa9)), bytes), 1L)
+  }
+  csv <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8")
+  expect_identical(enc2utf8(csv$level), enc2utf8(rel$level))
+  expect_identical(csv$relativity, rel$relativity)
+})
+
+test_that("the export is byte-identical in a hostile session (#27)", {
+  f <- tariff_fixture_fit()
+  d1 <- tempfile("tariff")
+  act_tariff(f$fit, d1)
+  d2 <- tempfile("tariff")
+  local({
+    withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+    act_tariff(f$fit, d2)
+  })
+  for (nm in list.files(d1))
+    expect_identical(readBin(file.path(d2, nm), "raw", 1e6),
+                     readBin(file.path(d1, nm), "raw", 1e6), label = nm)
+})
+
+test_that("level names with control characters are refused (#27)", {
+  withr::local_seed(4)
+  d <- data.frame(a = factor(sample(c("x", "new\nline"), 200, TRUE)),
+                  exposure = runif(200, 0.5, 1))
+  d$y <- rpois(200, 0.3 * d$exposure)
+  fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                 data = d, lambda = 0)
+  dir <- tempfile("tariff")
+  expect_error(act_tariff(fit, dir), class = "zuactglm_error_data")
+  expect_false(file.exists(file.path(dir, "tariff.json"))) # nothing written
+})
+
+test_that("the JSON writer escapes every control character (#27)", {
+  skip_if_not_installed("zujson")
+  s <- paste0("a", paste(intToUtf8(1:31, multiple = TRUE), collapse = ""), "\"\\é")
+  json <- act_json_serialize(list(s = s))
+  expect_identical(zujson::json_parse(json)$s, enc2utf8(s))
+})
+
+test_that("non-finite numbers are written as JSON null (#27)", {
+  expect_identical(act_json_serialize(list(a = Inf, b = -Inf, c = NaN, d = 1.5)),
+                   "{\"a\":null,\"b\":null,\"c\":null,\"d\":1.5}")
 })

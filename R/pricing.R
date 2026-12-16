@@ -1,18 +1,9 @@
 # Stage 7: pricing outputs (relativities, lift, Gini, compare) and tariff export
 # (§5.3, §6.8, D15).
 
-# The fit's training data, response offset and weights, as act_fit() saw them.
-act_fit_data <- function(fit) {
-  env <- if (is.null(fit$call_env)) environment() else fit$call_env
-  data <- eval(fit$call$data, envir = env)
-  offset <- if (is.null(fit$call$offset)) rep(0, nrow(data)) else eval(fit$call$offset, data, env)
-  weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, env)
-  keep <- is.finite(offset) & is.finite(weights) & weights > 0
-  formula <- fit$call$formula
-  if (is.name(formula)) formula <- eval(formula, envir = env) # passed as a variable
-  list(data = data, y = eval(formula[[2]], data, env),
-       weights = weights, keep = keep, env = env)
-}
+# The environment the fit's call is evaluated in: never the training data,
+# which may be gone by the time a holdout is scored (#29).
+act_call_env <- function(fit) if (is.null(fit$call_env)) globalenv() else fit$call_env
 
 # Variable name of term i of a fit.
 act_term_var <- function(fit, i) {
@@ -123,12 +114,10 @@ act_lift <- function(fit, data, g = 10L) {
   if (!is.numeric(g) || length(g) != 1L || !is.finite(g) || g != trunc(g) ||
       g < 2 || g > n) abort_data("g must be one integer in 2..nrow(data)")
   g <- as.integer(g)
-  fd <- act_fit_data(fit)
+  env <- act_call_env(fit)
   mu <- stats::predict(fit, data, type = "response")
-  formula <- fit$call$formula
-  if (is.name(formula)) formula <- eval(formula, envir = fd$env) # passed as a variable
-  y <- eval(formula[[2]], data, fd$env)
-  w <- if (is.null(fit$call$weights)) rep(1, n) else eval(fit$call$weights, data, fd$env)
+  y <- eval(fit$formula[[2]], data, env)
+  w <- if (is.null(fit$call$weights)) rep(1, n) else eval(fit$call$weights, data, env)
   o <- order(mu, decreasing = TRUE)
   grp <- integer(n)
   grp[o] <- ceiling(seq_len(n) * g / n)
@@ -146,7 +135,7 @@ act_lift <- function(fit, data, g = 10L) {
   }
   double_lift <- NULL
   if (!is.null(fterm)) {
-    f <- act_factor(eval(fit$terms[[fterm]]$f, data, fd$env), "a factor term")
+    f <- act_factor(eval(fit$terms[[fterm]]$f, data, env), "a factor term")
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))
@@ -172,9 +161,9 @@ act_lift <- function(fit, data, g = 10L) {
 act_gini <- function(fit, data) {
   if (!inherits(fit, "act_fit")) abort_data("act_gini() needs an act_fit object")
   if (!is.data.frame(data)) abort_data("data must be a data frame")
-  fd <- act_fit_data(fit)
   mu <- stats::predict(fit, data, type = "response")
-  w <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else eval(fit$call$weights, data, fd$env)
+  w <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
+    eval(fit$call$weights, data, act_call_env(fit))
   s <- mu * w
   W <- sum(w)
   sum(outer(s, s, function(a, b) abs(a - b)) * outer(w, w)) /
@@ -243,7 +232,18 @@ act_coef_hash <- function(coef) {
 # Minimal JSON serializer for the tariff document: named lists are objects,
 # unnamed lists and data frames are arrays (a data frame as an array of row
 # objects), atomic vectors are scalars or arrays, NA/NULL become null.
-act_json_str <- function(s) paste0("\"", gsub("([\"\\\\])", "\\\\\\1", s), "\"")
+act_json_str <- function(s) {
+  s <- enc2utf8(s)
+  s <- gsub("\\", "\\\\", s, fixed = TRUE)
+  s <- gsub("\"", "\\\"", s, fixed = TRUE)
+  # every control character U+0001..U+001F (R strings hold no NUL), #27
+  short <- c("8" = "\\b", "9" = "\\t", "10" = "\\n", "12" = "\\f", "13" = "\\r")
+  for (k in 1:31) {
+    esc <- if (as.character(k) %in% names(short)) short[[as.character(k)]] else sprintf("\\u%04x", k)
+    s <- gsub(intToUtf8(k), esc, s, fixed = TRUE)
+  }
+  paste0("\"", s, "\"")
+}
 act_json_serialize <- function(x) {
   if (is.null(x)) return("null")
   if (is.data.frame(x)) {
@@ -264,7 +264,7 @@ act_json_serialize <- function(x) {
   if (length(x) > 1L)
     return(paste0("[", paste(vapply(x, function(e) act_json_serialize(e), character(1)), collapse = ","), "]"))
   if (is.logical(x)) return(if (is.na(x)) "null" else if (x) "true" else "false")
-  if (is.numeric(x)) return(if (is.na(x)) "null" else sprintf("%.17g", x))
+  if (is.numeric(x)) return(if (!is.finite(x)) "null" else sprintf("%.17g", x))
   if (is.character(x)) return(if (is.na(x)) "null" else act_json_str(x))
   stop("act_json_serialize: unsupported type")
 }
@@ -278,13 +278,13 @@ act_write_csv <- function(df, file) {
     } else if (is.logical(col)) {
       out <- ifelse(is.na(col), "NA", ifelse(col, "TRUE", "FALSE")); out
     } else {
-      out <- as.character(col)
+      out <- enc2utf8(as.character(col))
       out[is.na(out)] <- "NA"
-      paste0("\"", gsub("\"", "\"\"", out), "\"")
+      paste0("\"", gsub("\"", "\"\"", out, fixed = TRUE), "\"")
     }
   })
-  writeLines(c(paste(names(df), collapse = ","),
-               do.call(paste, c(cols, sep = ","))), file)
+  writeLines(enc2utf8(c(paste(names(df), collapse = ","),
+                        do.call(paste, c(cols, sep = ",")))), file, useBytes = TRUE)
 }
 
 #' Export a tariff
@@ -298,7 +298,8 @@ act_write_csv <- function(df, file) {
 #' coefficient vector. The tables and base rate come from the unpenalised
 #' refit on the selected structure (D5), so a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
-#' relativities.
+#' relativities. Files are UTF-8 whatever the session's locale; a level name
+#' with a control character is refused, as no CSV reader keeps it intact.
 #'
 #' @param fit an [act_fit()] object.
 #' @param path directory to write into; created if missing.
@@ -308,13 +309,17 @@ act_tariff <- function(fit, path) {
   if (!inherits(fit, "act_fit")) abort_data("act_tariff() needs an act_fit object")
   if (!is.character(path) || length(path) != 1L || !nzchar(path))
     abort_data("path must be one directory name")
-  if (!dir.exists(path) && !dir.create(path, recursive = TRUE))
-    abort_data(sprintf("cannot create directory %s", path))
   rf <- act_refit(fit)
   base_rate <- fit$family$linkinv(rf$coefficients[["(Intercept)"]])
   factor_idx <- which(vapply(fit$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
   tables <- lapply(factor_idx, function(i) act_relativities(fit, i))
   names(tables) <- vapply(factor_idx, function(i) act_term_var(fit, i), character(1))
+  # A control character in a level does not survive a CSV reader (#27).
+  for (v in names(tables))
+    if (any(grepl("[\001-\037\177]", tables[[v]]$level, useBytes = TRUE)))
+      abort_data(sprintf("a level of %s contains a control character", v))
+  if (!dir.exists(path) && !dir.create(path, recursive = TRUE))
+    abort_data(sprintf("cannot create directory %s", path))
   files <- character(0)
   for (v in names(tables)) {
     f <- file.path(path, paste0("tariff_", v, ".csv"))
@@ -324,22 +329,21 @@ act_tariff <- function(fit, path) {
   fb <- file.path(path, "base_rate.csv")
   act_write_csv(data.frame(base_rate = base_rate), fb)
   files <- c(files, fb)
-  fd <- act_fit_data(fit)
   doc <- list(
     package = "zuactglm",
     version = as.character(utils::packageVersion("zuactglm")),
     family = fit$family$family,
-    formula = paste(deparse(fit$call$formula), collapse = " "),
+    formula = paste(deparse(fit$formula), collapse = " "),
     lambda = fit$lambda,
-    nrow = sum(fd$keep),
-    exposure = sum(fd$weights[fd$keep]),
+    nrow = fit$nobs,
+    exposure = fit$weight_sum,
     base_rate = base_rate,
     coefficient_hash = act_coef_hash(rf$coefficients),
     coefficients = as.list(rf$coefficients),
     tables = tables
   )
   fj <- file.path(path, "tariff.json")
-  writeLines(act_json_serialize(doc), fj)
+  writeLines(act_json_serialize(doc), fj, useBytes = TRUE) # UTF-8 bytes
   files <- c(files, fj)
   invisible(list(files = files, document = doc))
 }

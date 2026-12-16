@@ -12,6 +12,12 @@
   flags lasso-zeroed nominal levels as merged with the base, with `NA`
   intervals rather than `[1, 1]`; a fully fused term gives relativities of
   1 instead of an error (#25).
+* `act_tariff()` records the formula itself when it was passed as a
+  variable, writes valid JSON (every control character escaped, non-finite
+  numbers as `null`) and UTF-8 files in any locale, and refuses level names
+  with control characters. The row count and exposure come from the fit, and
+  `act_lift()` and `act_gini()` no longer need the training data to still
+  exist (#27, #29).
 * Pricing outputs and tariff export: `act_relativities(fit, term, interval =
   "refit")` gives per-level relativities, merged groups, standard errors and
   refit Wald intervals (levels merged with the base are flagged, not given

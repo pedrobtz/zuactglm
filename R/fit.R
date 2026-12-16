@@ -519,5 +519,6 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
                     batch_size = getOption("zuactglm.batch_size", 4096L),
                     call = match.call(), call_env = env)
   fit$tweedie <- tweedie
+  fit$formula <- formula # the evaluated formula, even when passed as a variable
   fit
 }

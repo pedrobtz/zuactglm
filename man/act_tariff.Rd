@@ -24,5 +24,6 @@ weights), the base rate, the exported coefficients and a hash of the
 coefficient vector. The tables and base rate come from the unpenalised
 refit on the selected structure (D5), so a rating engine can reprice
 from the tables alone: rate = base rate x product of the term
-relativities.
+relativities. Files are UTF-8 whatever the session's locale; a level name
+with a control character is refused, as no CSV reader keeps it intact.
 }
