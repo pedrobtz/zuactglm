@@ -13,8 +13,8 @@ d <- data.frame(
 d$y <- rpois(n, 0.4 * d$exposure * exp(0.5 * d$x1 - 0.3 * d$x2))
 
 X <- cbind(d$x1, d$x2, d$x3)
-lambda_g <- 0.05 # glmnet scale; zuactglm minimises deviance + lambda * penalty,
-# glmnet's poisson objective is deviance / n + lambda * penalty, so lambda = n * lambda_g.
+lambda_g <- 0.05 # glmnet scale; zuactglm minimises deviance / 2 + lambda * penalty,
+# glmnet's poisson objective is (deviance / 2) / n + lambda * penalty, so lambda = n * lambda_g.
 # zuactglm scales lasso weights by each column's null-fit weighted sd (§6.4);
 # divide it out with weight = so the objective is glmnet's standardize = FALSE.
 g0 <- glm(y ~ 1, family = poisson(), offset = log(exposure), data = d)

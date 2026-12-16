@@ -1,5 +1,11 @@
 # zuactglm 0.0.0.9000
 
+* `t_fused()` now fuses adjacent levels in level order whatever the base:
+  with a base other than the first level the chain used to run from the base
+  to the first non-base level, merging non-adjacent levels (#24).
+  `act_groups()` lists fused levels in level order. The IRLS line search now
+  uses the same penalty scale as the inner solver, so it no longer stops
+  short of the penalised optimum.
 * Pricing outputs and tariff export: `act_relativities(fit, term, interval =
   "refit")` gives per-level relativities, merged groups, standard errors and
   refit Wald intervals (levels merged with the base are flagged, not given

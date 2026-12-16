@@ -27,8 +27,10 @@ test_that("per-coordinate weights equal §6.4's definition", {
   exp_nom <- as.numeric(sqrt(pi[lev_f] * (1 - pi[lev_f])))
 
   base_g <- fit$structure[[2]]$base
-  lev_g <- setdiff(levels(d$g), base_g) # x, y, z (w is base)
-  prev <- c(base_g, lev_g[-length(lev_g)])
+  lev_g <- setdiff(levels(d$g), base_g)
+  # δ of a level is its step to the adjacent level toward the base (#24).
+  pos <- match(lev_g, levels(d$g)); pb <- match(base_g, levels(d$g))
+  prev <- levels(d$g)[ifelse(pos > pb, pos - 1L, pos + 1L)]
   exp_fused <- as.numeric(sqrt(pig[prev] + pig[lev_g]))
 
   m <- sum(d$w * d$x) / sum(d$w)
