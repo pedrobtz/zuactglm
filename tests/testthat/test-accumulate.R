@@ -7,6 +7,20 @@ test_that("weighted level-basis equations agree with a dense model matrix", {
                tolerance = 1e-12)
 })
 
+test_that("block terms meet factors and linear terms as in X'WX (#39)", {
+  f <- block_fixture(3100L)
+  rows <- seq_along(f$z)
+  ans <- accumulate_blocks(f$widths, f$strides, list(f$batch(rows)))
+  weighted <- f$X * sqrt(f$w)
+  expect_equal(ans$hessian, crossprod(weighted), tolerance = 1e-12)
+  expect_equal(ans$rhs, drop(crossprod(weighted, f$z * sqrt(f$w))), tolerance = 1e-12)
+  cuts <- c(0L, 1L, 1000L, 1024L, 2048L, 2049L, 3100L)
+  batches <- lapply(split(rows, cut(rows, cuts)), f$batch)
+  for (threads in c(1L, 2L, 3L, 8L)) {
+    expect_identical(accumulate_blocks(f$widths, f$strides, batches, threads = threads), ans)
+  }
+})
+
 test_that("global block sums are bit-identical across arbitrary batch cuts", {
   f <- accumulation_fixture(2189L)
   rows <- seq_along(f$z)
