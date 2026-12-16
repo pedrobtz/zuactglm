@@ -264,21 +264,22 @@ postcode) are the job of random effects (§14); v0.1.0 refuses a model
 above `max_coef` with an error that says so rather than running out of
 memory (D8, Q4).
 
-The cap is a memory budget, `(threads + 1) · K(K+1)/2 · 8 + 8K²` bytes
-(one accumulator per thread, the running total, and the full matrix for
-coordinate descent), with `max_coef = 4000` as its default. Each thread
-also holds `32 · max(2048, K) + 8 (K + 16)` bytes of row scratch (D27),
-counted when the budget caps the threads: 66 kB for the case study's 124
-coefficients, and about 10 / K of the thread's accumulator once K passes
-2 048. (2026-12-16, Stage 9: the threads are capped by the workspace
-`zag_init()` allocates, `(threads + 2) · (K(K+1)/2 + K)` doubles for the
-running total, one block buffer per thread and the partial block, each with
-its right-hand side, plus the row scratch; one thread runs whenever the
-dense Hessian's `K(2K+1) · 8` bytes fit. `ctest/test_accumulate.c` checks
-that layout. Fits pass no budget yet, #49.) K is counted
+The cap is `max_coef` alone, 4 000 by default; it is a limit on K, not a
+byte budget, and no fit passes a memory budget to the accumulation. The
+measured peak is about 6.3 · K² doubles at one thread (K = 1 500 added
+128 MB, K = 3 000 added 451 MB over a bare R session, measured 2026-12-16
+on macOS at one thread), of which `zag_init()`'s workspace is about
+1.5 · K² and the rest R-side K × K copies; each extra thread costs about
+0.5 · K² doubles. Each thread also holds `32 · max(2048, K) + 8 (K + 16)`
+bytes of row scratch (D27). `zag_init()` can still lower its threads to
+fit a budget it is given: the workspace is `(threads + 2) · (K(K+1)/2 + K)`
+doubles for the running total, one block buffer per thread and the partial
+block, each with its right-hand side, plus the row scratch, and one thread
+runs whenever the dense Hessian's `K(2K+1) · 8` bytes fit;
+`ctest/test_accumulate.c` checks that layout, and `accumulate_rows(budget
+= Inf)` keeps that argument internal. K is counted
 after empty levels and `t_fixed()` terms are dropped, and the error names
-the largest terms. Since D7 makes results independent of the thread
-count, a large K runs on fewer threads before it is refused. The Hessian
+the largest terms. The Hessian
 sits behind an internal accessor (column, diagonal, gradient update), so
 the §14 random-effects release can replace the store without touching
 the solver.
@@ -598,6 +599,13 @@ Marked **(M)** when the maintainer decided it in the conversation and
 - **D13 (M, 2026-12-11).** Dense Hessian in the level basis, mapped to
   the δ basis per outer step, behind an accessor; the cap a memory budget
   (§4.3, §4.5). Blocked storage saved 2 % on a typical tariff.
+  Amended 2026-12-16 (#49): the cap is `max_coef` alone, and a large K does
+  not run on fewer threads before it is refused. A budget on the C
+  workspace would bound the smaller part of the peak (about 1.5 · K² of
+  about 6.3 · K² doubles; the rest is R-side K × K copies); the §8 1 GB
+  streamed target has K of a few hundred; and a derived budget would
+  silently run small models on one thread. §4.5 gives the measured peak in
+  place of the byte formula.
 - **D14 (M, 2026-12-11).** OpenMP threads with a macOS `configure` probe;
   D7 narrowed to one platform build (§4.4).
 - **D15 (M, 2026-12-11).** Refit Wald intervals only in v0.1.0, behind
@@ -840,7 +848,9 @@ Marked **(M)** when the maintainer decided it in the conversation and
 - **Fusion of nominal factors** by R2VF ranking then fusion, the order
   stored in the model.
 - **Random effects** (credibility) for factors with thousands of levels,
-  with a sparse or block Hessian in place of the dense one.
+  with a sparse or block Hessian in place of the dense one. Moving the
+  R-side K × K copies into C would also make a single memory budget
+  meaningful (D13, #49).
 - **Interaction search**: rank candidate two-way interactions by score
   test on the residuals of a main-effects fit.
 - **Double GLMs**: a second linear predictor for Tweedie dispersion.

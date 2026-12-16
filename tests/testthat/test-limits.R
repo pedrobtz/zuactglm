@@ -61,3 +61,14 @@ test_that("t_spline()'s df is straddled at 4 (Stage 9)", {
   # One coefficient per basis column the intercept leaves.
   expect_identical(diff(k), 1L)
 })
+
+test_that("max_coef alone refuses, at any thread count (#49)", {
+  d <- data.frame(f = factor(rep(1:10, length.out = 40L)), y = 1:40)
+  for (th in c(1L, 3L)) {
+    run <- function(m) act_fit(y ~ t_nominal(f), family = gaussian(), data = d,
+                               max_coef = m, threads = th)
+    expect_silent(run(11))
+    expect_silent(run(10))
+    expect_error(run(9), class = "zuactglm_error_size")
+  }
+})
