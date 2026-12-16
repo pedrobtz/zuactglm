@@ -68,3 +68,52 @@ test_that("Tweedie power = NULL picks the grid's profile-likelihood maximum", {
   expect_equal(fit$tweedie$loglik, lls, tolerance = 1e-6)
   expect_equal(fit$family$power, fit$tweedie$power)
 })
+
+test_that("a fused term is fused at every λ of the path and in CV (#35)", {
+  withr::local_seed(35)
+  n <- 1500L
+  d <- data.frame(f = factor(sample(letters[1:6], n, TRUE), ordered = TRUE),
+                  g = sample(300L, n, TRUE), exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, d$exposure * exp(0.3 * pmin(as.integer(d$f), 4L)))
+  for (mono in c("none", "increasing")) {
+    form <- y ~ t_fused(f, monotone = mono)
+    p <- act_fit(form, family = poisson(), offset = log(exposure), data = d,
+                 lambda = "path", nlambda = 8)
+    pth <- act_path(p)
+    # Oracle: the single-λ fit, which split-codes the term (D13), at each λ.
+    for (i in c(3L, 5L, 7L)) {
+      one <- act_fit(form, family = poisson(), offset = log(exposure), data = d,
+                     lambda = pth$lambda[i])
+      expect_equal(unname(pth$coefficients[, i]), unname(one$coefficients),
+                   tolerance = 1e-6, label = sprintf("path column %d, monotone %s", i, mono))
+    }
+    cv <- act_fit(form, family = poisson(), offset = log(exposure), data = d,
+                  lambda = "cv", group = g, k = 3L, nlambda = 8)
+    one <- act_fit(form, family = poisson(), offset = log(exposure), data = d,
+                   lambda = cv$lambda)
+    expect_equal(unname(cv$coefficients), unname(one$coefficients), tolerance = 1e-6)
+  }
+})
+
+test_that("λ_max of a fused term is taken in the δ basis (#35)", {
+  withr::local_seed(36)
+  n <- 1500L
+  d <- data.frame(f = factor(sample(letters[1:5], n, TRUE), ordered = TRUE),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, d$exposure * exp(c(0.6, 0.6, 0.2, 0, 0)[as.integer(d$f)]))
+  for (mono in c("none", "decreasing")) {
+    form <- y ~ t_fused(f, base = "a", monotone = mono)
+    p <- act_fit(form, family = poisson(), offset = log(exposure), data = d,
+                 lambda = "path", nlambda = 6)
+    lam_max <- act_path(p)$lambda[1]
+    # Independent oracle: with base a, δ_j = β_j - β_(j-1), so the gradient
+    # in δ is the tail sum of the level gradients X'(y - mu_null).
+    g0 <- glm(y ~ 1, family = poisson(), offset = log(exposure), data = d)
+    g_lev <- vapply(letters[2:5], function(l) sum((d$y - fitted(g0))[d$f == l]), 1)
+    g_delta <- rev(cumsum(rev(g_lev)))
+    w <- p$scale_weights[-1]
+    expect_equal(lam_max, max(abs(g_delta) / w), tolerance = 1e-8)
+    expect_true(all(abs(act_path(p)$coefficients[-1, 1]) <= 1e-8),
+                label = sprintf("every level at the base at λ_max, monotone %s", mono))
+  }
+})

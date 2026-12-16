@@ -64,7 +64,7 @@ act_null_fit <- function(family, yk, wk, ok) {
 
 # λ_max = max |g_j| / w_j over penalised coordinates, g the deviance
 # gradient at the null fit (canonical link: X' diag(weights) (y - mu)).
-act_lambda_max <- function(enc, family, yk, wk, ok, unit_w) {
+act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL) {
   null <- act_null_fit(family, yk, wk, ok)
   # Gradient of the smooth objective at the intercept-only fit:
   # H beta_null - rhs with beta_null = (alpha, 0, ...).
@@ -73,6 +73,9 @@ act_lambda_max <- function(enc, family, yk, wk, ok, unit_w) {
   acc <- accumulate_blocks(enc$widths, enc$strides, list(act_batch(enc, w, z)), threads = 1L)
   beta_null <- c(null$alpha, rep(0, enc$k - 1L))
   g <- as.vector(acc$hessian %*% beta_null - acc$rhs)
+  # The penalty is on the solver coefficients δ = M^-1 β, whose gradient is
+  # M'g (#35).
+  if (!is.null(M)) g <- as.vector(crossprod(M, g))
   pen <- which(enc$lasso_mask)
   if (!length(pen)) abort_data("the lambda path needs at least one penalised term")
   max(abs(g[pen]) / unit_w[pen])
@@ -129,14 +132,16 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (length(unit_w_override) != enc$k) abort_data("unit_w_override must have one value per coefficient")
     unit_w <- unit_w_override # held fixed across folds (§6.4)
   }
-  lam0 <- if (is.numeric(lambda)) lambda else 0
+  # A path or CV fit is penalised at every λ it visits, so its fused terms are
+  # split-coded like a single-λ fit's (#35).
+  penalised <- !is.numeric(lambda) || lambda > 0
 
   # Per-coefficient penalty vectors and box bounds, in the solver space.
   # Fused terms and monotone splines are split-coded (D13): the solver works
   # on δ, so the Hessian is mapped once per outer step, at O(K²) cost.
   mapped <- vapply(seq_along(enc$specs), function(j) {
     s <- enc$specs[[j]]
-    if (s$kind == "fused") (lam0 > 0 && !identical(s$penalty, "none")) || s$monotone != "none"
+    if (s$kind == "fused") (penalised && !identical(s$penalty, "none")) || s$monotone != "none"
     else if (s$kind == "spline") s$monotone != "none"
     else FALSE
   }, TRUE)
@@ -277,7 +282,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.
   if (lambda == "cv" && is.null(group))
     abort_data("lambda = \"cv\" needs a group key")
-  lam_max <- act_lambda_max(enc, family, yk, wk, ok, unit_w)
+  lam_max <- act_lambda_max(enc, family, yk, wk, ok, unit_w, M)
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
   path_dev <- numeric(nlambda); path_coef <- matrix(0, enc$k, nlambda)
   beta_w <- rep(0, enc$k)
