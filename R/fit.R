@@ -426,6 +426,11 @@ act_groups <- function(fit) {
 #' [t_fixed()], [t_fused()] and [t_spline()], matching `stats::glm()` for
 #' the corresponding `stats` families when `lambda = 0`.
 #'
+#' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
+#' IRLS steps (`maxit`), coordinate-descent sweeps per inner step
+#' (`inner_maxit`), and the line search when no step lowers the penalised
+#' deviance.
+#'
 #' @param formula terms of `t_*()` constructors, e.g.
 #'   `y ~ t_linear(x) + t_nominal(f)`.
 #' @param family a `stats` family (`poisson()`, `gaussian()`, `binomial()`,
@@ -447,8 +452,13 @@ act_groups <- function(fit) {
 #' @param maxit maximum IRLS iterations; non-convergence is
 #'   `zuactglm_error_converge`.
 #' @param tol relative deviance change for convergence.
-#' @param inner_maxit maximum coordinate-descent sweeps per inner step.
-#' @param inner_tol coordinate-descent step tolerance.
+#' @param inner_maxit maximum coordinate-descent sweeps per inner step; a
+#'   step that has not met `inner_tol` by then is `zuactglm_error_converge`.
+#'   The limit guards against a stalled solve rather than setting the
+#'   precision: correlated fused steps and spline columns need thousands of
+#'   sweeps, each costing O(K^2) for K coefficients.
+#' @param inner_tol coordinate-descent step tolerance: an inner step has
+#'   converged when no coefficient moves by more than this in a sweep.
 #' @param nlambda number of λ values on the path.
 #' @param lambda.min.ratio smallest λ as a fraction of λ_max on the path.
 #' @param group group key for `lambda = "cv"`; all rows of a group land in
@@ -466,7 +476,7 @@ act_groups <- function(fit) {
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
                     max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
-                    inner_maxit = 1000L, inner_tol = 1e-12,
+                    inner_maxit = 100000L, inner_tol = 1e-12,
                     nlambda = 100L, lambda.min.ratio = 0.01,
                     group = NULL, k = 10L, rule = c("min", "1se"), start = NULL,
                     threads = NULL) {

@@ -166,9 +166,12 @@ problem, the structure glum and `glmnet` both use:
    `X'Wz`, over all rows.
 2. **Inner step** (no data). Minimise the quadratic approximation plus
    the penalty, under the box constraints, by coordinate descent on the
-   K coefficients.
+   K coefficients, starting from the current ones. A step that has not
+   met `inner_tol` within `inner_maxit` sweeps is
+   `zuactglm_error_converge` (D12, D26).
 3. Line search on the true penalised deviance; stop when its relative
-   change falls below `tol`.
+   change falls below `tol`. A line search that finds no step lowering
+   it is `zuactglm_error_converge` too (D26).
 
 Only the outer step touches rows. The inner step works on a K × K
 matrix, so its cost is independent of the portfolio size.
@@ -645,6 +648,25 @@ Marked **(M)** when the maintainer decided it in the conversation and
   scaled to target × 8 / c. Reason: §12 asks for
   the targets "scaled to its core count" without saying how, and threads
   divide the accumulation's time by the core count at best.
+- **D26 (C, 2026-12-16).** Inner convergence (#37). The inner solver
+  reports whether coordinate descent met `inner_tol` (no coefficient moving
+  by more than it in a sweep) within `inner_maxit` sweeps, and a step that
+  did not is `zuactglm_error_converge`; so is an IRLS line search that
+  finds no step lowering the penalised deviance (it used to return the
+  current coefficients as converged) and an intercept-only fit for the
+  §6.4 weights or λ_max that does not converge. Each inner solve starts
+  from the current IRLS coefficients rather than zero. `inner_maxit`
+  defaults to 100 000 sweeps, was 1000, and `act_refit()` runs under the
+  fit's own limits. Measured with the warm start: the case study's
+  frequency fit needs up to 4 525 sweeps per inner step (a 61-level fused
+  term), a ridge spline with eight columns 1 410, and a five-level fused
+  term with one thin level 1 022, so 1000 was below what ordinary fits
+  need. Reason: the sweep count is set by the conditioning of the fused δ
+  and spline blocks, not by K, and the step rule is not too strict (at its
+  stop the case study's KKT residual is about 1e-10 relative to the
+  gradient), so a looser rule would weaken the tolerance; the limit only
+  guards against a stalled solve, and at O(K²) per sweep 100 000 sweeps
+  take about a second for the case study's 124 coefficients.
 
 ## 14. Later versions, in the order they are expected
 

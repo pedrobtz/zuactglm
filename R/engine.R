@@ -36,24 +36,30 @@ act_batch_list <- function(enc, w, z, batch_size) {
 }
 
 # Intercept-only IRLS: returns the null fit's IRLS weights (the exposure
-# shares π of §6.4) and fitted values.
-act_null_fit <- function(family, yk, wk, ok) {
+# shares π of §6.4) and fitted values. Not converging in maxit steps is an
+# error, as for every iteration limit (D12, #37).
+act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
   init_env <- new.env(parent = baseenv())
   init_env$y <- yk; init_env$weights <- wk; init_env$nobs <- length(yk)
   init_env$etastart <- NULL; init_env$mustart <- NULL; init_env$start <- NULL
   init_env$family <- family
   eval(family$initialize, init_env)
   eta <- family$linkfun(init_env$mustart)
-  for (it in seq_len(50L)) {
+  converged <- FALSE
+  for (it in seq_len(maxit)) {
     mu <- family$linkinv(eta)
     mu_eta <- family$mu.eta(eta)
     w <- wk * mu_eta^2 / family$variance(mu)
     z <- eta + (yk - mu) / mu_eta - ok
     alpha <- sum(w * z) / sum(w)
     eta_new <- alpha + ok
-    if (max(abs(eta_new - eta)) < 1e-10 * (0.1 + max(abs(eta)))) { eta <- eta_new; break }
+    if (max(abs(eta_new - eta)) < 1e-10 * (0.1 + max(abs(eta)))) {
+      eta <- eta_new; converged <- TRUE; break
+    }
     eta <- eta_new
   }
+  if (!converged)
+    abort_converge(sprintf("the intercept-only fit did not converge in %d iterations", maxit))
   mu <- family$linkinv(eta)
   alpha <- sum(null_w <- wk * family$mu.eta(eta)^2 / family$variance(mu) *
                  (eta + (yk - mu) / family$mu.eta(eta) - ok)) /
@@ -227,7 +233,13 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
         beta_new <- .Call(C_zag_solve, H, g)
         kkt <- 0
       } else {
-        inner <- .Call(C_zag_inner, H, g, qu, la, ri, lo, hi, inner_maxit, inner_tol)
+        # Warm start from the current coefficients: successive IRLS steps
+        # change the quadratic little, so far fewer sweeps are needed than
+        # from zero (#37).
+        inner <- .Call(C_zag_inner, H, g, qu, la, ri, lo, hi, inner_maxit, inner_tol, beta)
+        if (!inner$converged)
+          abort_converge(sprintf(
+            "coordinate descent did not converge in inner_maxit = %d sweeps", inner_maxit))
         beta_new <- inner$beta
         kkt <- inner$kkt
       }
@@ -239,7 +251,10 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
         # full step, so the returned beta solves the stored inner system and
         # its KKT conditions hold.
         if (it == 1L || dev_try <= dev + tol * (0.1 + abs(dev))) break
-        if (t < 2^-30) { beta_try <- beta; dev_try <- dev; break }
+        # No step lowers the penalised deviance: the fit has not converged,
+        # and returning the current coefficients would say it had (D12, #37).
+        if (t < 2^-30)
+          abort_converge("the IRLS line search found no step that lowers the penalised deviance")
         t <- t / 2
       }
       if (abs(dev_try - dev) < tol * (0.1 + abs(dev))) {
@@ -265,6 +280,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                    hessian = res$H, rhs = res$g,
                    quad = res$qu, map = M, scale_weights = unit_w,
                    lasso = res$la, ridge = res$ri, lower = lo, upper = hi,
+                   control = list(maxit = maxit, tol = tol, inner_maxit = inner_maxit,
+                                  inner_tol = inner_tol),
                    path = NULL, cv = NULL, tweedie = NULL,
                    threads = threads, batch_size = batch_size,
                    call = call, call_env = call_env),

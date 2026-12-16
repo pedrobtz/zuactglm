@@ -29,7 +29,8 @@ static double kkt_violation(double s, double lambda, double b, double lo, double
 double zag_cd(size_t k, const double *h, const double *g,
               const double *lasso, const double *ridge,
               const double *lo, const double *hi,
-              double *beta, double *r, size_t maxit, double tol)
+              double *beta, double *r, size_t maxit, double tol,
+              size_t *sweeps, int *converged)
 {
     /* r = g - H beta, maintained incrementally. */
     for (size_t j = 0; j < k; ++j) {
@@ -38,7 +39,9 @@ double zag_cd(size_t k, const double *h, const double *g,
         for (size_t i = 0; i < k; ++i) hb += col[i] * beta[i];
         r[j] = g[j] - hb;
     }
-    for (size_t it = 0; it < maxit; ++it) {
+    size_t it = 0;
+    int done = 0;
+    while (it < maxit) {
         double delta = 0;
         for (size_t j = 0; j < k; ++j) {
             const double *col = h + k * j;
@@ -55,8 +58,14 @@ double zag_cd(size_t k, const double *h, const double *g,
                 if (fabs(d) > delta) delta = fabs(d);
             }
         }
-        if (delta < tol) break;
+        ++it;
+        if (delta < tol) {
+            done = 1;
+            break;
+        }
     }
+    *sweeps = it;
+    *converged = done;
     double kkt = 0;
     for (size_t j = 0; j < k; ++j) {
         /* Smooth gradient is H beta - g = -r, plus the ridge term. */

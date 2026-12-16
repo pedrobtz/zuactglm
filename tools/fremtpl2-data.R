@@ -63,11 +63,6 @@ fremtpl2_formula <- ClaimNb ~ t_fused(AgeYoung, base = "30") +
   t_nominal(Region, penalty = "lasso") + t_fused(Area) + t_fused(Power) +
   t_nominal(VehBrand, penalty = "lasso") + t_nominal(VehGas) + t_linear(LogDensity)
 
-# Coordinate-descent sweeps per inner step for the case study's fits: the
-# default 1000 leaves the 61-level fused age term short of its optimum, and
-# that is not yet an error (#37).
-fremtpl2_inner_maxit <- 10000L
-
 # The traditional model: hand bands, no penalty.
 fremtpl2_hand_formula <- ClaimNb ~ t_nominal(AgeBand) + t_nominal(VehAgeBand) +
   t_linear(BonusMalus) + t_nominal(Region) + t_nominal(Area) +

@@ -165,9 +165,13 @@ act_refit <- function(fit, data = NULL) {
     }
   }
   terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
+  # The refit runs under the fit's own iteration limits, so a fit that
+  # needed more sweeps than the default does not fail in its refit (#37).
+  ctl <- fit$control
+  if (is.null(ctl)) ctl <- list(maxit = 50, tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12)
   fit2 <- act_engine(terms2, fit$family, y, data, offset, weights, env,
-                      lambda = 0, max_coef = 4000, maxit = 50, tol = 1e-12,
-                      inner_maxit = 1000L, inner_tol = 1e-12,
+                      lambda = 0, max_coef = 4000, maxit = ctl$maxit, tol = ctl$tol,
+                      inner_maxit = ctl$inner_maxit, inner_tol = ctl$inner_tol,
                       call = fit$call, call_env = env)
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian, with Pearson dispersion for

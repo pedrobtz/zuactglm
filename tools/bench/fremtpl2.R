@@ -25,15 +25,13 @@ peak_mb <- function() {
 time_it <- function(expr) unname(system.time(expr)[["elapsed"]])
 t_path <- time_it(path <- act_fit(fremtpl2_formula, family = poisson(),
                                   offset = log(Exposure), data = d,
-                                  lambda = "path", nlambda = 50,
-                                  inner_maxit = fremtpl2_inner_maxit))
+                                  lambda = "path", nlambda = 50))
 mem_path <- peak_mb()
 threads <- path$threads # the count the fit resolved and used (D14)
 cat(sprintf("50-λ path: %.1f s on %d threads, peak memory %.0f MB\n", t_path, threads, mem_path))
 t_cv <- time_it(cv <- act_fit(fremtpl2_formula, family = poisson(),
                               offset = log(Exposure), data = d, lambda = "cv",
-                              group = IDpol, k = 5, nlambda = 50,
-                              inner_maxit = fremtpl2_inner_maxit))
+                              group = IDpol, k = 5, nlambda = 50))
 mem_cv <- peak_mb()
 cat(sprintf("5-fold CV: %.1f s on %d threads, peak memory %.0f MB\n", t_cv, cv$threads, mem_cv))
 

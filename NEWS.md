@@ -1,5 +1,12 @@
 # zuactglm 0.0.0.9000
 
+* Coordinate descent that does not converge within `inner_maxit` sweeps is
+  now `zuactglm_error_converge`, as are an IRLS line search with no descent
+  step and an intercept-only fit that does not converge; each used to
+  return a fit short of its optimum without a word. The default
+  `inner_maxit` is now 100 000 (was 1000, too few for ordinary fused and
+  spline fits), each inner solve starts from the current coefficients, and
+  `act_refit()` uses the fit's own iteration limits (#37).
 * New data set `policies`: a simulated motor portfolio with known bands,
   built by the base-R script `inst/scripts/policies.R`, for the examples and
   the Get started vignette, which now runs on it (#10).

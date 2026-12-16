@@ -14,7 +14,7 @@ act_fit(
   lambda = 0,
   maxit = 50,
   tol = 1e-12,
-  inner_maxit = 1000L,
+  inner_maxit = 100000L,
   inner_tol = 1e-12,
   nlambda = 100L,
   lambda.min.ratio = 0.01,
@@ -56,9 +56,14 @@ cross-validation (needs \code{group}).}
 
 \item{tol}{relative deviance change for convergence.}
 
-\item{inner_maxit}{maximum coordinate-descent sweeps per inner step.}
+\item{inner_maxit}{maximum coordinate-descent sweeps per inner step; a
+step that has not met \code{inner_tol} by then is \code{zuactglm_error_converge}.
+The limit guards against a stalled solve rather than setting the
+precision: correlated fused steps and spline columns need thousands of
+sweeps, each costing O(K^2) for K coefficients.}
 
-\item{inner_tol}{coordinate-descent step tolerance.}
+\item{inner_tol}{coordinate-descent step tolerance: an inner step has
+converged when no coefficient moves by more than this in a sweep.}
 
 \item{nlambda}{number of λ values on the path.}
 
@@ -87,4 +92,10 @@ the path and CV results (see \code{\link[=act_path]{act_path()}}).
 IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},
 \code{\link[=t_fixed]{t_fixed()}}, \code{\link[=t_fused]{t_fused()}} and \code{\link[=t_spline]{t_spline()}}, matching \code{stats::glm()} for
 the corresponding \code{stats} families when \code{lambda = 0}.
+}
+\details{
+Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
+IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step
+(\code{inner_maxit}), and the line search when no step lowers the penalised
+deviance.
 }

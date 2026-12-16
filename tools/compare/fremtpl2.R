@@ -17,7 +17,7 @@ train <- d[act_folds(d$IDpol, k = 5) != 1, ]
 # rows (README.Rmd, chunk "frequency"), as printed there.
 lambda <- 34.44863
 fit <- act_fit(fremtpl2_formula, family = poisson(), offset = log(Exposure),
-               data = train, lambda = lambda, inner_maxit = fremtpl2_inner_maxit)
+               data = train, lambda = lambda)
 
 # 1. KKT, written out here rather than shared with the tests: the smooth
 # gradient H c - g plus the ridge term must lie in the lasso subdifferential

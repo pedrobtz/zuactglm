@@ -199,10 +199,12 @@ static double *zag_real_vector(SEXP x, R_xlen_t k, const char *what)
 
 /* One penalised inner step: coordinate descent on (H + Q) beta = rhs with
  * per-coordinate lasso weights, ridge weights and box bounds. Q is an
- * optional extra quadratic penalty matrix (NULL for none). Returns
- * list(beta =, kkt =). */
+ * optional extra quadratic penalty matrix (NULL for none); start is the
+ * starting point (NULL for zero). Returns list(beta =, kkt =, converged =,
+ * sweeps =); converged is FALSE when maxit sweeps ran without a step below
+ * tol, which the caller signals as non-convergence (D12, #37). */
 SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
-               SEXP maxit, SEXP tol)
+               SEXP maxit, SEXP tol, SEXP start)
 {
     if (!Rf_isMatrix(hessian) || !Rf_isReal(hessian) || !Rf_isReal(rhs))
         zag_abort("abort_data", "zag_inner needs a real matrix and vector");
@@ -227,6 +229,13 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
         if (!R_FINITE(la[j]) || !R_FINITE(ri[j]) || la[j] < 0 || ri[j] < 0 ||
             R_IsNA(lob[j]) || R_IsNA(hib[j]) || lob[j] > hib[j])
             zag_abort("abort_data", "penalty weights are non-negative and bounds are ordered");
+    double *st = NULL;
+    if (!Rf_isNull(start)) {
+        st = zag_real_vector(start, k, "start must be NULL or one real per coefficient");
+        for (R_xlen_t j = 0; j < k; ++j)
+            if (!R_FINITE(st[j]))
+                zag_abort("abort_data", "start must be finite");
+    }
 
     double *h = REAL(hessian);
     if (quad_data) {
@@ -236,15 +245,25 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
     }
     SEXP beta = PROTECT(Rf_allocVector(REALSXP, k));
     SEXP r = PROTECT(Rf_allocVector(REALSXP, k));
-    memset(REAL(beta), 0, (size_t)k * sizeof(double));
+    if (st)
+        memcpy(REAL(beta), st, (size_t)k * sizeof(double));
+    else
+        memset(REAL(beta), 0, (size_t)k * sizeof(double));
+    size_t sweeps = 0;
+    int converged = 0;
     double kkt = zag_cd((size_t)k, h, REAL(rhs), la, ri, lob, hib,
-                       REAL(beta), REAL(r), (size_t)INTEGER(maxit)[0], REAL(tol)[0]);
-    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+                       REAL(beta), REAL(r), (size_t)INTEGER(maxit)[0], REAL(tol)[0],
+                       &sweeps, &converged);
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 4));
     SET_VECTOR_ELT(out, 0, beta);
     SET_VECTOR_ELT(out, 1, Rf_ScalarReal(kkt));
-    SEXP names = PROTECT(Rf_allocVector(STRSXP, 2));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarLogical(converged));
+    SET_VECTOR_ELT(out, 3, Rf_ScalarInteger((int)sweeps));
+    SEXP names = PROTECT(Rf_allocVector(STRSXP, 4));
     SET_STRING_ELT(names, 0, Rf_mkChar("beta"));
     SET_STRING_ELT(names, 1, Rf_mkChar("kkt"));
+    SET_STRING_ELT(names, 2, Rf_mkChar("converged"));
+    SET_STRING_ELT(names, 3, Rf_mkChar("sweeps"));
     Rf_setAttrib(out, R_NamesSymbol, names);
     UNPROTECT(4);
     return out;

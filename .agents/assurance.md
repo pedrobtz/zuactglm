@@ -27,7 +27,7 @@ stage issue that supplies its test or workflow.
 | --- | --- | --- |
 | C block accumulation | Weighted cross-products of an R model matrix | tests/testthat/test-accumulate.R; ctest/test_accumulate.c |
 | GLM coefficients and deviances | stats::glm and statmod's Tweedie family | tests/testthat/test-fit-glm.R (including an integer linear column, #34), test-missing.R, test-predict.R; tools/compare/glm.R |
-| Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | tests/testthat/test-inner.R with helper-inner-oracle.R; test-kkt.R with helper-kkt.R |
+| Penalised quadratic subproblem | Enumerate feasible sign and bound patterns, solve each in R and minimise the objective | tests/testthat/test-inner.R with helper-inner-oracle.R; test-kkt.R with helper-kkt.R; test-converge.R (#37: the converged solve equals the oracle, a warm start at the solution stops after one sweep) |
 | Ordered factor fusion | smurf's merge path along the λ grid, identical grouping sequence | tools/compare/smurf.R; tests/testthat/test-fused.R (split coding vs glm, monotone KKT, act_groups tie types); test-scaling.R (§6.4 weights) |
 | Lasso path | glmnet on the same design, whole path at matched λ | tools/compare/glmnet.R; tests/testthat/test-path.R (λ_max vs independent null-fit gradient, in the δ basis for fused terms via tail sums (#35); path and CV fits of a fused term vs single-λ fits (#35)), test-cv.R (stored CV recomputed from per-fold fits), test-folds.R, test-refit.R (a term dropped ahead of a merged one, refit vs glm, #38) |
 | Case study on freMTPL2 | KKT recomputed from the stored inner system; stats::glm on the selected grouping and on the hand bands | tools/compare/fremtpl2.R (stops on a KKT violation above 1e-6, a refit or hand-band deviance off by 1e-8 relative or a link off by 1e-6) |
@@ -42,4 +42,6 @@ stage issue that supplies its test or workflow.
 | --- | --- | --- |
 | Dense Hessian workspace budget | bytes | tests/testthat/test-accumulate.R (budget straddled one below/at/above); ctest/test_accumulate.c (SIZE_MAX edges) |
 | Maximum fitted coefficient count | coefficients after removing empty levels and fixed terms | tests/testthat/test-limits.R (max_coef - 1 / + 1 straddled) |
+| Inner coordinate-descent sweeps | sweeps per inner step (`inner_maxit`) | tests/testthat/test-converge.R (#37: the sweeps a solve needs, one below errors, at and one above converge; `inner_maxit = 1` errors on single λ, path, CV and an unpenalised monotone fit) |
+| Outer IRLS iterations | IRLS iterations (`maxit`), intercept-only fit | tests/testthat/test-converge.R (#37: intercept-only fit at `maxit = 1` errors, converged one equals the closed form; a line search with no descent step errors); test-fit-glm.R |
 | Worker count | threads | tests/testthat/test-threads.R (argument validated; capped by OpenMP maximum, OMP_THREAD_LIMIT, _R_CHECK_LIMIT_CORES_; zuactglm.threads option; forked child resolves to 1; fit$threads read back) |
