@@ -17,16 +17,20 @@ train <- d[act_folds(d$IDpol, k = 5) != 1, ]
 # rows (README.Rmd, chunk "frequency").
 lambda <- 14.80487
 fit <- act_fit(fremtpl2_formula, family = poisson(), offset = log(Exposure),
-               data = train, lambda = lambda)
+               data = train, lambda = lambda, inner_maxit = fremtpl2_inner_maxit)
 
 # 1. KKT, written out here rather than shared with the tests: the smooth
 # gradient H c - g plus the ridge term must lie in the lasso subdifferential
-# plus the normal cone of the bounds, per solver coordinate c.
+# plus the normal cone of the bounds, per solver coordinate c. Each
+# violation is relative to the size of the terms that cancel in it,
+# |(H c)_j| + |g_j| + lasso_j: on 540 000 rows those are of order 1e4, so an
+# absolute tolerance would ask for more digits than the doubles hold.
 kkt_violation <- function(fit) {
   c <- if (is.null(fit$map)) fit$coefficients else as.vector(solve(fit$map, fit$coefficients))
   H <- fit$hessian
   if (!is.null(fit$quad)) H <- H + fit$quad
-  s <- as.vector(H %*% c - fit$rhs) + fit$ridge * c
+  Hc <- as.vector(H %*% c)
+  s <- Hc - fit$rhs + fit$ridge * c
   la <- fit$lasso
   viol <- vapply(seq_along(c), function(j) {
     b <- c[j]
@@ -38,13 +42,17 @@ kkt_violation <- function(fit) {
       if (b == 0) max(0, -la[j] - s[j]) else max(0, -(s[j] + la[j] * sign(b)))
     }
   }, numeric(1))
-  max(viol / (1 + abs(s) + la))
+  max(viol / (1 + abs(Hc) + abs(fit$rhs) + la))
 }
 viol <- kkt_violation(fit)
-cat(sprintf("KKT: max relative violation %.3g recomputed, %.3g stored\n", viol, fit$kkt))
-if (!(viol <= 1e-6) || !(fit$kkt <= 1e-8))
+# The stored residual is absolute, and the gradient here is a sum over
+# 540 000 rows, so it is compared relative to the largest gradient entry.
+stored <- fit$kkt / (1 + max(abs(fit$rhs)))
+cat(sprintf("KKT: max relative violation %.3g recomputed, %.3g stored (%.3g absolute)\n",
+            viol, stored, fit$kkt))
+if (!(viol <= 1e-8) || !(stored <= 1e-8))
   stop(sprintf("the case study fit violates its KKT conditions (%.3g recomputed, %.3g stored)",
-               viol, fit$kkt))
+               viol, stored))
 
 # 2. The refit against glm() on the selected grouping: collapsed fused terms
 # and lasso-merged nominal terms through their level maps, the spline on the
