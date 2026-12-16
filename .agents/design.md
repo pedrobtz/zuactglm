@@ -166,9 +166,12 @@ problem, the structure glum and `glmnet` both use:
    `X'Wz`, over all rows.
 2. **Inner step** (no data). Minimise the quadratic approximation plus
    the penalty, under the box constraints, by coordinate descent on the
-   K coefficients.
+   K coefficients, starting from the current ones. A step that has not
+   met `inner_tol` within `inner_maxit` sweeps is
+   `zuactglm_error_converge` (D12, D26).
 3. Line search on the true penalised deviance; stop when its relative
-   change falls below `tol`.
+   change falls below `tol`. A line search that finds no step lowering
+   it is `zuactglm_error_converge` too (D26).
 
 Only the outer step touches rows. The inner step works on a K × K
 matrix, so its cost is independent of the portfolio size.
@@ -338,14 +341,18 @@ the chosen value stored in the fit (D9).
 
 `offset` is on the link scale, so exposure enters as `log(exposure)`;
 `weights` are prior weights. Rows with zero exposure or zero weight are
-dropped and counted in the fit's summary, never silently.
+dropped and counted in the fit's summary, never silently. A declared
+factor level left with no rows stays in the fit and is priced as another
+level by a fixed rule, listed in the fit like the dropped rows (D25).
 
 ### 6.3 Base levels
 
 The base of a factor is its most-exposed level unless `base =` says
 otherwise, as pricing convention prefers, so relativities are read
 against the largest segment. Merging never moves the base: a level
-merged with the base gets relativity 1.
+merged with the base gets relativity 1. Exposure here is the sum of the
+prior weights over the kept rows, and the base must have rows: a
+`base =` naming an empty level is `zuactglm_error_data` (D25).
 
 ### 6.4 Penalty scaling
 
@@ -645,6 +652,60 @@ Marked **(M)** when the maintainer decided it in the conversation and
   scaled to target × 8 / c. Reason: §12 asks for
   the targets "scaled to its core count" without saying how, and threads
   divide the accumulation's time by the core count at best.
+- **D25 (M, 2026-12-16).** Empty factor levels (#36). Every declared level
+  of a factor term stays in the fit's structure. A level with no kept rows
+  (after the drops of §6.2) is taken out of estimation before encoding by
+  a fixed rule, applied through the term's level map (the machinery of
+  D23), so the C core never sees it, K is counted without it (§4.5) and a
+  streamed fit is the in-memory fit to the bit. The rule: an empty
+  `t_nominal()` level, and an empty `t_inter()` cell, joins the base
+  (relativity 1); a maximal run of consecutive empty `t_fused()` levels
+  joins one level, the nearest level with rows below or above the run,
+  whichever is more exposed (exposure as for the base, §6.3: the prior
+  weights of its kept rows), the one on the base's side when the two are
+  equal, and the only one when the run ends the level order. An
+  interaction is coded by cell for this, so an empty cell is not a
+  column. The fit lists the empty levels per term in `empty_levels`;
+  `act_groups()` flags them (column `empty`) and types the step that joins
+  one `"empty"`; `act_relativities()` flags them (column `empty`, and an
+  empty nominal level is `merged_with_base`); `act_tariff()` writes a row
+  for every declared level, an empty one priced as the level it joined,
+  and records them in the JSON (`empty_levels`); `predict()` gives a row
+  at an empty level the value of the level it joined. A `base =` naming an
+  empty level, a nominal or fused term with fewer than two levels with
+  rows, and an interaction with no cell with rows outside its bases are
+  `zuactglm_error_data`; a single-level term is not dropped, as the design
+  never said it would be. In cross-validation a level with rows that has
+  none in a fold's training rows joins by the same rule in that fold, by
+  the fold's exposure, while the §6.4 weights stay the full data's; the
+  join is held by fixing solver coordinates at zero (the joined level's
+  own coefficient, or for a split-coded fused term the step inside the
+  joined group), and the fold's validation rows are scored at the joined
+  level. A fold whose training rows lack a term's base is refused, as the
+  term cannot be estimated against it. Reason: dropping the level leaves
+  the tariff unable to price a band a rating engine will see, and
+  `predict()` refuses it; letting the penalty set the value is not
+  identified, and coordinate descent stalls along the flat direction.
+- **D26 (C, 2026-12-16).** Inner convergence (#37). The inner solver
+  reports whether coordinate descent met `inner_tol` (no coefficient moving
+  by more than it in a sweep) within `inner_maxit` sweeps, and a step that
+  did not is `zuactglm_error_converge`; so is an IRLS line search that
+  finds no step lowering the penalised deviance (it used to return the
+  current coefficients as converged) and an intercept-only fit for the
+  §6.4 weights or λ_max that does not converge. Each inner solve starts
+  from the current IRLS coefficients rather than zero. `inner_maxit`
+  defaults to 100 000 sweeps, was 1000, and `act_refit()` runs under the
+  fit's own limits. Measured with the warm start: the case study's
+  frequency fit needs up to 4 525 sweeps per inner step (a 61-level fused
+  term), a ridge spline with eight columns 1 410, and a five-level fused
+  term with one thin level 1 022, so 1000 was below what ordinary fits
+  need. Reason: the sweep count is set by the conditioning of the fused δ
+  and spline blocks, not by K, so a stopping rule of the same precision
+  needs as many sweeps and a looser one would weaken the tolerance (the
+  case study's fit meets KKT to 4e-13 relative, tools/compare/fremtpl2.R);
+  the limit only guards against a stalled solve, and at O(K²) per sweep
+  100 000 sweeps take about a second for the case study's 124
+  coefficients.
 
 ## 14. Later versions, in the order they are expected
 

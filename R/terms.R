@@ -27,7 +27,8 @@ t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
 #'   `(missing)` level.
 #' @param penalty `"none"` in v0.1.0's unpenalised path.
 #' @param weight penalty multiplier for the term.
-#' @param base base level; the most-exposed level by default.
+#' @param base base level; the most-exposed level by default. It must have
+#'   rows in the fit.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
 t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
@@ -73,7 +74,8 @@ t_fixed <- function(f, relativities) {
 #'   `"decreasing"` (δ <= 0).
 #' @param penalty `"lasso"` (default) or `"none"`.
 #' @param weight penalty multiplier for the term.
-#' @param base base level; the most-exposed level by default.
+#' @param base base level; the most-exposed level by default. It must have
+#'   rows in the fit.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
 t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),

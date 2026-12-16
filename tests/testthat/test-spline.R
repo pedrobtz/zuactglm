@@ -23,9 +23,10 @@ test_that("the ridge penalty smooths the fitted curve", {
   rough <- function(c) sum(diff(c, differences = 2L)^2)
   expect_lt(rough(predict(f1, nd, type = "link")),
             rough(predict(f0, nd, type = "link")))
-  # The dense B-spline block is ill-conditioned, so the coordinate descent
-  # converges to an absolute KKT violation a little above 1e-8.
-  expect_kkt(f1, tol = 1e-6)
+  # The dense B-spline block is ill-conditioned: coordinate descent needs
+  # more than a thousand sweeps here, and stopping it short used to leave a
+  # KKT violation above 1e-8 (#37).
+  expect_kkt(f1)
 })
 
 test_that("monotone spline: fitted curve is monotone, KKT holds, ties reported", {

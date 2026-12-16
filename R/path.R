@@ -72,12 +72,10 @@ act_term_coef_names <- function(fit, i) {
   st <- fit$structure[[i]]
   if (tm$kind == "linear") deparse(tm$x)
   else if (tm$kind %in% c("nominal", "fused"))
-    paste0(deparse(tm$f), " ", setdiff(st$levels, st$base))
+    paste0(deparse(tm$f), " ", setdiff(act_est_levels(st), st$base))
   else if (tm$kind == "spline") paste0(deparse(tm$x), "[", seq_len(st$df), "]")
   else if (tm$kind == "inter") paste0(
-    deparse(tm$f), ":", deparse(tm$g), " ",
-    rep(setdiff(st$levels_f, st$base_f), each = length(st$levels_g) - 1L), ":",
-    rep(setdiff(st$levels_g, st$base_g), times = length(st$levels_f) - 1L))
+    deparse(tm$f), ":", deparse(tm$g), " ", act_inter_keys(st)[act_inter_cells(st)])
   else character(0)
 }
 
@@ -151,23 +149,29 @@ act_refit <- function(fit, data = NULL) {
       terms2[i] <- list(NULL) # lasso dropped the whole term; the slot stays (#38)
     } else if (tm$kind == "nominal" && !identical(tm$penalty, "none")) {
       # A level the lasso set to zero is merged with the base (#25), through
-      # the term's level map (#30).
-      zero <- setdiff(st$levels, st$base)[abs(coef[nms]) <= 1e-8]
+      # the term's level map (#30), as is an empty level (#36).
+      est <- act_est_levels(st)
+      zero <- setdiff(est, st$base)[abs(coef[nms]) <= 1e-8]
       if (length(zero)) {
+        join <- act_join(st)
         terms2[[i]] <- structure(list(kind = "nominal", f = tm$f,
                                       penalty = "none", weight = 1, base = st$base,
                                       map = stats::setNames(
-                                        ifelse(st$levels %in% zero, st$base, st$levels),
+                                        ifelse(st$levels %in% zero, st$base, unname(join)),
                                         st$levels),
-                                      map_levels = setdiff(st$levels, zero)),
+                                      map_levels = setdiff(est, zero)),
                                  class = "act_term")
       }
     }
   }
   terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
+  # The refit runs under the fit's own iteration limits, so a fit that
+  # needed more sweeps than the default does not fail in its refit (#37).
+  ctl <- fit$control
+  if (is.null(ctl)) ctl <- list(maxit = 50, tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12)
   fit2 <- act_engine(terms2, fit$family, y, data, offset, weights, env,
-                      lambda = 0, max_coef = 4000, maxit = 50, tol = 1e-12,
-                      inner_maxit = 1000L, inner_tol = 1e-12,
+                      lambda = 0, max_coef = 4000, maxit = ctl$maxit, tol = ctl$tol,
+                      inner_maxit = ctl$inner_maxit, inner_tol = ctl$inner_tol,
                       call = fit$call, call_env = env)
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian, with Pearson dispersion for

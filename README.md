@@ -100,9 +100,7 @@ test <- d[holdout, ]
 Driver age is free below 30 and monotone increasing above it, vehicle
 age is a spline, regions and brands are nominal with a lasso,
 bonus-malus and log density are linear, and area and vehicle power are
-fused. Five-fold cross-validation by policy picks the penalty. The fits
-allow more inner sweeps than the default, which stops short on the 61
-age levels ([\#37](https://github.com/pedrobtz/zuactglm/issues/37)).
+fused. Five-fold cross-validation by policy picks the penalty.
 
 ``` r
 fremtpl2_formula
@@ -113,7 +111,7 @@ fremtpl2_formula
 #>     t_linear(LogDensity)
 freq <- act_fit(fremtpl2_formula, family = poisson(), offset = log(Exposure),
                 data = train, lambda = "cv", group = IDpol, k = 5, nlambda = 30,
-                lambda.min.ratio = 1e-3, inner_maxit = 10000L)
+                lambda.min.ratio = 1e-3)
 freq$lambda
 #> [1] 34.44863
 ```
@@ -166,8 +164,7 @@ claimed$Severity <- unname(amount[as.character(claimed$IDpol)]) / claimed$ClaimN
 sev <- act_fit(Severity ~ t_spline(DrivAge) + t_fused(Area) +
                  t_nominal(VehGas) + t_linear(BonusMalus),
                family = Gamma(link = "log"), weights = ClaimNb,
-               data = claimed, lambda = "cv", group = IDpol, k = 5, nlambda = 20,
-               inner_maxit = 10000L)
+               data = claimed, lambda = "cv", group = IDpol, k = 5, nlambda = 20)
 vapply(act_groups(sev), bands, "")
 #> [1] "A-F"
 ```

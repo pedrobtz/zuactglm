@@ -23,7 +23,8 @@ t_fused(
 
 \item{weight}{penalty multiplier for the term.}
 
-\item{base}{base level; the most-exposed level by default.}
+\item{base}{base level; the most-exposed level by default. It must have
+rows in the fit.}
 }
 \value{
 An \code{act_term} object for use inside \code{act_fit()} formulas.

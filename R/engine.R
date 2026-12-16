@@ -36,24 +36,30 @@ act_batch_list <- function(enc, w, z, batch_size) {
 }
 
 # Intercept-only IRLS: returns the null fit's IRLS weights (the exposure
-# shares π of §6.4) and fitted values.
-act_null_fit <- function(family, yk, wk, ok) {
+# shares π of §6.4) and fitted values. Not converging in maxit steps is an
+# error, as for every iteration limit (D12, #37).
+act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
   init_env <- new.env(parent = baseenv())
   init_env$y <- yk; init_env$weights <- wk; init_env$nobs <- length(yk)
   init_env$etastart <- NULL; init_env$mustart <- NULL; init_env$start <- NULL
   init_env$family <- family
   eval(family$initialize, init_env)
   eta <- family$linkfun(init_env$mustart)
-  for (it in seq_len(50L)) {
+  converged <- FALSE
+  for (it in seq_len(maxit)) {
     mu <- family$linkinv(eta)
     mu_eta <- family$mu.eta(eta)
     w <- wk * mu_eta^2 / family$variance(mu)
     z <- eta + (yk - mu) / mu_eta - ok
     alpha <- sum(w * z) / sum(w)
     eta_new <- alpha + ok
-    if (max(abs(eta_new - eta)) < 1e-10 * (0.1 + max(abs(eta)))) { eta <- eta_new; break }
+    if (max(abs(eta_new - eta)) < 1e-10 * (0.1 + max(abs(eta)))) {
+      eta <- eta_new; converged <- TRUE; break
+    }
     eta <- eta_new
   }
+  if (!converged)
+    abort_converge(sprintf("the intercept-only fit did not converge in %d iterations", maxit))
   mu <- family$linkinv(eta)
   alpha <- sum(null_w <- wk * family$mu.eta(eta)^2 / family$variance(mu) *
                  (eta + (yk - mu) / family$mu.eta(eta) - ok)) /
@@ -85,13 +91,74 @@ act_lambda_max <- function(enc, family, yk, wk, ok, unit_w, M = NULL) {
 act_subset_enc <- function(enc, idx) {
   enc$specs <- lapply(enc$specs, function(s) {
     if (s$kind == "linear") s$values <- s$values[idx]
-    else if (s$kind %in% c("nominal", "fused")) s$codes <- s$codes[idx]
     else if (s$kind == "spline") s$block <- s$block[idx, , drop = FALSE]
-    else { s$left <- s$left[idx]; s$right <- s$right[idx] }
+    else s$codes <- s$codes[idx] # nominal, fused and interaction codes
     s
   })
   enc$fixed_offset <- enc$fixed_offset[idx]
   enc
+}
+
+# The empty-level rule (D25) applied to one CV training fold (#36): a level
+# with rows in the data but none in the fold's training rows joins as the
+# rule says, by the fold's own exposure, and the §6.4 weights stay the full
+# data's. The join is held in the solver: a joined nominal level or
+# interaction cell, or a level of a fused term the fit does not split-code,
+# is pinned at zero; a split-coded fused term pins the step inside the joined
+# group. fill() then gives each joined level its target's coefficient, so
+# the validation rows score as the rule prices them. A fold whose training
+# rows lack a term's base cannot estimate the term and is refused.
+act_fold_joins <- function(enc, mapped, tr, wk, fold) {
+  pinned <- rep(FALSE, enc$k)
+  copies <- list()
+  for (j in seq_along(enc$specs)) {
+    s <- enc$specs[[j]]
+    if (!s$kind %in% c("nominal", "fused", "inter")) next
+    width <- enc$widths[j]
+    codes <- s$codes[tr]
+    if (s$kind != "inter" && !any(codes == 0L))
+      abort_data(sprintf("the base level %s of %s has no rows in cross-validation training fold %d",
+                         s$base, s$name, fold))
+    n <- tabulate(codes, nbins = width)
+    if (all(n > 0L)) next
+    cols <- enc$offsets[j] + seq_len(width)
+    if (s$kind == "fused") {
+      lev <- setdiff(s$levels, s$base) # code i is lev[i]
+      at <- match(c(s$base, lev), s$levels)
+      w <- tapply(wk[tr], factor(codes, levels = 0:width), sum)
+      w[is.na(w)] <- 0
+      ex <- list(n = integer(length(s$levels)), w = numeric(length(s$levels)))
+      ex$n[at] <- c(sum(codes == 0L), n)
+      ex$w[at] <- unname(as.vector(w))
+      join <- act_join_levels("fused", s$levels, s$base, ex)
+      to <- act_codes(unname(join[lev]), s$levels, s$base)
+    } else {
+      to <- ifelse(n == 0L, 0L, seq_len(width))
+    }
+    moved <- which(to != seq_len(width))
+    if (s$kind == "fused" && mapped[j]) {
+      # δ of lev[i] is its step toward the base: held at zero when that
+      # step stays inside a joined group.
+      p <- match(s$base, s$levels)
+      q <- match(lev, s$levels)
+      nb <- s$levels[ifelse(q > p, q - 1L, q + 1L)]
+      pinned[cols[unname(join[lev]) == unname(join[nb])]] <- TRUE
+    } else {
+      pinned[cols[moved]] <- TRUE
+    }
+    copies[[length(copies) + 1L]] <- list(from = cols[moved],
+                                          to = ifelse(to[moved] > 0L, cols[pmax(to[moved], 1L)], 0L))
+  }
+  if (!any(pinned)) return(list(pinned = NULL, fill = identity))
+  fill <- function(beta) {
+    for (cp in copies) {
+      b <- numeric(length(cp$from))
+      b[cp$to > 0L] <- beta[cp$to[cp$to > 0L]]
+      beta[cp$from] <- b
+    }
+    beta
+  }
+  list(pinned = pinned, fill = fill)
 }
 
 act_engine <- function(terms, family, y, data, offset, weights, env,
@@ -187,7 +254,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   beta_in <- function(b) if (use_map) as.vector(solve(M, b)) else as.numeric(b)
 
   # One IRLS fit at a given λ with a warm start, in solver space.
-  run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start) {
+  # pinned (CV folds only) marks solver coordinates held at zero: the joins
+  # of levels a fold's training rows lack (#36).
+  run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NULL) {
     la <- lam * lasso_unit; ri <- lam * ridge_unit
     qu <- if (is.null(quad_unit) || lam == 0) NULL else lam * quad_unit
     # Penalised deviance for the line search: twice the objective the inner
@@ -223,12 +292,30 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                                act_batch_list(enc_x, w, z, batch_size), threads = threads)
       H <- if (use_map) unname(t(M) %*% acc$hessian %*% M) else acc$hessian
       g <- if (use_map) as.vector(t(M) %*% acc$rhs) else acc$rhs
-      if (!use_map && lam == 0 && all(is.infinite(lo)) && all(is.infinite(hi))) {
+      if (is.null(pinned) && !use_map && lam == 0 && all(is.infinite(lo)) &&
+          all(is.infinite(hi))) {
         beta_new <- .Call(C_zag_solve, H, g)
         kkt <- 0
       } else {
-        inner <- .Call(C_zag_inner, H, g, qu, la, ri, lo, hi, inner_maxit, inner_tol)
+        # Warm start from the current coefficients: successive IRLS steps
+        # change the quadratic little, so far fewer sweeps are needed than
+        # from zero (#37).
+        inner <- if (is.null(pinned)) {
+          .Call(C_zag_inner, H, g, qu, la, ri, lo, hi, inner_maxit, inner_tol, beta)
+        } else {
+          fr <- which(!pinned)
+          .Call(C_zag_inner, H[fr, fr, drop = FALSE], g[fr],
+                if (is.null(qu)) NULL else qu[fr, fr, drop = FALSE], la[fr], ri[fr],
+                lo[fr], hi[fr], inner_maxit, inner_tol, beta[fr])
+        }
+        if (!inner$converged)
+          abort_converge(sprintf(
+            "coordinate descent did not converge in inner_maxit = %d sweeps", inner_maxit))
         beta_new <- inner$beta
+        if (!is.null(pinned)) {
+          beta_new <- numeric(length(beta))
+          beta_new[fr] <- inner$beta
+        }
         kkt <- inner$kkt
       }
       t <- 1
@@ -239,7 +326,10 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
         # full step, so the returned beta solves the stored inner system and
         # its KKT conditions hold.
         if (it == 1L || dev_try <= dev + tol * (0.1 + abs(dev))) break
-        if (t < 2^-30) { beta_try <- beta; dev_try <- dev; break }
+        # No step lowers the penalised deviance: the fit has not converged,
+        # and returning the current coefficients would say it had (D12, #37).
+        if (t < 2^-30)
+          abort_converge("the IRLS line search found no step that lowers the penalised deviance")
         t <- t / 2
       }
       if (abs(dev_try - dev) < tol * (0.1 + abs(dev))) {
@@ -265,6 +355,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                    hessian = res$H, rhs = res$g,
                    quad = res$qu, map = M, scale_weights = unit_w,
                    lasso = res$la, ridge = res$ri, lower = lo, upper = hi,
+                   empty_levels = act_empty_levels(terms, enc$structure),
+                   control = list(maxit = maxit, tol = tol, inner_maxit = inner_maxit,
+                                  inner_tol = inner_tol),
                    path = NULL, cv = NULL, tweedie = NULL,
                    threads = threads, batch_size = batch_size,
                    call = call, call_env = call_env),
@@ -301,12 +394,13 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     for (f in seq_len(k)) {
       tr <- which(folds != f); va <- which(folds == f)
       enc_tr <- act_subset_enc(enc, tr)
+      enc_va <- act_subset_enc(enc, va)
+      fold <- act_fold_joins(enc, mapped, tr, wk, f)
       beta_f <- rep(0, enc$k)
       for (i in seq_len(nlambda)) {
-        res <- run_irls(enc_tr, yk[tr], wk[tr], ok[tr], grid[i], beta_f)
+        res <- run_irls(enc_tr, yk[tr], wk[tr], ok[tr], grid[i], beta_f, fold$pinned)
         beta_f <- res$beta
-        enc_va <- act_subset_enc(enc, va)
-        eta_va <- act_eta(enc_va, beta_of(res$beta), ok[va], include_fixed = TRUE)
+        eta_va <- act_eta(enc_va, fold$fill(beta_of(res$beta)), ok[va], include_fixed = TRUE)
         dev_mat[i, f] <- sum(family$dev.resids(yk[va], family$linkinv(eta_va), wk[va]))
       }
     }

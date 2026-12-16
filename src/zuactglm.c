@@ -12,14 +12,14 @@ SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP t
 SEXP zag_thread_info(void);
 SEXP zag_solve(SEXP hessian, SEXP rhs);
 SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
-                SEXP maxit, SEXP tol);
+                SEXP maxit, SEXP tol, SEXP start);
 
 static const R_CallMethodDef call_methods[] = {
     {"zag_build_flags", (DL_FUNC) &zag_build_flags, 0},
     {"zag_accumulate", (DL_FUNC) &zag_accumulate, 5},
     {"zag_thread_info", (DL_FUNC) &zag_thread_info, 0},
     {"zag_solve", (DL_FUNC) &zag_solve, 2},
-    {"zag_inner", (DL_FUNC) &zag_inner, 9},
+    {"zag_inner", (DL_FUNC) &zag_inner, 10},
     {NULL, NULL, 0}
 };
 

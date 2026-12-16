@@ -17,7 +17,7 @@ or \code{\link[=t_fused]{t_fused()}} term of the fit.}
 \value{
 A data frame with one row per level: \code{variable}, \code{level},
 \code{relativity}, \code{se}, \code{lower}, \code{upper}, \code{group}, \code{base},
-\code{merged_with_base}.
+\code{merged_with_base}, \code{empty}.
 }
 \description{
 The published relativities come from the unpenalised refit on the selected
@@ -27,5 +27,7 @@ the base level for a log link (on the response scale in general:
 only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
 errors, conditional on the selected structure. Levels merged with the
 base carry \code{merged_with_base = TRUE} and \code{NA} intervals — a flag, not a
-zero-width interval.
+zero-width interval. A level with no rows in the fit has \code{empty = TRUE}
+and the relativity of the level it joined (see \code{\link[=act_fit]{act_fit()}}): an empty
+nominal level is merged with the base.
 }

@@ -14,7 +14,7 @@ act_fit(
   lambda = 0,
   maxit = 50,
   tol = 1e-12,
-  inner_maxit = 1000L,
+  inner_maxit = 100000L,
   inner_tol = 1e-12,
   nlambda = 100L,
   lambda.min.ratio = 0.01,
@@ -44,8 +44,9 @@ rows each time.}
 \item{weights}{prior weights. Rows with zero weight or a non-finite offset
 are dropped and counted in the fit.}
 
-\item{max_coef}{maximum number of coefficients, refused with
-\code{zuactglm_error_size} before any allocation.}
+\item{max_coef}{maximum number of coefficients, counted after empty
+levels are removed, refused with \code{zuactglm_error_size} before any
+allocation.}
 
 \item{lambda}{penalty level; 0 (default) is the unpenalised fit,
 \code{"path"} fits the whole λ path, \code{"cv"} selects λ by grouped
@@ -56,9 +57,14 @@ cross-validation (needs \code{group}).}
 
 \item{tol}{relative deviance change for convergence.}
 
-\item{inner_maxit}{maximum coordinate-descent sweeps per inner step.}
+\item{inner_maxit}{maximum coordinate-descent sweeps per inner step; a
+step that has not met \code{inner_tol} by then is \code{zuactglm_error_converge}.
+The limit guards against a stalled solve rather than setting the
+precision: correlated fused steps and spline columns need thousands of
+sweeps, each costing O(K^2) for K coefficients.}
 
-\item{inner_tol}{coordinate-descent step tolerance.}
+\item{inner_tol}{coordinate-descent step tolerance: an inner step has
+converged when no coefficient moves by more than this in a sweep.}
 
 \item{nlambda}{number of λ values on the path.}
 
@@ -81,10 +87,33 @@ are bit-identical at any thread count.}
 }
 \value{
 An \code{act_fit} object; with \code{lambda = "path"} or \code{"cv"} it carries
-the path and CV results (see \code{\link[=act_path]{act_path()}}).
+the path and CV results (see \code{\link[=act_path]{act_path()}}). Its \code{empty_levels} lists,
+per factor term, the declared levels (interaction cells) that had no
+rows, and \code{dropped} counts the rows dropped.
 }
 \description{
 IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},
 \code{\link[=t_fixed]{t_fixed()}}, \code{\link[=t_fused]{t_fused()}} and \code{\link[=t_spline]{t_spline()}}, matching \code{stats::glm()} for
 the corresponding \code{stats} families when \code{lambda = 0}.
+}
+\details{
+A declared factor level with no kept rows (after rows with zero weight or
+a non-finite offset are dropped) stays in the fit and is priced as
+another level, by a fixed rule (D25): an empty \code{\link[=t_fused]{t_fused()}} level joins
+the more exposed of its nearest levels with rows (exposure being the
+prior weights, ties toward the base), and a run of empty levels joins
+one of them together; an empty \code{\link[=t_nominal]{t_nominal()}} level or \code{\link[=t_inter]{t_inter()}} cell
+joins the base, relativity 1. The fit lists them in \code{empty_levels},
+\code{\link[=act_groups]{act_groups()}}, \code{\link[=act_relativities]{act_relativities()}} and \code{\link[=act_tariff]{act_tariff()}} flag them, and
+\code{\link[=predict]{predict()}} gives them the value of the level they joined. A \verb{base =}
+that names an empty level, or a factor term with fewer than two levels
+with rows, is refused with \code{zuactglm_error_data}. In cross-validation a
+level with rows that has none in a fold's training rows joins by the same
+rule in that fold; a fold whose training rows lack a term's base is
+refused.
+
+Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
+IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step
+(\code{inner_maxit}), and the line search when no step lowers the penalised
+deviance.
 }

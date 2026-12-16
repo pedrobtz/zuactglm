@@ -524,8 +524,9 @@ The numbers are in [§8](design.md#8-performance-targets); the targets are
 not weakened, and [#39](https://github.com/pedrobtz/zuactglm/issues/39)
 tracks the work, most of which is R-level work per IRLS step that threads
 cannot divide. The case study also found five engine defects: three fixed
-here with tests (#34, #35, #38), two left open (#36; #37, for which the
-case study passes `inner_maxit = 10000L`).
+here with tests (#34, #35, #38), two left open and fixed after the stage
+(#36, D25; #37, D26, which also removed the case study's
+`inner_maxit = 10000L`).
 
 **Design.** [§8](design.md#8-performance-targets),
 [§11](design.md#11-example-the-case-study-in-the-readme),

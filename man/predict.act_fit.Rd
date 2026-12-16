@@ -10,7 +10,9 @@
 \item{object}{an \code{act_fit} object.}
 
 \item{newdata}{data frame with the same variables as the fit. Factor
-levels unseen in the fit are refused with \code{zuactglm_error_data}.}
+levels unseen in the fit are refused with \code{zuactglm_error_data}; a
+declared level that had no rows in the fit is predicted as the level it
+joined (see \code{\link[=act_fit]{act_fit()}}).}
 
 \item{type}{\code{"link"} (default), \code{"response"} or \code{"relativity"}. The
 relativity scale is the response prediction divided by the base rate
