@@ -23,7 +23,8 @@ Initial release.
   rule). `act_path()` returns the path and `act_refit()` refits without
   penalty on the selected structure, with Wald standard errors. A fit that
   does not converge is a `zuactglm_error_converge` error, never a warning.
-* Factor levels with no rows stay in the fit and are priced as another level;
+* Factor levels with no rows stay in the fit and are priced as another level,
+  as is a numeric term's missing value when no kept row has one;
   `fit$empty_levels` lists them.
 * `data` can be a function yielding batches (data frames, or `zuarrow`
   record batches when zuarrow is installed), fitted through the same engine

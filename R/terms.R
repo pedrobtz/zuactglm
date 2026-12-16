@@ -130,7 +130,9 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #'   `zuactglm_error_data`.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
 #'   indicator column for them when the fit's data has one, priced for every
-#'   later missing value.
+#'   later missing value. The knots come from the observed values, and a
+#'   missing value is placed at the lower boundary knot, where the curve is
+#'   0, so the indicator is the whole of its effect.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
 #' @export
 t_spline <- function(x, df = 5, monotone = c("none", "increasing", "decreasing"),

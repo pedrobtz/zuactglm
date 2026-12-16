@@ -368,3 +368,119 @@ test_that("act_refit() keeps a live indicator whose slope the lasso dropped (#58
   f_str <- act_fit(form, family = poisson(), data = stream_of(d), lambda = 1000)
   expect_identical(act_refit(f_str)$coefficients, rf$coefficients)
 })
+
+test_that("a spline with missing values takes its knots from the observed values (#68)", {
+  withr::local_seed(27)
+  n <- 2000L
+  x <- stats::runif(n, 18, 90)
+  x[sample(n, 200)] <- NA
+  d <- data.frame(x, y = stats::rpois(n, exp(-1 + 0.01 * ifelse(is.na(x), 50, x))))
+  form <- y ~ t_spline(x, df = 5, na = "level", penalty = "none")
+  fit <- act_fit(form, family = poisson(), data = d)
+  obs <- x[!is.na(x)]
+  knots <- c(rep(min(obs), 4), stats::quantile(obs, 0.5, names = FALSE), rep(max(obs), 4))
+  expect_identical(fit$structure[[1]]$knots, knots)
+  expect_identical(fit$empty_levels, list(x = character(0)))
+  # Oracle: glm() on the observed values' basis plus the indicator, a
+  # missing value placed at the lower boundary knot, where the basis row
+  # is zero once its first column is dropped, so the indicator is the
+  # whole of its effect against the curve's reference.
+  B <- splines::splineDesign(knots, ifelse(is.na(x), min(obs), x), 4L)[, -1L]
+  expect_identical(max(abs(B[is.na(x), ])), 0)
+  g <- glm(d$y ~ is.na(x) + B, family = poisson(),
+           control = glm.control(epsilon = 1e-12, maxit = 100))
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
+  expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
+  expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
+  # The ridge fit converges and meets KKT; with the fill at 0 as a knot it
+  # needed more than 100 000 sweeps.
+  ridge <- act_fit(y ~ t_spline(x, df = 8, na = "level"), family = poisson(), data = d,
+                   lambda = 1)
+  expect_kkt(ridge)
+  # A streamed fit is the in-memory fit (D7).
+  f_str <- act_fit(form, family = poisson(), data = stream_of(d))
+  expect_identical(coef(f_str), coef(fit))
+  expect_identical(f_str$structure, fit$structure)
+  # A spline with no observed value has no knots to take.
+  expect_error(act_fit(form, family = poisson(), data = d[is.na(d$x), ]),
+               class = "zuactglm_error_data", regexp = "x")
+})
+
+test_that("a numeric indicator with no kept rows is dropped and recorded (#68)", {
+  withr::local_seed(68)
+  n <- 1500L
+  d <- data.frame(x = stats::runif(n, 0, 10), z = stats::rnorm(n),
+                  exposure = stats::runif(n, 0.5, 1))
+  d$y <- stats::rpois(n, d$exposure * exp(-1 + 0.1 * d$x + 0.2 * d$z))
+  na <- sample(n, 100)
+  d$x[na] <- NA
+  d$z[na] <- NA
+  d$w <- ifelse(is.na(d$x), 0, 1) # every missing value in a dropped row
+  form <- y ~ t_spline(x, df = 5, na = "level") + t_linear(z, penalty = "lasso", na = "level")
+  fit <- act_fit(form, family = poisson(), offset = log(exposure), weights = w, data = d,
+                 lambda = 1)
+  ref <- act_fit(form, family = poisson(), offset = log(exposure), data = d[!is.na(d$x), ],
+                 lambda = 1)
+  expect_identical(coef(fit), coef(ref))
+  expect_identical(fit$dropped, 100L)
+  expect_identical(fit$empty_levels, list(x = "(missing)", z = "(missing)"))
+  expect_kkt(fit)
+  # A missing value is priced as an empty (missing) factor level is, at the
+  # base: its term at 0, the curve at its lower boundary knot and the slope
+  # times 0.
+  lo <- fit$structure[[1]]$knots[4]
+  p <- predict(fit, data.frame(x = c(NA, lo, NA, 5), z = c(NA, 0, 0.5, NA)))
+  expect_identical(p[1], p[2])
+  expect_identical(p[1], fit$coefficients[["(Intercept)"]])
+  expect_identical(p[3], predict(fit, data.frame(x = lo, z = 0.5)))
+  expect_identical(p[4], predict(fit, data.frame(x = 5, z = 0)))
+  # The unpenalised linear term alone, which used to stop on a singular
+  # Hessian.
+  lin <- act_fit(y ~ t_linear(z, na = "level"), family = poisson(), offset = log(exposure),
+                 weights = w, data = d)
+  g <- glm(y ~ z, family = poisson(), offset = log(exposure), data = d[!is.na(d$z), ],
+           control = glm.control(epsilon = 1e-12, maxit = 100))
+  expect_equal(unname(coef(lin)), unname(coef(g)), tolerance = 1e-8)
+})
+
+test_that("a CV fold whose training rows have no missing value pins the indicator at 0 (#68)", {
+  withr::local_seed(681)
+  n <- 900L
+  d <- data.frame(pol = paste0("p", sample(1:60, n, TRUE)), exposure = stats::runif(n, 0.5, 1),
+                  x = stats::rnorm(n))
+  d$x[d$pol == "p9"] <- NA # one policy, so one training fold has no missing value
+  d$y <- stats::rpois(n, 0.4 * d$exposure * exp(ifelse(is.na(d$x), -0.5, 0.3 * d$x)))
+  form <- y ~ t_linear(x, penalty = "lasso", na = "level")
+  k <- 4L
+  nlam <- 4L
+  fit <- act_fit(form, family = poisson(), offset = log(exposure), data = d,
+                 lambda = "cv", group = pol, k = k, nlambda = nlam)
+  folds <- act_folds(d$pol, k)
+  # Oracle: each fold refitted on its training rows alone, with the full
+  # data's §6.4 weights, its validation rows scored with the term at 0 for
+  # a missing value when the fold's training rows have none.
+  terms <- zuactglm:::act_parse_terms(form, environment())
+  nms <- names(fit$coefficients)
+  dev_mat <- matrix(0, nlam, k)
+  pinned <- 0L
+  for (fo in seq_len(k)) {
+    tr <- which(folds != fo)
+    va <- which(folds == fo)
+    none <- !anyNA(d$x[tr])
+    pinned <- pinned + none
+    uw <- fit$scale_weights[!(none & nms == "x(missing)")]
+    dva <- d[va, ]
+    if (none) dva$x[is.na(dva$x)] <- 0
+    for (i in seq_len(nlam)) {
+      ff <- zuactglm:::act_engine(terms, poisson(), d$y[tr], d[tr, ], log(d$exposure[tr]),
+                                   rep(1, length(tr)), environment(),
+                                   lambda = fit$path$lambda[i], max_coef = 4000, maxit = 50,
+                                   tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12,
+                                   unit_w_override = uw)
+      eta_va <- stats::predict(ff, dva, type = "link") + log(dva$exposure)
+      dev_mat[i, fo] <- sum(poisson()$dev.resids(dva$y, exp(eta_va), rep(1, length(va))))
+    }
+  }
+  expect_identical(pinned, 1L)
+  expect_equal(unname(as.matrix(fit$cv$fold)), dev_mat, tolerance = 1e-6)
+})

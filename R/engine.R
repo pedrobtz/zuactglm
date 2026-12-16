@@ -104,6 +104,10 @@ act_fold_joins <- function(enc, mapped, tr, wk, fold) {
   copies <- list()
   for (j in seq_along(enc$specs)) {
     s <- enc$specs[[j]]
+    # A numeric term's missing-value indicator with no missing value in the
+    # fold's training rows is pinned at 0: its validation rows are priced
+    # with the term at 0, as an empty indicator is (D33, #68).
+    if (isTRUE(s$indicator) && !any(s$values[tr] != 0)) pinned[enc$offsets[j] + 1L] <- TRUE
     if (!s$kind %in% c("nominal", "fused", "inter")) next
     width <- enc$widths[j]
     codes <- s$codes[tr]

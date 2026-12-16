@@ -89,7 +89,8 @@ are bit-identical at any thread count.}
 An \code{act_fit} object; with \code{lambda = "path"} or \code{"cv"} it carries
 the path and CV results (see \code{\link[=act_path]{act_path()}}). Its \code{empty_levels} lists,
 per factor term, the declared levels (interaction cells) that had no
-rows, and \code{dropped} counts the rows dropped.
+rows, and per numeric term with missing values \code{(missing)} when no kept
+row had one; \code{dropped} counts the rows dropped.
 }
 \description{
 IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},
@@ -118,6 +119,13 @@ with no rows (§6.7). In a \code{\link[=t_fused]{t_fused()}} term it is off the 
 adjacent levels (D28): it joins the base, never a neighbouring band, when
 its step is zero, when it has no kept rows, or in a cross-validation fold
 whose training rows have no missing value.
+
+A numeric term with \code{na = "level"} follows the same rule: when every row
+with a missing value is dropped, it has no indicator column, and a missing
+value is priced with the term at 0 (a spline at its lower boundary knot,
+a linear term at 0), relativity 1 for the term; \code{empty_levels} lists
+\code{(missing)} for it. A cross-validation fold whose training rows have no
+missing value holds the indicator at 0.
 
 Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
 IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step

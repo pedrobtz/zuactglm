@@ -904,6 +904,25 @@ Marked **(M)** when the maintainer decided it in the conversation and
   columns silently, a clean holdout was refused, and the refit and tariff,
   naming coefficients without the indicator, dropped it and priced the
   missing rows at the base rate.
+- **D33 (C, 2026-12-16).** A numeric term's missing values in the fit
+  (#68). A `t_spline()` with `na = "level"` takes its default knots from
+  the observed kept values, and a missing value is placed at the lower
+  boundary knot, where the basis row is zero once its first column is
+  dropped (D18), so the indicator is the whole of a missing value's effect
+  against the curve's reference; a spline with no observed value is
+  `zuactglm_error_data`. A `t_linear()` puts it at 0, as before. When every
+  row with a missing value is dropped, the indicator has no kept rows and
+  is not a column: as D28 joins an empty `(missing)` factor level to the
+  base, a missing value is priced with the term at 0 (relativity 1 for the
+  term), the structure records the indicator as `"empty"`, and
+  `empty_levels` lists `(missing)` for the term, which also lists
+  `character(0)` for a numeric term whose indicator has rows. A
+  cross-validation fold whose training rows have no missing value pins the
+  indicator at 0, as D28 pins γ. Reason: the fill used to be 0 before the
+  quantile knots were taken, so 0 became a boundary knot and the curve an
+  extrapolation from it (coefficients near ±42, a ridge fit that did not
+  converge in 100 000 sweeps), and an indicator with no kept rows was an
+  all-zero column, so the Hessian was singular.
 
 ## 14. Later versions, in the order they are expected
 

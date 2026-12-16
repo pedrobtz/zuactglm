@@ -175,24 +175,32 @@ act_empty_levels <- function(terms, structure) {
       keys <- act_inter_keys(st)
       out <- c(out, stats::setNames(list(keys[setdiff(seq_along(keys), act_inter_cells(st))]),
                                     paste(deparse(tm$f), deparse(tm$g), sep = ":")))
+    } else if (tm$kind %in% c("linear", "spline") && isTRUE(st$na %in% c("level", "empty"))) {
+      # A numeric term with missing values has a (missing) level of a kind,
+      # its indicator, which is empty when no kept row has one (#68).
+      out <- c(out, stats::setNames(list(if (st$na == "empty") "(missing)" else character(0)),
+                                    deparse(tm$x)))
     }
   }
   out
 }
 
 # The missing-value indicator of a numeric term (§6.7): "level" when it has
-# one, "none" when not. At fit time (st NULL) the term has one when it says
-# na = "level" and its data has a missing value. Against a fit's structure
-# it has the fit's, whatever the data holds, so newdata without a missing
+# one, "none" when not, and "empty" when every row with a missing value was
+# dropped. At fit time (st NULL) the term has one when it says na = "level"
+# and a kept row has a missing value. An empty indicator is not a column: a
+# missing value is priced with the term at 0, as an empty (missing) factor
+# level joins the base (D33, #68). Against a fit's structure the term has
+# the fit's indicator, whatever the data holds, so newdata without a missing
 # value keeps the column at 0, and a missing value where the fit has no
 # indicator is refused, naming the term (#58).
-act_numeric_na <- function(tm, st, x) {
+act_numeric_na <- function(tm, st, x, keep) {
   if (is.null(st)) {
     if (!anyNA(x)) return("none")
     if (tm$na == "error")
       abort_data(sprintf("missing value in the numeric term %s without na = \"level\"",
                          deparse(tm$x)))
-    return("level")
+    return(if (anyNA(x[keep])) "level" else "empty")
   }
   na <- if (is.null(st$na)) "none" else st$na
   if (na == "none" && anyNA(x))
@@ -205,7 +213,8 @@ act_numeric_na <- function(tm, st, x) {
 # rows; it is unpenalised and comes before the term's own columns.
 act_indicator_spec <- function(tm, x, keep) {
   list(kind = "linear", name = paste0(deparse(tm$x), "(missing)"),
-       values = as.numeric(is.na(x))[keep], penalty = "none", weight = 1, bound = "none")
+       values = as.numeric(is.na(x))[keep], penalty = "none", weight = 1, bound = "none",
+       indicator = TRUE)
 }
 
 # Build the encoded design for the kept rows. When structure is given (from a
@@ -230,7 +239,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       x <- eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a linear term is one numeric column")
       x <- as.double(x) # the C core reads doubles; an integer column is its double (#34)
-      na <- act_numeric_na(tm, st, x)
+      na <- act_numeric_na(tm, st, x, keep)
       if (na == "level")
         specs[[length(specs) + 1L]] <- act_indicator_spec(tm, x, keep)
       x[is.na(x)] <- 0
@@ -276,12 +285,11 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
     } else if (tm$kind == "spline") {
       x <- eval(tm$x, data, env)
       if (!is.numeric(x) || length(x) != n) abort_data("a spline term is one numeric column")
-      observed <- !is.na(x)
-      na <- act_numeric_na(tm, st, x)
+      na <- act_numeric_na(tm, st, x, keep)
       if (na == "level")
         specs[[length(specs) + 1L]] <- act_indicator_spec(tm, x, keep)
-      x[!observed] <- 0
       xk <- x[keep]
+      observed <- !is.na(xk)
       ord <- 4L
       knots <- if (is.null(st)) {
         if (!is.null(tm$knots)) {
@@ -291,11 +299,17 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
             abort_data(sprintf("the knots of %s must be finite numbers", deparse(tm$x)))
           sort(as.double(tm$knots))
         } else {
+          # The knots come from the observed values alone, never from the
+          # place a missing value is put (#68).
+          xo <- xk[observed]
+          if (!length(xo))
+            abort_data(sprintf("the spline term %s has no observed value to place knots",
+                               deparse(tm$x)))
           n_int <- max(tm$df - ord, 0L)
           interior <- if (n_int > 0L)
-            stats::quantile(xk, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
-                            na.rm = TRUE, type = 7) else numeric(0)
-          c(rep(range(xk)[1], ord), interior, rep(range(xk)[2], ord))
+            stats::quantile(xo, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
+                            type = 7) else numeric(0)
+          c(rep(range(xo)[1], ord), interior, rep(range(xo)[2], ord))
         }
       } else st$knots
       if (length(knots) != tm$df + ord)
@@ -306,9 +320,14 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       # boundary knot, the curve held constant beyond them (D31).
       lo <- knots[ord]
       hi <- knots[length(knots) - ord + 1L]
-      if (is.null(st) && any(xk[observed[keep]] < lo | xk[observed[keep]] > hi))
+      if (is.null(st) && any(xk[observed] < lo | xk[observed] > hi))
         abort_data(sprintf("values of %s lie outside its boundary knots %s and %s",
                            deparse(tm$x), format(lo), format(hi)))
+      # A missing value is placed at the lower boundary knot, whose basis row
+      # is zero once the first column is dropped: the indicator carries its
+      # whole effect, and an empty indicator prices it with the term at 0
+      # (D33, #68).
+      xk[!observed] <- lo
       xk <- pmin(pmax(xk, lo), hi)
       # B-splines sum to one, so with the intercept one column is redundant;
       # the first is dropped (the span, and hence the fitted values, are
@@ -659,6 +678,13 @@ act_groups <- function(fit) {
 #' its step is zero, when it has no kept rows, or in a cross-validation fold
 #' whose training rows have no missing value.
 #'
+#' A numeric term with `na = "level"` follows the same rule: when every row
+#' with a missing value is dropped, it has no indicator column, and a missing
+#' value is priced with the term at 0 (a spline at its lower boundary knot,
+#' a linear term at 0), relativity 1 for the term; `empty_levels` lists
+#' `(missing)` for it. A cross-validation fold whose training rows have no
+#' missing value holds the indicator at 0.
+#'
 #' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
 #' IRLS steps (`maxit`), coordinate-descent sweeps per inner step
 #' (`inner_maxit`), and the line search when no step lowers the penalised
@@ -708,7 +734,8 @@ act_groups <- function(fit) {
 #' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
 #'   the path and CV results (see [act_path()]). Its `empty_levels` lists,
 #'   per factor term, the declared levels (interaction cells) that had no
-#'   rows, and `dropped` counts the rows dropped.
+#'   rows, and per numeric term with missing values `(missing)` when no kept
+#'   row had one; `dropped` counts the rows dropped.
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
                     max_coef = 4000, lambda = 0, maxit = 50, tol = 1e-12,
