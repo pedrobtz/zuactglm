@@ -170,6 +170,15 @@ with `zuactglm_error_data`. In cross-validation a level with rows that
 has none in a fold's training rows joins by the same rule in that fold;
 a fold whose training rows lack a term's base is refused.
 
+A missing value in a factor is a level of its own, `(missing)`, added
+after the declared levels, which keep their order and include those with
+no rows (§6.7). In a
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+term it is off the chain of adjacent levels (D28): it joins the base,
+never a neighbouring band, when its step is zero, when it has no kept
+rows, or in a cross-validation fold whose training rows have no missing
+value.
+
 Every iteration limit that runs out is `zuactglm_error_converge` (D12):
 IRLS steps (`maxit`), coordinate-descent sweeps per inner step
 (`inner_maxit`), and the line search when no step lowers the penalised

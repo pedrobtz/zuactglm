@@ -34,6 +34,12 @@ Fused rows are in level order. `group` numbers the runs of adjacent
 levels with equal coefficients; `type` says how a level relates to its
 neighbour toward the base (`"base"` for the base itself).
 
+A missing value is the level `(missing)`, the last row. It is not on the
+chain of adjacent levels (D28): its step is the difference from the
+base, which no monotone bound holds. With that step at zero it is in the
+base's group, so a group is then not only a run of adjacent levels;
+otherwise it is a group of its own, numbered after the runs.
+
 A declared level with no rows in the fit has `empty = TRUE` and the
 coefficient and group of the level it joined (see
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md));

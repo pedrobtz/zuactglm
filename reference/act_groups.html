@@ -74,6 +74,11 @@ fused term's has <code>term</code>, <code>level</code>, <code>coefficient</code>
     <p>Fused rows are in level order. <code>group</code> numbers the runs of adjacent
 levels with equal coefficients; <code>type</code> says how a level relates to its
 neighbour toward the base (<code>"base"</code> for the base itself).</p>
+<p>A missing value is the level <code>(missing)</code>, the last row. It is not on the
+chain of adjacent levels (D28): its step is the difference from the base,
+which no monotone bound holds. With that step at zero it is in the base's
+group, so a group is then not only a run of adjacent levels; otherwise
+it is a group of its own, numbered after the runs.</p>
 <p>A declared level with no rows in the fit has <code>empty = TRUE</code> and the
 coefficient and group of the level it joined (see <code><a href="act_fit.html">act_fit()</a></code>); the step
 that joins it is typed <code>"empty"</code>, as the data, not the penalty, put the

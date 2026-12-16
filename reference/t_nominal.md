@@ -13,7 +13,7 @@ t_nominal(f, penalty = "none", weight = 1, base = NULL)
 - f:
 
   factor, evaluated in `data`. Missing values become a `(missing)`
-  level.
+  level, an ordinary level placed after the declared ones.
 
 - penalty:
 
@@ -25,8 +25,8 @@ t_nominal(f, penalty = "none", weight = 1, base = NULL)
 
 - base:
 
-  base level; the most-exposed level by default. It must have rows in
-  the fit.
+  base level; the most-exposed level other than `(missing)` by default.
+  It must have rows in the fit.
 
 ## Value
 

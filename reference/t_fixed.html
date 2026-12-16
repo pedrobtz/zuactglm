@@ -48,17 +48,21 @@
 
 
 <dl><dt id="arg-f">f<a class="anchor" aria-label="anchor" href="#arg-f"></a></dt>
-<dd><p>factor, evaluated in <code>data</code>.</p></dd>
+<dd><p>factor, evaluated in <code>data</code>. Missing values become a
+<code>(missing)</code> level.</p></dd>
 
 
 <dt id="arg-relativities">relativities<a class="anchor" aria-label="anchor" href="#arg-relativities"></a></dt>
-<dd><p>named numeric vector of relativities per level of <code>f</code>.</p></dd>
+<dd><p>named numeric vector of positive, finite relativities,
+one for every level of <code>f</code> (and for <code>(missing)</code> when <code>f</code> has missing
+values).</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An <code>act_term</code> object for use inside <code><a href="act_fit.html">act_fit()</a></code> formulas. Enters
-the model as an offset, never as estimated columns.</p>
+the model as an offset of <code>log(relativities)</code>, never as estimated
+columns, so it adds no coefficient and no penalty.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

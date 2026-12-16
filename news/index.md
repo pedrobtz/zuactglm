@@ -2,6 +2,52 @@
 
 ## zuactglm 0.0.0.9000
 
+- A missing factor value no longer reorders the factor’s levels or drops
+  its unused ones: the declared levels keep their order and the
+  `ordered` class, and `(missing)` is added last, so a
+  [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+  term fuses the bands in their declared order and an unused band is
+  priced as an empty level. In a
+  [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+  term `(missing)` is kept off the chain of adjacent levels (D28): its
+  own step from the base is lassoed with weight √(π(missing) + π(base))
+  and has no monotone bound, so it merges with the base or with nothing.
+  It is in the base’s group when that step is zero, when it has no rows,
+  and in a cross-validation fold with no missing value in its training
+  rows;
+  [`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md),
+  [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+  [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+  and
+  [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  show it there, so a group is no longer always a run of adjacent
+  levels. `(missing)` is never the default base of a
+  [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+  or
+  [`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md)
+  term, and `base = "(missing)"` on a
+  [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+  term is `zuactglm_error_data`. A fit whose data has no missing value
+  refuses one in [`predict()`](https://rdrr.io/r/stats/predict.html),
+  naming the term
+  ([\#41](https://github.com/pedrobtz/zuactglm/issues/41)).
+- A
+  [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
+  term can be fitted: it failed before fitting began. Its relativities
+  enter as an offset of their logs, in the working response as well as
+  the linear predictor, and in the intercept-only fit behind the penalty
+  weights and λ_max, so a fit equals
+  [`glm()`](https://rdrr.io/r/stats/glm.html) with that offset, in
+  memory or streamed, on a path, in cross-validation and in
+  [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md).
+  The Tweedie power’s profile likelihood counts it too. Relativities
+  must be positive and finite and name every level, `(missing)` included
+  when the factor has missing values, or the fit is
+  `zuactglm_error_data`.
+  [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  still refuses a fit with a
+  [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
+  term ([\#43](https://github.com/pedrobtz/zuactglm/issues/43)).
 - Fits are faster: the case study’s 50-λ path on freMTPL2 takes 11 s and
   its 5-fold cross-validation 50 s on four cores, down from 135 s and
   728 s. The linear predictor is computed in C, as are the means,
