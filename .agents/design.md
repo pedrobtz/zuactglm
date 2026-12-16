@@ -386,7 +386,9 @@ which is what `glmnet`'s `standardize = TRUE` gives a 0/1 column. A fused
 step δ_j, between levels j − 1 and j, gets the pairwise weight
 w_j = √(π_{j−1} + π_j) of Bondell–Reich and Gertheiss–Tutz, as the
 multi-type lasso uses: a rare level next to a large one is absorbed into
-it. Linear and spline terms are standardised. λ_max = max |g_j| / w_j.
+it. Linear terms are standardised, and a spline term by one scale for
+the whole term, so that its bounds and its ridge stay on the B-spline
+coefficients (D30). λ_max = max |g_j| / w_j.
 The weights are computed once on the full data and held fixed across
 folds; they use no response, so nothing leaks. Unit weights
 (`scale = FALSE`) remain available.
@@ -847,6 +849,25 @@ Marked **(M)** when the maintainer decided it in the conversation and
   with the fixed relativities. Reason: a rate that left out a filed factor
   would not be the tariff's rate, and the fit's score equations hold only
   with the factor in.
+- **D30 (C, 2026-12-16).** Spline scaling and penalty (#57, #67). A
+  `t_spline()` term keeps its raw B-spline basis in every fit. Its §6.4
+  standardisation is one scale s for the term: s² is the mean of its basis
+  columns' variances under the null-fit IRLS weights, stored as the unit
+  weight of each of its coefficients in `fit$scale_weights`, so it is held
+  fixed across CV folds like the other weights. The ridge is
+  λ · weight · s² · ‖Dβ‖², with D the second differences of the full
+  coefficient vector, its dropped first coefficient at 0 (D18); a monotone
+  term bounds the first differences of that same vector. Reason: each
+  column used to be divided by its own weighted sd, so the solver's
+  coefficients were β_j · sd_j, and the bounds and the differences acted on
+  them: where the sds varied along the basis an "increasing" fit could fall
+  or be over-constrained, and the coefficients meant something else when the
+  model had a penalised term. One scale keeps λ's strength close to the
+  previous one when the sds are similar, and with no per-column scaling an
+  unpenalised spline beside a penalised term no longer has a missing
+  scaling to apply (#67). The previous ridge also left out the second
+  difference through the dropped coefficient, so the curve's bend at the
+  left end was not penalised.
 
 ## 14. Later versions, in the order they are expected
 

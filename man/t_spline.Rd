@@ -37,5 +37,9 @@ An \code{act_term} object for use inside \code{act_fit()} formulas.
 }
 \description{
 A cubic B-spline basis (default knots at quantiles) with a
-second-difference ridge penalty.
+second-difference ridge penalty on the B-spline coefficients. The first
+basis column is dropped, its coefficient 0, as the basis sums to one and
+the intercept carries the level. The ridge is scaled for the whole term
+by the mean variance of its basis columns in the fit's data, so that one
+\code{lambda} means a similar strength on every spline.
 }

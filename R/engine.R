@@ -170,23 +170,13 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   ok_null <- ok + enc$fixed_offset
 
   # §6.4 (D10) standardisation: unit penalty weights from the null fit's
-  # IRLS weights, computed once on the full data. Spline basis columns are
-  # standardised by their weighted sd, stored in the structure so predict()
-  # rebuilds the same basis.
+  # IRLS weights, computed once on the full data. A spline keeps its raw
+  # B-spline basis, so its bounds and its ridge act on the B-spline
+  # coefficients; its standardisation is one scale per term (D30, #57).
   needs_scale <- any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), TRUE))
   null <- act_null_fit(family, yk, wk, ok_null)
   scale <- if (needs_scale) act_scale_weights(enc, null$w, terms)
-            else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])),
-                      col_sd = NULL)
-  if (needs_scale) {
-    for (j in which(vapply(enc$specs, function(s) s$kind == "spline", TRUE))) {
-      sd_j <- scale$col_sd[[j]]
-      enc$specs[[j]]$block <- enc$specs[[j]]$block %*% diag(1 / sd_j, nrow = length(sd_j))
-      sidx <- which(vapply(terms, function(t) t$kind == "spline", TRUE))
-      tidx <- which(vapply(enc$specs, function(s) s$kind == "spline", TRUE))
-      enc$structure[[sidx[match(j, tidx)]]]$col_sd <- sd_j
-    }
-  }
+            else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])))
   unit_w <- unlist(scale$unit, use.names = FALSE)
   if (!is.null(unit_w_override)) {
     if (length(unit_w_override) != enc$k) abort_data("unit_w_override must have one value per coefficient")
@@ -217,10 +207,13 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       s <- enc$specs[[j]]
       if (identical(s$penalty, "none")) next
       w <- enc$widths[j]
-      D <- diff(diag(w), differences = 2L)
+      # Second differences of the full B-spline coefficient vector, whose
+      # first (dropped) coefficient is 0, times the term's scale squared
+      # (D30, #57); on δ, the first differences, when the term is monotone.
+      D <- diff(diag(w + 1L), differences = 2L)[, -1L, drop = FALSE]
       L <- if (mapped[j]) matrix(as.integer(lower.tri(diag(w), diag = TRUE)), w, w) else diag(w)
-      Q <- s$weight * crossprod(D %*% L)
       cols <- (enc$offsets[j] + 1L):(enc$offsets[j] + w)
+      Q <- s$weight * unit_w[cols[1L]]^2 * crossprod(D %*% L)
       quad_unit[cols, cols] <- quad_unit[cols, cols] + Q
     }
   }

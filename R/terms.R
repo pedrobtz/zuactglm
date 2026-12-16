@@ -104,7 +104,11 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #' A P-spline term on a numeric variable
 #'
 #' A cubic B-spline basis (default knots at quantiles) with a
-#' second-difference ridge penalty.
+#' second-difference ridge penalty on the B-spline coefficients. The first
+#' basis column is dropped, its coefficient 0, as the basis sums to one and
+#' the intercept carries the level. The ridge is scaled for the whole term
+#' by the mean variance of its basis columns in the fit's data, so that one
+#' `lambda` means a similar strength on every spline.
 #'
 #' @param x numeric variable, evaluated in `data`.
 #' @param df number of B-spline basis columns (>= 4).

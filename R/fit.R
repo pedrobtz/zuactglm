@@ -275,11 +275,8 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       # the first also makes monotone bounds on the kept coefficients a bound
       # on every first difference of the full coefficient vector.
       block <- splines::splineDesign(knots, xk, ord, outer.ok = TRUE)[, -1L, drop = FALSE]
-      if (!is.null(st) && !is.null(st$col_sd))
-        block <- block %*% diag(1 / st$col_sd, nrow = tm$df - 1L)
       struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
-                          monotone = tm$monotone,
-                          col_sd = if (is.null(st)) NULL else st$col_sd)
+                          monotone = tm$monotone)
       specs[[length(specs) + 1L]] <- list(
         kind = "spline", name = deparse(tm$x), block = block, df = tm$df - 1L,
         monotone = tm$monotone, penalty = tm$penalty, weight = tm$weight)
@@ -392,13 +389,14 @@ act_coef_names <- function(enc) {
 act_structure <- function(enc) enc$structure
 
 # §6.4 (D10) unit penalty weights per coefficient, in level/basis space.
-# π_j is level j's share of the null-fit IRLS weight. Linear and spline
-# columns are standardised (weighted sd). Returns a list with the per-spec
-# unit weights and, for spline terms, the column standard deviations.
+# π_j is level j's share of the null-fit IRLS weight. A linear column is
+# standardised by its weighted sd; a spline term by one scale, the root mean
+# of its basis columns' weighted variances, on every coefficient of the term,
+# so that its basis stays the raw B-splines (D30, #57). Returns a list with
+# the per-spec unit weights.
 act_scale_weights <- function(enc, w_null, terms) {
   wsum <- sum(w_null)
   unit <- vector("list", length(enc$specs))
-  col_sd <- vector("list", length(enc$specs))
   for (j in seq_along(enc$specs)) {
     s <- enc$specs[[j]]
     if (identical(s$penalty, "none")) { unit[[j]] <- rep(1, enc$widths[j]); next }
@@ -430,8 +428,7 @@ act_scale_weights <- function(enc, w_null, terms) {
       sd_j <- sqrt(pmax(colSums(w_null * B^2) / wsum - m^2, 0))
       if (any(!is.finite(sd_j)) || any(sd_j <= 0))
         abort_data(sprintf("a penalised spline term has a constant basis column: %s", s$name))
-      col_sd[[j]] <- sd_j
-      unit[[j]] <- rep(1, s$df) # columns are standardised instead
+      unit[[j]] <- rep(sqrt(mean(sd_j^2)), s$df)
     } else { # inter: each estimated cell is a 0/1 column, as a nominal level
       pi <- tapply(w_null, s$codes, sum) / wsum
       pi[is.na(pi)] <- 0
@@ -439,7 +436,7 @@ act_scale_weights <- function(enc, w_null, terms) {
       unit[[j]] <- sqrt(pmax(pj * (1 - pj), 0))
     }
   }
-  list(unit = unit, col_sd = col_sd)
+  list(unit = unit)
 }
 
 # For each non-base level of a fused term, the position of its neighbour
@@ -523,7 +520,10 @@ act_map_matrix <- function(enc, mapped) {
 #' @param fit an [act_fit()] object.
 #' @return A list with one data frame per fused or monotone-spline term. A
 #'   fused term's has `term`, `level`, `coefficient`, `group`, `type` and
-#'   `empty`.
+#'   `empty`. A monotone spline's has `term`, `index`, `coefficient`,
+#'   `first_diff` (the step from the previous B-spline coefficient, the first
+#'   from the dropped first coefficient, 0) and `type` (`"constraint"` where
+#'   the bound holds the step at zero, else `"free"`).
 #' @export
 act_groups <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_groups() needs an act_fit object")
@@ -563,14 +563,16 @@ act_groups <- function(fit) {
         coefficient = unname(beta_lev), group = grp, type = type,
         empty = est != st$levels, stringsAsFactors = FALSE)
     } else if (tm$kind == "spline" && tm$monotone != "none") {
+      # The bound holds every first difference of the full B-spline
+      # coefficient vector, whose first (dropped) coefficient is 0 (#57).
       b <- coef[paste0(deparse(tm$x), "[", seq_len(st$df), "]")]
-      d1 <- diff(b)
+      d1 <- diff(c(0, b))
       tol <- 1e-8
       tied <- abs(d1) <= tol
       out[[length(out) + 1L]] <- data.frame(
         term = deparse(tm$x), index = seq_along(b), coefficient = unname(b),
-        first_diff = c(NA, d1),
-        type = ifelse(c(FALSE, tied), "constraint", "free"),
+        first_diff = unname(d1),
+        type = ifelse(tied, "constraint", "free"),
         stringsAsFactors = FALSE)
     }
   }
