@@ -1,5 +1,10 @@
 # act_fit(): unpenalised GLM by IRLS over the C accumulation core.
 
+# The label of a term's expression, used as its key in coefficient names,
+# group tables and relativity tables: one string however long the
+# expression, so a term never splits into several names (#76).
+act_term_label <- function(expr) deparse1(expr, collapse = " ")
+
 # The environment a fit's terms and response are evaluated in: the
 # formula's, as for glm(), or fallback when it has none (#75).
 act_formula_env <- function(formula, fallback) {
@@ -160,7 +165,7 @@ act_term_factor <- function(tm, data, env, what) {
   if (is.null(tm$map)) return(f)
   raw <- as.character(f)
   if (any(!raw %in% names(tm$map)))
-    abort_data(sprintf("newdata has a level unseen in the fit: %s", deparse(tm$f)))
+    abort_data(sprintf("newdata has a level unseen in the fit: %s", act_term_label(tm$f)))
   factor(unname(tm$map[raw]), levels = tm$map_levels)
 }
 
@@ -274,16 +279,16 @@ act_empty_levels <- function(terms, structure) {
     if (tm$kind %in% c("nominal", "fused")) {
       join <- act_join(st)
       out <- c(out, stats::setNames(list(names(join)[unname(join) != names(join)]),
-                                    deparse(tm$f)))
+                                    act_term_label(tm$f)))
     } else if (tm$kind == "inter") {
       keys <- act_inter_keys(st)
       out <- c(out, stats::setNames(list(keys[setdiff(seq_along(keys), act_inter_cells(st))]),
-                                    paste(deparse(tm$f), deparse(tm$g), sep = ":")))
+                                    paste(act_term_label(tm$f), act_term_label(tm$g), sep = ":")))
     } else if (tm$kind %in% c("linear", "spline") && isTRUE(st$na %in% c("level", "empty"))) {
       # A numeric term with missing values has a (missing) level of a kind,
       # its indicator, which is empty when no kept row has one (#68).
       out <- c(out, stats::setNames(list(if (st$na == "empty") "(missing)" else character(0)),
-                                    deparse(tm$x)))
+                                    act_term_label(tm$x)))
     }
   }
   out
@@ -303,20 +308,20 @@ act_numeric_na <- function(tm, st, x, keep) {
     if (!anyNA(x)) return("none")
     if (tm$na == "error")
       abort_data(sprintf("missing value in the numeric term %s without na = \"level\"",
-                         deparse(tm$x)))
+                         act_term_label(tm$x)))
     return(if (anyNA(x[keep])) "level" else "empty")
   }
   na <- if (is.null(st$na)) "none" else st$na
   if (na == "none" && anyNA(x))
     abort_data(sprintf("newdata has a missing value of %s, which had none in the fit",
-                       deparse(tm$x)))
+                       act_term_label(tm$x)))
   na
 }
 
 # The indicator column of a numeric term's missing values, over the kept
 # rows; it is unpenalised and comes before the term's own columns.
 act_indicator_spec <- function(tm, x, keep) {
-  list(kind = "linear", name = paste0(deparse(tm$x), "(missing)"),
+  list(kind = "linear", name = paste0(act_term_label(tm$x), "(missing)"),
        values = as.numeric(is.na(x))[keep], penalty = "none", weight = 1, bound = "none",
        indicator = TRUE)
 }
@@ -354,7 +359,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
         next
       }
       specs[[length(specs) + 1L]] <- list(
-        kind = "linear", name = deparse(tm$x), values = x[keep],
+        kind = "linear", name = act_term_label(tm$x), values = x[keep],
         penalty = tm$penalty, weight = tm$weight, bound = tm$bound)
     } else if (tm$kind %in% c("nominal", "fused")) {
       if (tm$kind == "nominal") {
@@ -365,12 +370,12 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       }
       levels <- if (is.null(st)) levels(f) else st$levels
       if (!is.null(st) && any(!as.character(f) %in% c(levels, NA)))
-        abort_data(sprintf("newdata has a level unseen in the fit: %s", deparse(tm$f)))
+        abort_data(sprintf("newdata has a level unseen in the fit: %s", act_term_label(tm$f)))
       # Every declared level stays in the structure; one with no kept rows
       # is estimated as the level the rule joins it to, through the level
       # map, so the C core never sees it (D25, #36).
       if (is.null(st)) {
-        what <- sprintf("the %s term %s", tm$kind, deparse(tm$f))
+        what <- sprintf("the %s term %s", tm$kind, act_term_label(tm$f))
         ex <- act_level_weights(f, levels, keep, weights)
         if (sum(ex$n > 0L) < 2L) abort_data(sprintf("%s has fewer than two levels with rows", what))
         base <- act_base(levels, ex, tm$base, what, tm$kind)
@@ -382,7 +387,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       est <- levels[unname(join) == levels]
       struct[[i]] <- list(kind = tm$kind, levels = levels, base = base, join = join)
       if (tm$kind == "fused") struct[[i]]$monotone <- tm$monotone
-      spec <- list(kind = tm$kind, name = deparse(tm$f), levels = est, base = base,
+      spec <- list(kind = tm$kind, name = act_term_label(tm$f), levels = est, base = base,
                    codes = act_codes(unname(join[as.character(f[keep])]), est, base))
       if (tm$kind == "fused") spec$monotone <- tm$monotone
       specs[[length(specs) + 1L]] <- c(spec, list(penalty = tm$penalty, weight = tm$weight))
@@ -400,7 +405,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
           # splineDesign() sorts the knots; sorted here, the boundary knots
           # below are the basis's (#56).
           if (!is.numeric(tm$knots) || any(!is.finite(tm$knots)))
-            abort_data(sprintf("the knots of %s must be finite numbers", deparse(tm$x)))
+            abort_data(sprintf("the knots of %s must be finite numbers", act_term_label(tm$x)))
           sort(as.double(tm$knots))
         } else {
           # The knots come from the observed values alone, never from the
@@ -408,7 +413,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
           xo <- xk[observed]
           if (!length(xo))
             abort_data(sprintf("the spline term %s has no observed value to place knots",
-                               deparse(tm$x)))
+                               act_term_label(tm$x)))
           n_int <- max(tm$df - ord, 0L)
           interior <- if (n_int > 0L)
             stats::quantile(xo, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
@@ -426,7 +431,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       hi <- knots[length(knots) - ord + 1L]
       if (is.null(st) && any(xk[observed] < lo | xk[observed] > hi))
         abort_data(sprintf("values of %s lie outside its boundary knots %s and %s",
-                           deparse(tm$x), format(lo), format(hi)))
+                           act_term_label(tm$x), format(lo), format(hi)))
       # A missing value is placed at the lower boundary knot, whose basis row
       # is zero once the first column is dropped: the indicator carries its
       # whole effect, and an empty indicator prices it with the term at 0
@@ -442,7 +447,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
                           monotone = tm$monotone, na = na)
       specs[[length(specs) + 1L]] <- list(
-        kind = "spline", name = deparse(tm$x), block = block, df = tm$df - 1L,
+        kind = "spline", name = act_term_label(tm$x), block = block, df = tm$df - 1L,
         monotone = tm$monotone, penalty = tm$penalty, weight = tm$weight)
     } else if (tm$kind == "inter") {
       f <- act_factor(eval(tm$f, data, env), "an interaction term")
@@ -452,7 +457,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       if (!is.null(st) && (any(!as.character(f) %in% c(lf, NA)) ||
                            any(!as.character(g) %in% c(lg, NA))))
         abort_data("newdata has a level unseen in the fit")
-      name <- paste(deparse(tm$f), deparse(tm$g), sep = ":")
+      name <- paste(act_term_label(tm$f), act_term_label(tm$g), sep = ":")
       what <- sprintf("the interaction %s", name)
       bf <- if (is.null(st)) act_base(lf, act_level_weights(f, lf, keep, weights), NULL, what)
             else st$base_f
@@ -484,11 +489,11 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       rel <- tm$relativities
       if (!is.numeric(rel) || is.null(names(rel)) || !all(levels(f) %in% names(rel)))
         abort_data(sprintf("t_fixed() relativities must be named by every level of %s",
-                           deparse(tm$f)))
+                           act_term_label(tm$f)))
       rel <- rel[levels(f)]
       if (any(!is.finite(rel) | rel <= 0))
         abort_data(sprintf("t_fixed() relativities of %s must be positive and finite",
-                           deparse(tm$f)))
+                           act_term_label(tm$f)))
       fixed_offset <- fixed_offset + unname(log(rel)[as.integer(f)[keep]])
     }
   }
@@ -545,14 +550,14 @@ act_eta_at <- function(enc, beta, base, threads = 1L) {
 # tariff (#58).
 act_term_names <- function(tm, st) {
   if (tm$kind %in% c("linear", "spline")) {
-    var <- deparse(tm$x)
+    var <- act_term_label(tm$x)
     ind <- if (identical(st$na, "level")) paste0(var, "(missing)") else character(0)
     if (isTRUE(st$indicator_only)) ind
     else c(ind, if (tm$kind == "linear") var else paste0(var, "[", seq_len(st$df), "]"))
   } else if (tm$kind %in% c("nominal", "fused")) {
-    paste0(deparse(tm$f), " ", setdiff(act_est_levels(st), st$base))
+    paste0(act_term_label(tm$f), " ", setdiff(act_est_levels(st), st$base))
   } else if (tm$kind == "inter") {
-    paste0(deparse(tm$f), ":", deparse(tm$g), " ", act_inter_keys(st)[act_inter_cells(st)])
+    paste0(act_term_label(tm$f), ":", act_term_label(tm$g), " ", act_inter_keys(st)[act_inter_cells(st)])
   } else character(0)
 }
 
@@ -702,56 +707,60 @@ act_map_matrix <- function(enc, mapped) {
 #' @export
 act_groups <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_groups() needs an act_fit object")
-  coef <- fit$coefficients
   out <- list()
   for (i in seq_along(fit$terms)) {
-    tm <- fit$terms[[i]]
-    st <- fit$structure[[i]]
-    if (tm$kind == "fused") {
-      # Rows in level order (#24). Groups are runs of adjacent levels with a
-      # zero difference; the type of a level is its δ, the step to its
-      # neighbour toward the base. An empty level has the coefficient of the
-      # level it joined (#36).
-      est <- unname(act_join(st)[st$levels])
-      beta_lev <- vapply(est, function(lv)
-        if (lv == st$base) 0 else coef[[paste0(deparse(tm$f), " ", lv)]], numeric(1))
-      tol <- 1e-8
-      # (missing) is off the chain (D28, #41): the runs are the bands', and
-      # (missing) is in the base's group when γ is zero, else its own.
-      miss <- st$levels == "(missing)"
-      grp <- integer(length(st$levels))
-      grp[!miss] <- cumsum(c(1L, as.integer(abs(diff(beta_lev[!miss])) > tol)))
-      p <- match(st$base, st$levels)
-      if (any(miss))
-        grp[miss] <- if (abs(beta_lev[miss]) <= tol) grp[p] else max(grp[!miss]) + 1L
-      nb <- seq_along(st$levels)
-      nb[-p] <- act_fused_toward_base(st$levels, st$base)
-      tied <- abs(beta_lev - beta_lev[nb]) <= tol
-      # γ has no monotone bound, so a zero γ is the lasso's.
-      type <- ifelse(tied,
-                     ifelse(tm$monotone == "none" | miss, "lasso", "constraint"),
-                     "free")
-      type[est == est[nb]] <- "empty" # held together by the empty-level rule
-      type[p] <- "base"
-      out[[length(out) + 1L]] <- data.frame(
-        term = deparse(tm$f), level = st$levels,
-        coefficient = unname(beta_lev), group = grp, type = type,
-        empty = est != st$levels, stringsAsFactors = FALSE)
-    } else if (tm$kind == "spline" && tm$monotone != "none") {
-      # The bound holds every first difference of the full B-spline
-      # coefficient vector, whose first (dropped) coefficient is 0 (#57).
-      b <- coef[paste0(deparse(tm$x), "[", seq_len(st$df), "]")]
-      d1 <- diff(c(0, b))
-      tol <- 1e-8
-      tied <- abs(d1) <= tol
-      out[[length(out) + 1L]] <- data.frame(
-        term = deparse(tm$x), index = seq_along(b), coefficient = unname(b),
-        first_diff = unname(d1),
-        type = ifelse(tied, "constraint", "free"),
-        stringsAsFactors = FALSE)
-    }
+    g <- act_term_groups(fit$terms[[i]], fit$structure[[i]], fit$coefficients)
+    if (!is.null(g)) out[[length(out) + 1L]] <- g
   }
   out
+}
+
+# The group table of one term of a fit, NULL for a term without one, taken
+# by the term's position rather than its name (#76).
+act_term_groups <- function(tm, st, coef) {
+  if (tm$kind == "fused") {
+    # Rows in level order (#24). Groups are runs of adjacent levels with a
+    # zero difference; the type of a level is its δ, the step to its
+    # neighbour toward the base. An empty level has the coefficient of the
+    # level it joined (#36).
+    label <- act_term_label(tm$f)
+    est <- unname(act_join(st)[st$levels])
+    beta_lev <- vapply(est, function(lv)
+      if (lv == st$base) 0 else coef[[paste0(label, " ", lv)]], numeric(1))
+    tol <- 1e-8
+    # (missing) is off the chain (D28, #41): the runs are the bands', and
+    # (missing) is in the base's group when γ is zero, else its own.
+    miss <- st$levels == "(missing)"
+    grp <- integer(length(st$levels))
+    grp[!miss] <- cumsum(c(1L, as.integer(abs(diff(beta_lev[!miss])) > tol)))
+    p <- match(st$base, st$levels)
+    if (any(miss))
+      grp[miss] <- if (abs(beta_lev[miss]) <= tol) grp[p] else max(grp[!miss]) + 1L
+    nb <- seq_along(st$levels)
+    nb[-p] <- act_fused_toward_base(st$levels, st$base)
+    tied <- abs(beta_lev - beta_lev[nb]) <= tol
+    # γ has no monotone bound, so a zero γ is the lasso's.
+    type <- ifelse(tied,
+                   ifelse(tm$monotone == "none" | miss, "lasso", "constraint"),
+                   "free")
+    type[est == est[nb]] <- "empty" # held together by the empty-level rule
+    type[p] <- "base"
+    data.frame(term = label, level = st$levels,
+               coefficient = unname(beta_lev), group = grp, type = type,
+               empty = est != st$levels, stringsAsFactors = FALSE)
+  } else if (tm$kind == "spline" && tm$monotone != "none") {
+    # The bound holds every first difference of the full B-spline
+    # coefficient vector, whose first (dropped) coefficient is 0 (#57).
+    label <- act_term_label(tm$x)
+    b <- coef[paste0(label, "[", seq_len(st$df), "]")]
+    d1 <- diff(c(0, b))
+    tol <- 1e-8
+    tied <- abs(d1) <= tol
+    data.frame(term = label, index = seq_along(b), coefficient = unname(b),
+               first_diff = unname(d1),
+               type = ifelse(tied, "constraint", "free"),
+               stringsAsFactors = FALSE)
+  }
 }
 
 #' Fit a generalised linear model

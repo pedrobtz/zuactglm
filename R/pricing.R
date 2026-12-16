@@ -8,7 +8,7 @@ act_call_env <- function(fit) if (is.null(fit$call_env)) globalenv() else fit$ca
 # Variable name of term i of a fit.
 act_term_var <- function(fit, i) {
   tm <- fit$terms[[i]]
-  deparse(if (tm$kind %in% c("nominal", "fused", "inter", "fixed")) tm$f else tm$x)
+  act_term_label(if (tm$kind %in% c("nominal", "fused", "inter", "fixed")) tm$f else tm$x)
 }
 
 #' Relativities per level of a factor term
@@ -25,8 +25,10 @@ act_term_var <- function(fit, i) {
 #' nominal level is merged with the base.
 #'
 #' @param fit an [act_fit()] object.
-#' @param term name (as deparsed in the formula) or index of a [t_nominal()]
-#'   or [t_fused()] term of the fit.
+#' @param term name or index of a [t_nominal()] or [t_fused()] term of the
+#'   fit. The name is the term's expression as one line of text (as in the
+#'   coefficient names), matched among the fit's nominal and fused terms
+#'   only, so an interaction of the same variable does not hide it.
 #' @param interval `"refit"` only, in v0.1.0 (D15).
 #' @return A data frame with one row per level: `variable`, `level`,
 #'   `relativity`, `se`, `lower`, `upper`, `group`, `base`,
@@ -38,8 +40,15 @@ act_relativities <- function(fit, term, interval = "refit") {
   if (!inherits(fit, "act_fit")) abort_data("act_relativities() needs an act_fit object")
   vars <- vapply(seq_along(fit$terms), function(i) act_term_var(fit, i), character(1))
   if (is.character(term) && length(term) == 1L) {
-    i <- match(term, vars)
-    if (is.na(i)) abort_data(sprintf("the fit has no term named \"%s\"", term))
+    # A name is matched among the factor terms only, so an interaction of
+    # the same variable ahead of it does not hide it (#76).
+    levelled <- which(vapply(fit$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
+    i <- levelled[match(term, vars[levelled])]
+    if (is.na(i)) {
+      if (term %in% vars)
+        abort_data("act_relativities() is per level of a t_nominal() or t_fused() term")
+      abort_data(sprintf("the fit has no term named \"%s\"", term))
+    }
   } else if (is.numeric(term) && length(term) == 1L && term == trunc(term) &&
              term >= 1 && term <= length(fit$terms)) {
     i <- as.integer(term)
@@ -60,8 +69,7 @@ act_relativities <- function(fit, term, interval = "refit") {
   base <- st$base
   # The merged group of each level, aligned with `levels` by name (#25).
   if (tm$kind == "fused") {
-    g <- NULL
-    for (gg in act_groups(fit)) if (length(gg) && all(gg$term == var)) g <- gg
+    g <- act_term_groups(tm, st, fit$coefficients)
     grp <- g$group[match(levels, g$level)]
   } else {
     # A level the lasso set to zero is merged with the base, as in act_refit(),

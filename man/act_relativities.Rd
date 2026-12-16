@@ -9,8 +9,10 @@ act_relativities(fit, term, interval = "refit")
 \arguments{
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
-\item{term}{name (as deparsed in the formula) or index of a \code{\link[=t_nominal]{t_nominal()}}
-or \code{\link[=t_fused]{t_fused()}} term of the fit.}
+\item{term}{name or index of a \code{\link[=t_nominal]{t_nominal()}} or \code{\link[=t_fused]{t_fused()}} term of the
+fit. The name is the term's expression as one line of text (as in the
+coefficient names), matched among the fit's nominal and fused terms
+only, so an interaction of the same variable does not hide it.}
 
 \item{interval}{\code{"refit"} only, in v0.1.0 (D15).}
 }

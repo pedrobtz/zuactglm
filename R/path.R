@@ -176,9 +176,7 @@ act_refit <- function(fit, data = NULL) {
     st <- fit$structure[[i]]
     nms <- act_term_names(tm, st)
     if (tm$kind == "fused") {
-      g <- NULL
-      for (gg in groups) if (length(gg) && all(gg$term == deparse(tm$f))) g <- gg
-      if (is.null(g)) next
+      g <- act_term_groups(tm, st, coef)
       if (length(unique(g$group)) <= 1L) { terms2[i] <- list(NULL); next } # fully fused: drop (#38: keep the slot)
       # The term becomes nominal on the groups; its map takes each raw level
       # to its group at encode time, so the data is never recoded (#30).
