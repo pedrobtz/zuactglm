@@ -119,6 +119,9 @@ act_tweedie_profile_ll <- function(y, mu, p, w, k) {
 #' counted in k, so the standard errors are those of `glm()` with the tied
 #' basis columns merged, and `at_bound` flags the coefficient.
 #'
+#' The refit runs under the fit's own limits: its `max_coef`, iteration
+#' limits and tolerances, thread count and batch size.
+#'
 #' The refit's collapsed terms map each raw level to its group, so
 #' `predict()` on the refit's `fit` scores raw data. For a streamed fit the
 #' batch source is called again and read through the same path as the fit
@@ -208,12 +211,16 @@ act_refit <- function(fit, data = NULL) {
   }
   terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
   # The refit runs under the fit's own iteration limits, so a fit that
-  # needed more sweeps than the default does not fail in its refit (#37).
-  ctl <- fit$control
-  if (is.null(ctl)) ctl <- list(maxit = 50, tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12)
+  # needed more sweeps than the default does not fail in its refit (#37),
+  # and under its coefficient limit, threads and batch size (#71).
+  ctl <- list(maxit = 50, tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12,
+              max_coef = 4000)
+  ctl[names(fit$control)] <- fit$control
   fit2 <- act_engine(terms2, fit$family, y, data, offset, weights, env,
-                      lambda = 0, max_coef = 4000, maxit = ctl$maxit, tol = ctl$tol,
+                      lambda = 0, max_coef = ctl$max_coef, maxit = ctl$maxit, tol = ctl$tol,
                       inner_maxit = ctl$inner_maxit, inner_tol = ctl$inner_tol,
+                      threads = fit$threads,
+                      batch_size = if (is.null(fit$batch_size)) 4096L else fit$batch_size,
                       call = fit$call, call_env = env)
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian (§6.5, #61).

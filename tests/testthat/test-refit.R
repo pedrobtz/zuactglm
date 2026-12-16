@@ -346,3 +346,24 @@ test_that("act_refit() holds a binding monotone bound in its standard errors and
   expect_equal(unname(r$se), sqrt(diag(V)), tolerance = 1e-8)
   expect_equal(r$dispersion, summary(g)$dispersion, tolerance = 1e-8)
 })
+
+test_that("act_refit() runs under the fit's max_coef, threads and batch size (#71)", {
+  d <- pricing_fixture()
+  fit <- withr::with_options(
+    list(zuactglm.batch_size = 137L),
+    act_fit(pricing_form, family = poisson(), offset = log(exposure), data = d,
+            lambda = 0.05, max_coef = 50, threads = 2L))
+  expect_identical(fit$control$max_coef, 50)
+  rf <- act_refit(fit)
+  expect_identical(rf$fit$threads, fit$threads)
+  expect_identical(rf$fit$batch_size, 137L)
+  expect_identical(rf$fit$control, fit$control)
+  # The refit is held to the fit's own limit, not to the default 4000: a
+  # fit's stored limit below its refit's coefficients refuses the refit, as
+  # a fit above 4000 coefficients under a raised max_coef is refitted under
+  # it (a 4002-coefficient fit takes about a minute, too long for a test).
+  small <- fit
+  small$control$max_coef <- 2
+  expect_error(act_refit(small), class = "zuactglm_error_size")
+  expect_error(act_relativities(small, 1), class = "zuactglm_error_size")
+})

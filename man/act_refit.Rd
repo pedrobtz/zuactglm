@@ -38,6 +38,9 @@ selected structure (§6.5). It is held fixed in the covariance and not
 counted in k, so the standard errors are those of \code{glm()} with the tied
 basis columns merged, and \code{at_bound} flags the coefficient.
 
+The refit runs under the fit's own limits: its \code{max_coef}, iteration
+limits and tolerances, thread count and batch size.
+
 The refit's collapsed terms map each raw level to its group, so
 \code{predict()} on the refit's \code{fit} scores raw data. For a streamed fit the
 batch source is called again and read through the same path as the fit
