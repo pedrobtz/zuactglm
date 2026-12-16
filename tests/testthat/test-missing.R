@@ -19,3 +19,264 @@ test_that("a numeric NA is an error without na = \"level\"", {
   expect_equal(length(coef(fit)), 3L) # intercept, x, x(missing)
   expect_equal(fit$dropped, 0L)
 })
+
+# Missing values in a factor keep its declared levels, their order and its
+# ordered class, with (missing) appended last (#41, D28).
+
+test_that("a missing value keeps the declared levels, their order and empty levels (#41)", {
+  withr::local_seed(1)
+  lev <- c("9", "10", "11", "12")
+  f <- factor(sample(lev[1:3], 200, TRUE), levels = lev, ordered = TRUE)
+  f[1:5] <- NA
+  d <- data.frame(f = f, y = rpois(200, 1))
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), data = d)
+  expect_identical(fit$structure[[1]]$levels, c(lev, "(missing)"))
+  expect_identical(fit$empty_levels, list(f = "12"))
+  # The empty band at the end of the order joins its only neighbour, 11.
+  nd <- data.frame(f = factor(c("12", "11"), levels = lev, ordered = TRUE))
+  p <- predict(fit, nd)
+  expect_identical(p[1], p[2])
+  # Oracle: glm() on the factor in declared order plus a (missing) level,
+  # with the empty band priced as 11.
+  d$g <- as.character(d$f)
+  d$g[is.na(d$g)] <- "(missing)"
+  d$g <- factor(d$g, levels = c(lev[1:3], "(missing)"))
+  g <- glm(y ~ g, family = poisson(), data = d)
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
+  expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
+  expect_equal(unname(p[1]), unname(predict(g, data.frame(g = factor("11", levels = levels(d$g))))),
+               tolerance = 1e-8)
+})
+
+test_that("a nominal or interaction term with a missing value keeps its declared order (#41)", {
+  withr::local_seed(411)
+  n <- 600L
+  d <- data.frame(a = factor(sample(c("z", "m", "a"), n, TRUE), levels = c("z", "m", "a", "q")),
+                  b = factor(sample(c("v", "u"), n, TRUE), levels = c("v", "u")),
+                  x = rnorm(n))
+  d$a[1:20] <- NA
+  d$y <- rpois(n, exp(0.2 * d$x))
+  fit <- act_fit(y ~ t_nominal(a) + t_inter(a, b) + t_linear(x), family = poisson(), data = d)
+  expect_identical(fit$structure[[1]]$levels, c("z", "m", "a", "q", "(missing)"))
+  expect_identical(fit$structure[[2]]$levels_f, c("z", "m", "a", "q", "(missing)"))
+  expect_identical(fit$empty_levels$a, "q")
+  # Oracle: glm() on the indicators of a's levels and of the cells of the
+  # non-base levels of a and b.
+  st <- fit$structure[[2]]
+  a <- ifelse(is.na(d$a), "(missing)", as.character(d$a))
+  X <- outer(a, setdiff(c("z", "m", "a", "(missing)"), fit$structure[[1]]$base), "==") + 0
+  for (la in setdiff(c("z", "m", "a", "(missing)"), st$base_f))
+    for (lb in setdiff(st$levels_g, st$base_g))
+      X <- cbind(X, (a == la & as.character(d$b) == lb) + 0)
+  g <- glm(d$y ~ X + d$x, family = poisson())
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
+  expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
+})
+
+test_that("(missing) is never the default base, and is refused as a fused base (#41)", {
+  withr::local_seed(412)
+  n <- 400L
+  f <- factor(sample(c("a", "b", "c"), n, TRUE), levels = c("a", "b", "c"), ordered = TRUE)
+  f[1:250] <- NA # (missing) is the most exposed level
+  d <- data.frame(f = f, g = factor(f, ordered = FALSE), y = rpois(n, 1))
+  fused <- act_fit(y ~ t_fused(f), family = poisson(), data = d)
+  nominal <- act_fit(y ~ t_nominal(g), family = poisson(), data = d)
+  most <- names(which.max(table(d$f))) # the most exposed level with a value
+  expect_identical(fused$structure[[1]]$base, most)
+  expect_identical(nominal$structure[[1]]$base, most)
+  expect_error(act_fit(y ~ t_fused(f, base = "(missing)"), family = poisson(), data = d),
+               class = "zuactglm_error_data")
+  # In a nominal term (missing) is an ordinary level and may be the base.
+  nb <- act_fit(y ~ t_nominal(g, base = "(missing)"), family = poisson(), data = d)
+  expect_identical(nb$structure[[1]]$base, "(missing)")
+  expect_equal(nb$deviance, nominal$deviance, tolerance = 1e-10)
+})
+
+test_that("an unpenalised fused fit with a missing value equals glm() (#41)", {
+  d <- missing_fixture(miss = 0.4)
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), data = d)
+  st <- fit$structure[[1]]
+  expect_identical(st$levels, c("9", "10", "11", "12", "13", "(missing)"))
+  expect_identical(st$base, "11")
+  d$g <- relevel(factor(ifelse(is.na(d$f), "(missing)", as.character(d$f)),
+                        levels = st$levels), ref = "11")
+  g <- glm(y ~ g, family = poisson(), offset = log(exposure), data = d)
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
+  expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
+})
+
+test_that("a penalised fused fit keeps (missing) off the chain, an edge to the base (#41)", {
+  # (missing) behaves like band 9, the first band of the string sort's chain.
+  d <- missing_fixture(miss = 0.6)
+  lambda <- 10
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), data = d,
+                 lambda = lambda)
+  expect_kkt(fit)
+  expect_missing_optimum(fit, d, lambda)
+  # The weight of γ is √(π(missing) + π(base)), the exposure shares.
+  f <- ifelse(is.na(d$f), "(missing)", as.character(d$f))
+  pi <- tapply(d$exposure, f, sum) / sum(d$exposure)
+  expect_equal(fit$scale_weights[[length(fit$scale_weights)]],
+               sqrt(pi[["(missing)"]] + pi[["11"]]), tolerance = 1e-12)
+  tab <- act_groups(fit)[[1]]
+  expect_identical(tab$level, c("9", "10", "11", "12", "13", "(missing)"))
+  chain <- tab[tab$level != "(missing)", ]
+  expect_true(groups_contiguous(chain, chain$level))
+  expect_lt(length(unique(chain$group)), 5L) # the lasso merged bands
+  # γ survives: (missing) is its own group, unlike any band's.
+  expect_false(tab$group[tab$level == "(missing)"] %in% chain$group)
+  expect_identical(tab$type[tab$level == "(missing)"], "free")
+})
+
+test_that("(missing) with γ = 0 is in the base's group through refit and tariff (#41)", {
+  d <- missing_fixture(miss = 0)
+  lambda <- 20
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), data = d,
+                 lambda = lambda)
+  expect_kkt(fit)
+  expect_missing_optimum(fit, d, lambda)
+  expect_identical(fit$coefficients[["f (missing)"]], 0)
+  tab <- act_groups(fit)[[1]]
+  base_grp <- tab$group[tab$level == "11"]
+  expect_identical(tab$group[tab$level == "(missing)"], base_grp)
+  expect_identical(tab$type[tab$level == "(missing)"], "lasso")
+  chain <- tab[tab$level != "(missing)", ]
+  expect_true(groups_contiguous(chain, chain$level))
+  expect_gt(length(unique(chain$group)), 1L)
+  # Oracle: glm() on the groups, (missing) in the base's group.
+  r <- act_refit(fit)
+  f <- ifelse(is.na(d$f), "(missing)", as.character(d$f))
+  d$grp <- relevel(factor(tab$group[match(f, tab$level)]), ref = as.character(base_grp))
+  gm <- glm(y ~ grp, family = poisson(), offset = log(exposure), data = d)
+  expect_equal(r$fit$deviance, gm$deviance, tolerance = 1e-8)
+  expect_equal(unname(predict(r$fit, d)), unname(gm$linear.predictors - log(d$exposure)),
+               tolerance = 1e-8)
+  rel <- act_relativities(fit, "f")
+  expect_identical(rel$level, tab$level)
+  expect_true(rel$merged_with_base[rel$level == "(missing)"])
+  expect_identical(rel$relativity[rel$level == "(missing)"], 1)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  tf <- utils::read.csv(file.path(dir, "tariff_f.csv"))
+  expect_identical(tf$level, tab$level)
+  base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
+  expect_equal(base * tf$relativity[match(f, tf$level)],
+               unname(fitted(gm)) / d$exposure, tolerance = 1e-8)
+})
+
+test_that("a monotone fused term puts no bound on γ (#41)", {
+  # The bands rise in declared order; a missing value has a low rate.
+  d <- missing_fixture(miss = -0.8, eff = c("9" = -0.4, "10" = -0.2, "11" = 0, "12" = 0.2,
+                                             "13" = 0.4))
+  fit <- act_fit(y ~ t_fused(f, monotone = "increasing"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 0.5)
+  expect_kkt(fit)
+  expect_missing_optimum(fit, d, 0.5)
+  k <- length(fit$coefficients)
+  expect_identical(c(fit$lower[k], fit$upper[k]), c(-Inf, Inf))
+  expect_lt(fit$coefficients[["f (missing)"]], -0.3) # below the base, against the order
+  expect_identical(zuactglm:::act_fused_below_base(c("a", "b", "c", "(missing)"), "b"),
+                   c(TRUE, FALSE, NA))
+  tab <- act_groups(fit)[[1]]
+  expect_identical(tab$type[tab$level == "(missing)"], "free")
+  dec <- act_fit(y ~ t_fused(f, monotone = "decreasing"), family = poisson(),
+                 offset = log(exposure), data = d, lambda = 0.5)
+  expect_kkt(dec)
+  expect_lt(dec$coefficients[["f (missing)"]], -0.3)
+})
+
+test_that("without a missing value in the fit, predict() refuses one, naming the term (#41)", {
+  d <- missing_fixture()
+  d <- d[!is.na(d$f), ]
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), data = d)
+  expect_false("(missing)" %in% fit$structure[[1]]$levels)
+  nd <- data.frame(f = factor(NA, levels = levels(d$f), ordered = TRUE), exposure = 1)
+  expect_error(predict(fit, nd), class = "zuactglm_error_data", regexp = "f")
+  # With missing values in the fit, an NA in newdata prices as (missing).
+  d2 <- missing_fixture(miss = 0.4)
+  fit2 <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), data = d2)
+  expect_identical(unname(predict(fit2, nd)), fit2$coefficients[["(Intercept)"]] +
+                     fit2$coefficients[["f (missing)"]])
+})
+
+test_that("a (missing) level whose rows are all dropped joins the base (#41)", {
+  d <- missing_fixture(miss = 0.4)
+  d$w <- ifelse(is.na(d$f), 0, 1)
+  fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), weights = w,
+                 data = d, lambda = 1)
+  expect_identical(fit$empty_levels, list(f = "(missing)"))
+  ref <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure),
+                 data = d[!is.na(d$f), ], lambda = 1)
+  expect_identical(unname(coef(fit)), unname(coef(ref)))
+  tab <- act_groups(fit)[[1]]
+  expect_identical(tab$group[tab$level == "(missing)"], tab$group[tab$level == "11"])
+  expect_identical(tab$type[tab$level == "(missing)"], "empty")
+  nd <- data.frame(f = factor(c(NA, "11"), levels = levels(d$f), ordered = TRUE), exposure = 1)
+  p <- predict(fit, nd)
+  expect_identical(p[1], p[2])
+})
+
+test_that("a streamed fit with missing values is bit-identical to in-memory (#41)", {
+  d <- missing_fixture(miss = 0.6)
+  form <- y ~ t_fused(f)
+  f_mem <- act_fit(form, family = poisson(), offset = log(exposure), data = d, lambda = 3)
+  f_str <- act_fit(form, family = poisson(), offset = log(exposure), data = stream_of(d),
+                   lambda = 3)
+  expect_identical(coef(f_str), coef(f_mem))
+  expect_identical(f_str$structure, f_mem$structure)
+  expect_identical(act_refit(f_str)$coefficients, act_refit(f_mem)$coefficients)
+  dir_mem <- tempfile("tariff_mem")
+  dir_str <- tempfile("tariff_str")
+  act_tariff(f_mem, dir_mem)
+  act_tariff(f_str, dir_str)
+  for (fl in list.files(dir_mem)) {
+    a <- file.path(dir_mem, fl)
+    b <- file.path(dir_str, fl)
+    expect_identical(readBin(b, "raw", file.size(b)), readBin(a, "raw", file.size(a)))
+  }
+})
+
+test_that("a CV fold whose training rows have no missing value pins γ = 0 (#41)", {
+  withr::local_seed(413)
+  n <- 900L
+  d <- data.frame(pol = paste0("p", sample(1:60, n, TRUE)), exposure = stats::runif(n, 0.5, 1))
+  d$f <- factor(sample(c("a", "b", "c", "d"), n, TRUE, prob = c(.2, .4, .2, .2)),
+                levels = c("a", "b", "c", "d"), ordered = TRUE)
+  d$f[d$pol == "p9"] <- NA # one policy, so one training fold has no NA
+  lp <- ifelse(is.na(d$f), -0.5, 0.3 * as.integer(d$f))
+  d$y <- stats::rpois(n, 0.4 * d$exposure * exp(lp))
+  form <- y ~ t_fused(f)
+  k <- 4L
+  nlam <- 4L
+  fit <- act_fit(form, family = poisson(), offset = log(exposure), data = d,
+                 lambda = "cv", group = pol, k = k, nlambda = nlam)
+  expect_identical(fit$structure[[1]]$base, "b")
+  folds <- act_folds(d$pol, k)
+  # Oracle: each fold refitted on its training rows alone, with the full
+  # data's §6.4 weights (γ's left out where the training rows have no NA),
+  # its validation rows scored at the base when the fold has no (missing).
+  terms <- zuactglm:::act_parse_terms(form, environment())
+  nms <- names(fit$coefficients)
+  dev_mat <- matrix(0, nlam, k)
+  pinned <- 0L
+  for (fo in seq_len(k)) {
+    tr <- which(folds != fo)
+    va <- which(folds == fo)
+    none <- !anyNA(d$f[tr])
+    pinned <- pinned + none
+    uw <- fit$scale_weights[!(none & nms == "f (missing)")]
+    dva <- d[va, ]
+    if (none) dva$f[is.na(dva$f)] <- "b"
+    for (i in seq_len(nlam)) {
+      ff <- zuactglm:::act_engine(terms, poisson(), d$y[tr], d[tr, ], log(d$exposure[tr]),
+                                   rep(1, length(tr)), environment(),
+                                   lambda = fit$path$lambda[i], max_coef = 4000, maxit = 50,
+                                   tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12,
+                                   unit_w_override = uw)
+      eta_va <- stats::predict(ff, dva, type = "link") + log(dva$exposure)
+      dev_mat[i, fo] <- sum(poisson()$dev.resids(dva$y, exp(eta_va), rep(1, length(va))))
+    }
+  }
+  expect_identical(pinned, 1L)
+  expect_equal(unname(as.matrix(fit$cv$fold)), dev_mat, tolerance = 1e-6)
+})

@@ -8,14 +8,14 @@ t_nominal(f, penalty = "none", weight = 1, base = NULL)
 }
 \arguments{
 \item{f}{factor, evaluated in \code{data}. Missing values become a
-\code{(missing)} level.}
+\code{(missing)} level, an ordinary level placed after the declared ones.}
 
 \item{penalty}{\code{"none"} in v0.1.0's unpenalised path.}
 
 \item{weight}{penalty multiplier for the term.}
 
-\item{base}{base level; the most-exposed level by default. It must have
-rows in the fit.}
+\item{base}{base level; the most-exposed level other than \code{(missing)} by
+default. It must have rows in the fit.}
 }
 \value{
 An \code{act_term} object for use inside \code{act_fit()} formulas.

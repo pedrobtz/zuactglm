@@ -129,10 +129,9 @@ act_fold_joins <- function(enc, mapped, tr, wk, fold) {
     moved <- which(to != seq_len(width))
     if (s$kind == "fused" && mapped[j]) {
       # δ of lev[i] is its step toward the base: held at zero when that
-      # step stays inside a joined group.
-      p <- match(s$base, s$levels)
-      q <- match(lev, s$levels)
-      nb <- s$levels[ifelse(q > p, q - 1L, q + 1L)]
+      # step stays inside a joined group. A fold whose training rows have
+      # no missing value so pins γ, and (missing) joins the base (D28, #41).
+      nb <- s$levels[act_fused_toward_base(s$levels, s$base)]
       pinned[cols[unname(join[lev]) == unname(join[nb])]] <- TRUE
     } else {
       pinned[cols[moved]] <- TRUE
@@ -166,13 +165,16 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
 
   keep <- enc$keep
   yk <- y[keep]; wk <- weights[keep]; ok <- offset[keep]
+  # The null fit behind the §6.4 weights and λ_max has the fixed terms in its
+  # offset, as every fit of the model does (#43).
+  ok_null <- ok + enc$fixed_offset
 
   # §6.4 (D10) standardisation: unit penalty weights from the null fit's
   # IRLS weights, computed once on the full data. Spline basis columns are
   # standardised by their weighted sd, stored in the structure so predict()
   # rebuilds the same basis.
   needs_scale <- any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), TRUE))
-  null <- act_null_fit(family, yk, wk, ok)
+  null <- act_null_fit(family, yk, wk, ok_null)
   scale <- if (needs_scale) act_scale_weights(enc, null$w, terms)
             else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])),
                       col_sd = NULL)
@@ -234,8 +236,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (s$kind == "fused" && s$monotone != "none") {
       below <- act_fused_below_base(s$levels, s$base)
       up <- if (s$monotone == "increasing") !below else below # δ >= 0 columns
-      lo[cols[up]] <- 0
-      hi[cols[!up]] <- 0
+      # γ of (missing) (up NA) has no monotone bound (D28, #41).
+      lo[cols[up %in% TRUE]] <- 0
+      hi[cols[up %in% FALSE]] <- 0
     }
     if (s$kind == "spline" && s$monotone == "increasing") lo[cols] <- 0
     if (s$kind == "spline" && s$monotone == "decreasing") hi[cols] <- 0
@@ -277,10 +280,12 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # rows (#39).
   run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NULL,
                        warm = FALSE, from = NULL) {
-    base_x <- ok_x + enc_x$fixed_offset
+    # The working response is taken net of the offset and the fixed terms
+    # alike, so the coefficients never absorb a fixed relativity (#43).
+    base_x <- as.double(ok_x + enc_x$fixed_offset)
     if (!is.null(fam_code)) {
       # The C kernels take doubles; an integer response converts exactly.
-      yk_x <- as.double(yk_x); wk_x <- as.double(wk_x); ok_x <- as.double(ok_x)
+      yk_x <- as.double(yk_x); wk_x <- as.double(wk_x)
     }
     la <- lam * lasso_unit; ri <- lam * ridge_unit
     qu <- if (is.null(quad_unit) || lam == 0) NULL else lam * quad_unit
@@ -331,9 +336,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
         if (is.null(fam_code)) {
           mu_eta <- if (mu_eta_is_mu) mu else family$mu.eta(eta)
           w <- wk_x * mu_eta^2 / family$variance(mu)
-          z <- eta + (yk_x - mu) / mu_eta - ok_x
+          z <- eta + (yk_x - mu) / mu_eta - base_x
         } else {
-          wz <- .Call(C_zag_family_wz, fam_code, yk_x, wk_x, ok_x, eta, mu, as.integer(threads))
+          wz <- .Call(C_zag_family_wz, fam_code, yk_x, wk_x, base_x, eta, mu, as.integer(threads))
           w <- wz[[1L]]; z <- wz[[2L]]
         }
         acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
@@ -433,7 +438,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.
   if (lambda == "cv" && is.null(group))
     abort_data("lambda = \"cv\" needs a group key")
-  lam_max <- act_lambda_max(enc, family, yk, wk, ok, unit_w, M, null = null,
+  lam_max <- act_lambda_max(enc, family, yk, wk, ok_null, unit_w, M, null = null,
                             batch_size = batch_size, threads = threads)
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
   path_dev <- numeric(nlambda); path_coef <- matrix(0, enc$k, nlambda)

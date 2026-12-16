@@ -16,14 +16,15 @@ act_parse_terms <- function(formula, env) {
   })
 }
 
-# A factor (with NAs) as one with an explicit "(missing)" level.
+# A factor (with NAs) as one with an explicit "(missing)" level, appended
+# after the declared levels, which keep their order, their unused members and
+# the ordered class (#41, D28).
 act_factor <- function(x, what) {
   if (is.character(x)) x <- factor(x)
   if (!is.factor(x)) abort_data(sprintf("%s must be a factor or character vector", what))
   if (anyNA(x)) {
-    x <- as.character(x)
+    levels(x) <- union(levels(x), "(missing)")
     x[is.na(x)] <- "(missing)"
-    x <- factor(x)
   }
   x
 }
@@ -81,21 +82,29 @@ act_level_weights <- function(f, levels, keep, weights) {
 
 # The base of a factor is its most-exposed level unless base = says otherwise,
 # and it must have rows (§6.3, #36). ex is act_level_weights() of the factor.
-act_base <- function(levels, ex, base, what) {
+# For a nominal or fused term (missing) is never the default base, and a
+# fused term cannot take it as its base, as it is off the chain (D28).
+act_base <- function(levels, ex, base, what, kind = "inter") {
   if (!is.null(base)) {
     if (!base %in% levels) abort_data("base level is not a level of the factor")
+    if (kind == "fused" && base == "(missing)")
+      abort_data(sprintf("the base of %s cannot be (missing), which is off its chain", what))
     if (ex$n[match(base, levels)] == 0L)
       abort_data(sprintf("the base level %s of %s has no rows", base, what))
     return(base)
   }
-  levels[which.max(ex$w)]
+  w <- ex$w
+  if (kind != "inter") w[levels == "(missing)"] <- -Inf
+  levels[which.max(w)]
 }
 
 # Where each declared level is estimated (D25, #36), as a map from level to
 # level: a level with rows is its own. An empty nominal level joins the base.
 # A maximal run of empty fused levels joins one neighbour: the more exposed
 # of the nearest levels with rows on either side of the run, the one toward
-# the base on a tie, or the only neighbour at an end of the order.
+# the base on a tie, or the only neighbour at an end of the order. The runs
+# are taken on the chain alone: a fused term's (missing) is off it, and joins
+# the base when empty (D28, #41).
 act_join_levels <- function(kind, levels, base, ex) {
   join <- stats::setNames(levels, levels)
   empty <- ex$n == 0L
@@ -104,7 +113,13 @@ act_join_levels <- function(kind, levels, base, ex) {
     join[empty] <- base
     return(join)
   }
-  p <- match(base, levels)
+  miss <- levels == "(missing)"
+  join[miss & empty] <- base
+  chain <- which(!miss)
+  lv <- levels[chain]
+  empty <- empty[chain]
+  w <- ex$w[chain]
+  p <- match(base, lv)
   runs <- rle(empty)
   ends <- cumsum(runs$lengths)
   starts <- ends - runs$lengths + 1L
@@ -112,13 +127,13 @@ act_join_levels <- function(kind, levels, base, ex) {
     i <- starts[r]
     j <- ends[r]
     below <- if (i > 1L) i - 1L else NA_integer_
-    above <- if (j < length(levels)) j + 1L else NA_integer_
+    above <- if (j < length(lv)) j + 1L else NA_integer_
     to <- if (is.na(below)) above
           else if (is.na(above)) below
-          else if (ex$w[below] > ex$w[above]) below
-          else if (ex$w[above] > ex$w[below]) above
+          else if (w[below] > w[above]) below
+          else if (w[above] > w[below]) above
           else if (p < i) below else above
-    join[i:j] <- levels[to]
+    join[chain[i:j]] <- lv[to]
   }
   join
 }
@@ -179,7 +194,8 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
   fixed_offset <- rep(0, sum(keep))
   for (i in seq_along(terms)) {
     tm <- terms[[i]]
-    if (!tm$penalty %in% c("none", "lasso", "ridge"))
+    # A fixed term has no penalty: it is estimated by no one (#43).
+    if (tm$kind != "fixed" && !tm$penalty %in% c("none", "lasso", "ridge"))
       abort_data("penalty must be \"none\", \"lasso\" or \"ridge\"")
     st <- if (is.null(structure)) NULL else structure[[i]]
     if (tm$kind == "linear") {
@@ -215,7 +231,7 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
         what <- sprintf("the %s term %s", tm$kind, deparse(tm$f))
         ex <- act_level_weights(f, levels, keep, weights)
         if (sum(ex$n > 0L) < 2L) abort_data(sprintf("%s has fewer than two levels with rows", what))
-        base <- act_base(levels, ex, tm$base, what)
+        base <- act_base(levels, ex, tm$base, what, tm$kind)
         join <- act_join_levels(tm$kind, levels, base, ex)
       } else {
         base <- st$base
@@ -301,11 +317,18 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
         levels_f = lf, levels_g = lg, base_f = bf, base_g = bg, cells = cells,
         codes = as.integer(codes), penalty = tm$penalty, weight = tm$weight)
     } else if (tm$kind == "fixed") {
+      # The relativities enter as an offset of their logs (§4.2, §5.1, #43);
+      # a missing value is the (missing) level and needs its own relativity.
       f <- act_factor(eval(tm$f, data, env), "a fixed term")
       rel <- tm$relativities
-      if (is.null(names(rel)) || !all(levels(f) %in% names(rel)))
-        abort_data("t_fixed() relativities must be named by every level of the factor")
-      fixed_offset <- fixed_offset + log(rel[as.character(f[keep])])
+      if (!is.numeric(rel) || is.null(names(rel)) || !all(levels(f) %in% names(rel)))
+        abort_data(sprintf("t_fixed() relativities must be named by every level of %s",
+                           deparse(tm$f)))
+      rel <- rel[levels(f)]
+      if (any(!is.finite(rel) | rel <= 0))
+        abort_data(sprintf("t_fixed() relativities of %s must be positive and finite",
+                           deparse(tm$f)))
+      fixed_offset <- fixed_offset + unname(log(rel)[as.integer(f)[keep]])
     }
   }
 
@@ -394,10 +417,9 @@ act_scale_weights <- function(enc, w_null, terms) {
         unit[[j]] <- sqrt(pmax(pi[as.character(seq_along(lev))] *
                                  (1 - pi[as.character(seq_along(lev))]), 0))
       } else {
-        # δ_i between lev[i] and its neighbour toward the base, in level order.
-        p <- match(s$base, s$levels)
-        q <- match(lev, s$levels)
-        prev <- s$levels[ifelse(q > p, q - 1L, q + 1L)]
+        # δ_i between lev[i] and its neighbour toward the base, in level order;
+        # (missing), off the chain, has the base as its neighbour (D28).
+        prev <- s$levels[act_fused_toward_base(s$levels, s$base)]
         pi_prev <- ifelse(prev == s$base, pi["0"], pi[as.character(match(prev, lev))])
         unit[[j]] <- sqrt(pi_prev + pi[as.character(seq_along(lev))])
       }
@@ -419,25 +441,44 @@ act_scale_weights <- function(enc, w_null, terms) {
   list(unit = unit, col_sd = col_sd)
 }
 
+# For each non-base level of a fused term, the position of its neighbour
+# toward the base: the next level along the chain, or for (missing), which is
+# off the chain and always last, the base itself (D28, #41).
+act_fused_toward_base <- function(levels, base) {
+  p <- match(base, levels)
+  q <- setdiff(seq_along(levels), p)
+  nb <- ifelse(q > p, q - 1L, q + 1L)
+  nb[levels[q] == "(missing)"] <- p
+  nb
+}
+
 # Fused δ coding (D13) for one term: β of a non-base level is the sum of the
 # δ on the path from the base to it in level order, so each δ is the
 # difference between two adjacent levels whatever the base's position (#24).
+# (missing) is a tree edge from the base: its δ is γ = β(missing) - β(base),
+# and no band's path runs through it (D28, #41).
 # Rows are β, columns δ, both over the non-base levels in level order.
 act_fused_block <- function(levels, base) {
   p <- match(base, levels)
   pos <- setdiff(seq_along(levels), p)
+  miss <- levels[pos] == "(missing)"
   B <- matrix(0L, length(pos), length(pos))
   for (i in seq_along(pos)) {
     q <- pos[i]
-    B[i, if (q > p) pos > p & pos <= q else pos < p & pos >= q] <- 1L
+    if (miss[i]) B[i, i] <- 1L
+    else B[i, !miss & (if (q > p) pos > p & pos <= q else pos < p & pos >= q)] <- 1L
   }
   B
 }
 
 # TRUE for the δ columns of a fused term that lie below the base in level
 # order; there δ = β(level) - β(next level up), so a monotone bound flips.
+# NA for (missing), whose γ has no monotone bound (D28, #41).
 act_fused_below_base <- function(levels, base) {
-  setdiff(seq_along(levels), match(base, levels)) < match(base, levels)
+  q <- setdiff(seq_along(levels), match(base, levels))
+  below <- q < match(base, levels)
+  below[levels[q] == "(missing)"] <- NA
+  below
 }
 
 # The split-coding map (D13): block-diagonal, one block per mapped term
@@ -467,6 +508,12 @@ act_map_matrix <- function(enc, mapped) {
 #' levels with equal coefficients; `type` says how a level relates to its
 #' neighbour toward the base (`"base"` for the base itself).
 #'
+#' A missing value is the level `(missing)`, the last row. It is not on the
+#' chain of adjacent levels (D28): its step is the difference from the base,
+#' which no monotone bound holds. With that step at zero it is in the base's
+#' group, so a group is then not only a run of adjacent levels; otherwise
+#' it is a group of its own, numbered after the runs.
+#'
 #' A declared level with no rows in the fit has `empty = TRUE` and the
 #' coefficient and group of the level it joined (see [act_fit()]); the step
 #' that joins it is typed `"empty"`, as the data, not the penalty, put the
@@ -493,14 +540,20 @@ act_groups <- function(fit) {
       beta_lev <- vapply(est, function(lv)
         if (lv == st$base) 0 else coef[[paste0(deparse(tm$f), " ", lv)]], numeric(1))
       tol <- 1e-8
-      grp <- cumsum(c(1L, as.integer(abs(diff(beta_lev)) > tol)))
+      # (missing) is off the chain (D28, #41): the runs are the bands', and
+      # (missing) is in the base's group when γ is zero, else its own.
+      miss <- st$levels == "(missing)"
+      grp <- integer(length(st$levels))
+      grp[!miss] <- cumsum(c(1L, as.integer(abs(diff(beta_lev[!miss])) > tol)))
       p <- match(st$base, st$levels)
-      q <- seq_along(st$levels)
-      nb <- ifelse(q > p, q - 1L, q + 1L)
-      nb[p] <- p
+      if (any(miss))
+        grp[miss] <- if (abs(beta_lev[miss]) <= tol) grp[p] else max(grp[!miss]) + 1L
+      nb <- seq_along(st$levels)
+      nb[-p] <- act_fused_toward_base(st$levels, st$base)
       tied <- abs(beta_lev - beta_lev[nb]) <= tol
+      # γ has no monotone bound, so a zero γ is the lasso's.
       type <- ifelse(tied,
-                     if (tm$monotone == "none") "lasso" else "constraint",
+                     ifelse(tm$monotone == "none" | miss, "lasso", "constraint"),
                      "free")
       type[est == est[nb]] <- "empty" # held together by the empty-level rule
       type[p] <- "base"
@@ -543,6 +596,13 @@ act_groups <- function(fit) {
 #' level with rows that has none in a fold's training rows joins by the same
 #' rule in that fold; a fold whose training rows lack a term's base is
 #' refused.
+#'
+#' A missing value in a factor is a level of its own, `(missing)`, added
+#' after the declared levels, which keep their order and include those
+#' with no rows (§6.7). In a [t_fused()] term it is off the chain of
+#' adjacent levels (D28): it joins the base, never a neighbouring band, when
+#' its step is zero, when it has no kept rows, or in a cross-validation fold
+#' whose training rows have no missing value.
 #'
 #' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
 #' IRLS steps (`maxit`), coordinate-descent sweeps per inner step
@@ -653,7 +713,10 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
       f <- act_engine(terms, act_tweedie(p), y, data, offset, weights, env,
                       lambda = 0, max_coef = max_coef, maxit = maxit, tol = tol,
                       inner_maxit = inner_maxit, inner_tol = inner_tol)
-      mu <- f$family$linkinv(stats::predict(f, data, type = "link") + offset)
+      # The fit's own means: its terms, the fixed ones included, and the
+      # offset (#43).
+      enc <- act_encode(f$terms, f$structure, data, env, rep(0, n), rep(1, n))
+      mu <- f$family$linkinv(act_eta(enc, f$coefficients, rep(0, n)) + offset)
       act_tweedie_profile_ll(y, mu, p, weights)
     }, numeric(1))
     best <- grid[which.max(lls)]

@@ -112,6 +112,13 @@ level with rows that has none in a fold's training rows joins by the same
 rule in that fold; a fold whose training rows lack a term's base is
 refused.
 
+A missing value in a factor is a level of its own, \code{(missing)}, added
+after the declared levels, which keep their order and include those
+with no rows (§6.7). In a \code{\link[=t_fused]{t_fused()}} term it is off the chain of
+adjacent levels (D28): it joins the base, never a neighbouring band, when
+its step is zero, when it has no kept rows, or in a cross-validation fold
+whose training rows have no missing value.
+
 Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
 IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step
 (\code{inner_maxit}), and the line search when no step lowers the penalised
