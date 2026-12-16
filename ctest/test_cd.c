@@ -117,17 +117,21 @@ struct problem { double g[K], la[K], ri[K], lo[K], hi[K]; };
 /* One NaN past each input, so a read past k poisons the result. */
 static const double h[K * K + 1] = {4, 1, 0.5, 1, 3, -1, 0.5, -1, 2, NAN};
 
-/* Inputs are copied with a NaN past their end and the outputs carry a
- * guard cell that must survive, so a loop that runs past k is caught. */
+/* Inputs are copied with a cell past their end and the outputs carry a
+ * guard cell that must survive, so a loop that runs past k is caught: a
+ * NaN after g, and after the weights and bounds the values of a free,
+ * unpenalised coordinate, so that a residual read past k is finite and
+ * large (fmax() would drop a NaN). */
 static int run(const struct problem *p, const double *start, size_t maxit,
                double *beta, size_t *sweeps, int *converged, double *kkt)
 {
     const double guard = 12345;
     double r[K + 1], b[K + 1], in[5][K + 1];
     const double *from[5] = {p->g, p->la, p->ri, p->lo, p->hi};
+    const double past[5] = {NAN, 0, 0, -INFINITY, INFINITY};
     for (size_t i = 0; i < 5; ++i) {
         memcpy(in[i], from[i], K * sizeof(double));
-        in[i][K] = NAN;
+        in[i][K] = past[i];
     }
     if (start) memcpy(b, start, K * sizeof(double));
     else memset(b, 0, K * sizeof(double));
