@@ -69,6 +69,8 @@ test_that("Gini matches a literal hand-computed value", {
                sum(abs(outer(mu, mu, "-"))) / (2 * sum(w)^2 * (sum(w * mu) / sum(w))),
                tolerance = 1e-12)
   expect_equal(act_gini(fit, d), direct_gini(mu * w, w), tolerance = 1e-12)
+  expect_equal(unname(mu), c(1, 2, 3, 4), tolerance = 1e-10)
+  expect_equal(act_gini(fit, d), 0.25, tolerance = 1e-10) # the literal value
 })
 
 test_that("lift arguments are validated", {

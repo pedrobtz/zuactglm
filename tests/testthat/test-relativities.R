@@ -107,7 +107,8 @@ test_that("only interval = \"refit\" is accepted in v0.1.0 (D15)", {
   d <- pricing_fixture()
   fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
                  weights = exposure, data = d, lambda = 0.05)
-  expect_error(act_relativities(fit, "a", interval = "bootstrap"))
+  expect_error(act_relativities(fit, "a", interval = "bootstrap"),
+               class = "zuactglm_error_data")
 })
 
 test_that("non-factor terms and unknown terms are refused", {

@@ -31,7 +31,8 @@ act_term_var <- function(fit, i) {
 #'   `merged_with_base`.
 #' @export
 act_relativities <- function(fit, term, interval = "refit") {
-  interval <- match.arg(interval)
+  if (!identical(interval, "refit"))
+    abort_data("interval must be \"refit\", the only value in v0.1.0 (D15)")
   if (!inherits(fit, "act_fit")) abort_data("act_relativities() needs an act_fit object")
   vars <- vapply(seq_along(fit$terms), function(i) act_term_var(fit, i), character(1))
   if (is.character(term) && length(term) == 1L) {
