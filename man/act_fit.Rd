@@ -66,7 +66,14 @@ counted after empty levels are removed; a larger model is refused with
 
 \item{lambda}{penalty level, one finite number >= 0; 0 (default) is the
 unpenalised fit, \code{"path"} fits the whole λ path, \code{"cv"} selects λ by
-grouped cross-validation (needs \code{group}).}
+grouped cross-validation (needs \code{group}). The path starts at λ_max, the
+smallest λ at which every lasso coefficient is zero: the largest
+gradient over the lasso coordinates, each divided by its multiplier
+(see \code{scale}), at the fit with those coordinates at zero and every
+other term fitted, an unpenalised term (or one of weight 0) freely, as
+\code{glmnet} fits its \code{penalty.factor = 0} columns, and a ridge term (a
+\code{\link[=t_spline]{t_spline()}} by default) under its ridge at λ_max itself, which a short
+search finds. A search that does not end is \code{zuactglm_error_converge}.}
 
 \item{maxit}{maximum IRLS iterations, a whole number >= 1;
 non-convergence is \code{zuactglm_error_converge}.}

@@ -61,6 +61,38 @@ cat(sprintf("path over %d lambdas: max relative coefficient difference %.3g\n",
 if (rel_path > 1e-6)
   stop(sprintf("path differs from glmnet by %.3g", rel_path))
 
+# An unpenalised column (penalty.factor = 0) is in the null fit that λ_max is
+# taken at, by glmnet's rule and zuactglm's (D44, #122); x3 is correlated
+# with it, so the intercept-only gradient would differ. glmnet rescales
+# penalty.factor to sum to the number of columns, c(0, 1, 1) to
+# c(0, 1.5, 1.5), so λ_ours = 1.5 n λ_glmnet. The family object poisson()
+# makes glmnet fit the unpenalised column with glm() before the path; its
+# built-in "poisson" fits it more loosely, which moves its λ_max by 5e-7,
+# and its path needs thresh = 1e-16 to agree to 1e-8.
+d$x3u <- 0.7 * d$x1 + 0.5 * d$x3
+Xu <- cbind(d$x1, d$x2, d$x3u)
+unpen_form <- y ~ t_linear(x1) + t_linear(x2, penalty = "lasso") + t_linear(x3u, penalty = "lasso")
+pu <- act_path(act_fit(unpen_form, family = poisson(), offset = log(exposure), data = d,
+                       lambda = "path", nlambda = 30L, scale = FALSE))
+own_u <- glmnet::glmnet(Xu, d$y, family = poisson(), offset = log(d$exposure),
+                        penalty.factor = c(0, 1, 1), standardize = FALSE)
+rel_max_u <- abs(pu$lambda[1] - 1.5 * n * own_u$lambda[1]) / pu$lambda[1]
+cat(sprintf("penalty.factor 0: lambda_max %.8g, glmnet's %.8g: relative difference %.3g\n",
+            pu$lambda[1], 1.5 * n * own_u$lambda[1], rel_max_u))
+if (rel_max_u > 1e-8)
+  stop(sprintf("lambda_max with an unpenalised column differs from glmnet's by %.3g", rel_max_u))
+ref_u <- glmnet::glmnet(Xu, d$y, family = "poisson", offset = log(d$exposure),
+                        penalty.factor = c(0, 1, 1), lambda = pu$lambda / (1.5 * n),
+                        standardize = FALSE, intercept = TRUE, maxit = 100000, thresh = 1e-16)
+coef_u <- as.matrix(coef(ref_u))
+rel_path_u <- max(abs(pu$coefficients - coef_u) / pmax(1, abs(coef_u)))
+cat(sprintf("penalty.factor 0: path over %d lambdas, max relative coefficient difference %.3g\n",
+            length(pu$lambda), rel_path_u))
+if (rel_path_u > 1e-6)
+  stop(sprintf("path with an unpenalised column differs from glmnet by %.3g", rel_path_u))
+if (max(abs(pu$coefficients[c("x2", "x3u"), 1])) > 1e-10)
+  stop("a lasso coefficient is not zero at lambda_max")
+
 # A ridge on every linear term against glmnet alpha = 0, standardize = TRUE
 # (#121): zuactglm's ridge multiplier is λ·weight·u², u the column's sd under
 # the null fit's IRLS weights (§6.4, D19), and glmnet's is n·λ_glmnet·sd², its

@@ -26,7 +26,9 @@ Initial release.
   thin; `act_fit(scale = FALSE)` penalises the coefficients as they are,
   as `standardize = FALSE` does.
 * `lambda` can be a single value, `"path"` (a warm-started path from the
-  smallest λ that zeroes every penalised coefficient) or `"cv"` (grouped
+  smallest λ that zeroes every lasso coefficient, with the unpenalised terms
+  fitted, as `glmnet` fits its unpenalised columns, and the ridge terms
+  under their ridge at that λ) or `"cv"` (grouped
   cross-validation with `act_folds()`, by the minimum or one-standard-error
   rule; a group key that leaves a fold empty is refused). A fit's `deviance`
   is the model's deviance and its `objective` the penalised objective it

@@ -915,7 +915,14 @@ act_term_groups <- function(tm, st, coef) {
 #'   `zuactglm_error_size` before any allocation.
 #' @param lambda penalty level, one finite number >= 0; 0 (default) is the
 #'   unpenalised fit, `"path"` fits the whole λ path, `"cv"` selects λ by
-#'   grouped cross-validation (needs `group`).
+#'   grouped cross-validation (needs `group`). The path starts at λ_max, the
+#'   smallest λ at which every lasso coefficient is zero: the largest
+#'   gradient over the lasso coordinates, each divided by its multiplier
+#'   (see `scale`), at the fit with those coordinates at zero and every
+#'   other term fitted, an unpenalised term (or one of weight 0) freely, as
+#'   `glmnet` fits its `penalty.factor = 0` columns, and a ridge term (a
+#'   [t_spline()] by default) under its ridge at λ_max itself, which a short
+#'   search finds. A search that does not end is `zuactglm_error_converge`.
 #' @param maxit maximum IRLS iterations, a whole number >= 1;
 #'   non-convergence is `zuactglm_error_converge`.
 #' @param tol relative deviance change for convergence, a number > 0.

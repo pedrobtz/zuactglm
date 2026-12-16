@@ -403,7 +403,12 @@ so rescaling a linear variable changes nothing and a thin level is not
 shrunk harder for being thin (D19, #121). λ_max = max |g_j| / (v_j w_j) over the lasso
 coordinates, v_j the `weight =` of the coordinate's term, so that every
 lasso coordinate is zero at λ_max whatever the term weights; a weight of 0
-leaves a term unpenalised and out of the maximum (2026-12-16, #77).
+leaves a term unpenalised and out of the maximum (2026-12-16, #77). g is
+the deviance gradient at the restricted fit, not at the intercept alone:
+the lasso coordinates at 0, the unpenalised terms fitted, as `glmnet`
+fits its `penalty.factor = 0` columns, and the ridge terms fitted under
+their ridge at λ_max itself, so λ_max is the root of λ = max |g_j(λ)| /
+(v_j w_j) (D44, #122). The w_j stay the intercept-only fit's.
 The weights are computed once on the full data and held fixed across
 folds; they use no response, so nothing leaks. `act_fit(scale = FALSE)`
 gives unit weights instead: every w_j is 1, so the lasso multiplier is
@@ -420,8 +425,8 @@ had the 1 % level enter first in 2 % of replicates with unit weights and
 
 ### 6.5 Selection and refit
 
-- **λ path.** From the smallest λ at which every penalised coefficient
-  is zero, down a log grid. Warm starts along the path.
+- **λ path.** From the smallest λ at which every lasso coefficient
+  is zero (§6.4, D44), down a log grid. Warm starts along the path.
 - **Folds by group.** All rows of a policy land in one fold, so renewals
   do not leak between training and validation. The fold is a hash of
   the group key, so it does not depend on row order or on a seed.
@@ -667,7 +672,7 @@ Marked **(M)** when the maintainer decided it in the conversation and
   Gaussian, where the null fit's IRLS weights are constant and so w_j is
   `glmnet`'s sd; `glmnet`'s gaussian family divides its ridge λ by the
   response's sd, so that comparison scales the response to sd 1.
-- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61). Amended 2026-12-16 (#77): λ_max divides by each coordinate's whole lasso multiplier, the term's weight times w_j (§6.4); w_j alone was right only at weight 1, and a weight of 0.25 left two coefficients non-zero at "λ_max".
+- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61). Amended 2026-12-16 (#77): λ_max divides by each coordinate's whole lasso multiplier, the term's weight times w_j (§6.4); w_j alone was right only at weight 1, and a weight of 0.25 left two coefficients non-zero at "λ_max". Amended 2026-12-16 (#122): the gradient is taken at the fit of the intercept, the unpenalised terms and the ridge terms, not at the intercept-only fit (D44).
 - **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
   (data frames rbind-ed, zuarrow stream handles converted with
   `zuarrow::arrow_to_r`) and run through the same engine as in-memory data —
@@ -1155,6 +1160,48 @@ Marked **(M)** when the maintainer decided it in the conversation and
   coordinate, but the ridge scaling had to be right first (#121), and a
   ridge on fused steps δ and a lasso on a spline are undefined. Reason:
   §2, §5.1 and §6.4 promised all three and the code had none of them.
+
+- **D44 (C, 2026-12-16).** λ_max's null fit (#122, amends D20). λ_max is
+  max |g_j| / m_j over the lasso coordinates, m_j their multiplier (the
+  term's weight times w_j), with g the gradient of deviance / 2 at the
+  restricted fit: every lasso coordinate of positive weight held at 0 and
+  every other coordinate fitted, by the engine's own IRLS with those
+  coordinates pinned and their bounds kept, and g recomputed by one more
+  pass at the converged coefficients. An unpenalised term, a term of weight
+  0 included, is fitted freely, which is `glmnet`'s rule for
+  `penalty.factor = 0`. A ridge term, and a spline under its default ridge,
+  is fitted under its ridge at λ itself, so g depends on λ and λ_max is
+  the root of φ(λ) = max |g_j(λ)| / m_j − λ. The search starts at the
+  intercept-only gradient's λ, takes one fixed-point step λ = max |g_j(λ)| /
+  m_j from it, doubles or halves until φ changes sign, and closes the
+  bracket by regula falsi in its Illinois form to 1e-10 relative, the upper
+  end returned, where φ ≤ 0, so every lasso coordinate is zero at λ_max
+  (about a dozen restricted fits, warm-started; one fit without a ridge
+  term, none beyond the null fit when only the intercept is free). It never
+  fits at λ = 0: a ridge level without claims has no finite unpenalised
+  fit, and a search started there failed at `maxit = 15` where every fit of
+  the path converges. A search that brackets no root or does not close in
+  200 steps is `zuactglm_error_converge` (D12);
+  no data is known to reach either, since the gradient stays bounded as λ
+  grows (the ridge terms tend to their null space) and the Illinois steps
+  close any bracket of a continuous φ.
+  The §6.4 weights stay the intercept-only fit's (D19). Reason: the
+  intercept-only gradient put λ_max above the true one when an unpenalised
+  term carried signal, by a factor of 11 in the test's data, wasting
+  the path's first points and measuring `lambda.min.ratio` from the wrong
+  reference, and it moved λ_max either way when a ridge term did. Holding
+  the ridge terms at 0 or fitting them unpenalised is simpler, but neither
+  is the smallest λ that zeroes every lasso coordinate (each off by more
+  than 1e-3 relative in the test), and since every `t_spline()` has a ridge
+  by default that would be most pricing models. Oracles: λ_max against the
+  gradient at `glm()` on the unpenalised terms (linear, nominal, a spline
+  basis, a weight-0 lasso term), to 1e-8; with a ridge linear term and a
+  ridge spline, λ_max against the gradient at the fit without the lasso
+  terms at λ_max, scaled and unscaled; every lasso coefficient zero at
+  λ_max and one non-zero at λ_max (1 − 1e-6); a ridge level without claims
+  at `maxit = 15`; `glmnet` with
+  `penalty.factor = 0` on one column in tools/compare/glmnet.R, λ_max to
+  1e-8 and the path to 1e-6.
 
 ## 14. Later versions, in the order they are expected
 

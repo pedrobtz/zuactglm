@@ -75,32 +75,6 @@ act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
        alpha = alpha)
 }
 
-# λ_max = max |g_j| / m_j over lasso coordinates, g the deviance gradient at
-# the null fit (canonical link: X' diag(weights) (y - mu)) and m_j the
-# coordinate's lasso multiplier, its term's weight times its §6.4 weight
-# w_j, so that every lasso coordinate is zero at λ_max whatever the term
-# weights (#77); a coordinate whose multiplier is 0 (a term weight of 0) is
-# not penalised and is left out. null is act_null_fit() of the same rows;
-# batch_size and threads are the fit's, which leave the equations unchanged
-# to the bit (D6, D7).
-act_lambda_max <- function(enc, family, yk, wk, ok, lasso_unit, M = NULL,
-                           null = act_null_fit(family, yk, wk, ok),
-                           batch_size = 4096L, threads = 1L) {
-  # Gradient of the smooth objective at the intercept-only fit:
-  # H beta_null - rhs with beta_null = (alpha, 0, ...).
-  w <- null$w
-  z <- null$eta + (yk - null$mu) / family$mu.eta(null$eta) - ok
-  acc <- accumulate_rows(enc, w, z, batch_size, threads)
-  beta_null <- c(null$alpha, rep(0, enc$k - 1L))
-  g <- as.vector(acc$hessian %*% beta_null - acc$rhs)
-  # The penalty is on the solver coefficients δ = M^-1 β, whose gradient is
-  # M'g (#35).
-  if (!is.null(M)) g <- as.vector(crossprod(M, g))
-  pen <- which(enc$lasso_mask & lasso_unit > 0)
-  if (!length(pen)) abort_data("the lambda path needs at least one lasso term with a positive weight")
-  max(abs(g[pen]) / lasso_unit[pen])
-}
-
 # A column of the design that is zero on every kept row has no rows to
 # estimate its coefficient from: a linear term whose values are all 0, or a
 # spline basis column whose span holds no value (user knots). Like a factor
@@ -330,6 +304,23 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       (is.null(family$validmu) || isTRUE(family$validmu(mu)))
   }
   beta_in <- function(b) if (use_map) as.vector(solve(M, b)) else as.numeric(b)
+  # The IRLS quadratic at eta and mu, in the solver's space: its Hessian H and
+  # right-hand side g, so that H c - g is the gradient of deviance / 2 at the
+  # coefficients c of eta. One pass over the rows.
+  irls_quadratic <- function(enc_x, yk_x, wk_x, base_x, eta, mu) {
+    if (is.null(fam_code)) {
+      mu_eta <- if (mu_eta_is_mu) mu else family$mu.eta(eta)
+      w <- wk_x * mu_eta^2 / family$variance(mu)
+      z <- eta + (yk_x - mu) / mu_eta - base_x
+    } else {
+      wz <- .Call(C_zag_family_wz, fam_code, yk_x, wk_x, base_x, eta, mu, as.integer(threads))
+      w <- wz[[1L]]; z <- wz[[2L]]
+    }
+    acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
+    if (!use_map) return(list(H = acc$hessian, g = acc$rhs))
+    mq <- .Call(C_zag_map_quadratic, M, acc$hessian, acc$rhs)
+    list(H = mq[[1L]], g = mq[[2L]])
+  }
 
   # One IRLS fit at a given λ in solver space, from beta_start.
   # pinned (CV folds only) marks solver coordinates held at zero: the joins
@@ -396,21 +387,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       } else {
         # eta and mu are the current coefficients' (the line search's last
         # trial, or the start's), so no pass over the rows is repeated.
-        if (is.null(fam_code)) {
-          mu_eta <- if (mu_eta_is_mu) mu else family$mu.eta(eta)
-          w <- wk_x * mu_eta^2 / family$variance(mu)
-          z <- eta + (yk_x - mu) / mu_eta - base_x
-        } else {
-          wz <- .Call(C_zag_family_wz, fam_code, yk_x, wk_x, base_x, eta, mu, as.integer(threads))
-          w <- wz[[1L]]; z <- wz[[2L]]
-        }
-        acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
-        if (use_map) {
-          mq <- .Call(C_zag_map_quadratic, M, acc$hessian, acc$rhs)
-          H <- mq[[1L]]; g <- mq[[2L]]
-        } else {
-          H <- acc$hessian; g <- acc$rhs
-        }
+        q <- irls_quadratic(enc_x, yk_x, wk_x, base_x, eta, mu)
+        H <- q$H; g <- q$g
       }
       if (is.null(pinned) && !use_map && lam == 0 && all(is.infinite(lo)) &&
           all(is.infinite(hi))) {
@@ -507,6 +485,88 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
               class = "act_fit")
   }
 
+  # λ_max (D44, #122): the smallest λ at which every lasso coordinate is
+  # zero, max |g_j| / m_j over the lasso coordinates, m_j their multiplier,
+  # the term's weight times w_j (#77), and g the gradient of deviance / 2 at
+  # the restricted fit: the lasso coordinates held at 0 and every other one
+  # fitted, the unpenalised terms freely, as glmnet fits its
+  # penalty.factor = 0 columns, and the ridge terms (a spline's default ridge
+  # included) under their ridge at λ itself. The §6.4 weights stay those of
+  # the intercept-only fit.
+  lambda_max <- function() {
+    pen <- lasso_mask & lasso_unit > 0
+    if (!any(pen)) abort_data("the lambda path needs at least one lasso term with a positive weight")
+    y0 <- yk; w0 <- wk
+    if (!is.null(fam_code)) { y0 <- as.double(y0); w0 <- as.double(w0) }
+    base0 <- as.double(ok + enc$fixed_offset)
+    grad_max <- function(eta, mu, c) {
+      q <- irls_quadratic(enc, y0, w0, base0, eta, mu)
+      g <- .Call(C_zag_matvec, q$H, as.double(c)) - q$g
+      max(abs(g[pen]) / lasso_unit[pen])
+    }
+    # Only the intercept free: the restricted fit is the null fit.
+    if (all(pen[-1L])) return(grad_max(null$eta, null$mu, c(null$alpha, rep(0, enc$k - 1L))))
+    # Each restricted fit starts from the last one's coefficients.
+    last <- NULL
+    h <- function(lam) {
+      res <- run_irls(enc, yk, wk, ok, lam, if (is.null(last)) rep(0, enc$k) else last,
+                      pinned = pen, warm = !is.null(last))
+      last <<- res$beta
+      grad_max(res$eta, res$mu, res$beta)
+    }
+    if (!any(ridge_unit[!pen] > 0) && (is.null(quad_unit) || !any(quad_unit != 0))) return(h(0))
+    # With a ridge term h depends on λ, and λ_max is the root of
+    # φ(λ) = h(λ) - λ, positive below it and not above it. The search starts
+    # at the intercept-only gradient's λ, takes one fixed-point step λ = h(λ)
+    # from it, then doubles or halves until φ changes sign, and closes the
+    # bracket by regula falsi in its Illinois form, to 1e-10 relative. It
+    # never fits at λ = 0, where a ridge term with a level that has no claims
+    # has no finite fit. The upper end is returned, where φ ≤ 0: every lasso
+    # coordinate is zero there. h stays bounded as λ grows, the ridge terms
+    # tending to their null space, so the loop limits guard against a failure
+    # no data is known to reach.
+    phi <- function(lam) h(lam) - lam
+    b <- grad_max(null$eta, null$mu, c(null$alpha, rep(0, enc$k - 1L)))
+    if (!(b > 0)) b <- 1 # no gradient at the intercept-only fit: any start serves
+    fb <- phi(b)
+    if (fb > 0) {
+      a <- b; fa <- fb
+      b <- a + fa; fb <- phi(b)
+      for (i in seq_len(64L)) {
+        if (fb <= 0) break
+        a <- b; fa <- fb; b <- 2 * b; fb <- phi(b)
+      }
+      if (fb > 0) abort_converge("no lambda that zeroes every lasso coefficient was found")
+    } else {
+      a <- b + fb # h(b)
+      if (!(a > 0 && a < b)) a <- b / 2
+      fa <- phi(a)
+      for (i in seq_len(64L)) {
+        if (fa > 0) break
+        b <- a; fb <- fa; a <- a / 2; fa <- phi(a)
+      }
+      # Every λ tried zeroes the lasso coordinates: λ_max is below them all.
+      if (fa <= 0) return(b)
+    }
+    side <- 0L
+    for (i in seq_len(200L)) {
+      if (b - a <= 1e-10 * b) return(b)
+      c <- (a * fb - b * fa) / (fb - fa)
+      if (!isTRUE(c > a && c < b)) c <- (a + b) / 2
+      fc <- h(c) - c
+      if (fc > 0) {
+        a <- c; fa <- fc
+        if (side == -1L) fb <- fb / 2
+        side <- -1L
+      } else {
+        b <- c; fb <- fc
+        if (side == 1L) fa <- fa / 2
+        side <- 1L
+      }
+    }
+    abort_converge("the search for lambda_max did not converge in 200 steps")
+  }
+
   if (is.numeric(lambda)) {
     beta_start <- if (is.null(start)) rep(0, enc$k) else {
       if (length(start) != enc$k) abort_data("start must have one value per coefficient")
@@ -519,8 +579,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.
   if (lambda == "cv" && is.null(group))
     abort_data("lambda = \"cv\" needs a group key")
-  lam_max <- act_lambda_max(enc, family, yk, wk, ok_null, lasso_unit, M, null = null,
-                            batch_size = batch_size, threads = threads)
+  lam_max <- lambda_max()
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
   path_dev <- numeric(nlambda); path_obj <- numeric(nlambda)
   path_coef <- matrix(0, enc$k, nlambda)

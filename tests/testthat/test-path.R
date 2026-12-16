@@ -303,12 +303,173 @@ test_that("λ_max divides each gradient by its coordinate's full lasso multiplie
     expect_true(any(abs(below$coefficients[-1]) > 1e-6), label = lab)
   }
   # A term weight of 0 leaves the term unpenalised, so λ_max is the other
-  # term's, and a path whose lasso terms all have weight 0 is refused.
+  # term's, taken at the fit with the unpenalised term in it (#122), and a
+  # path whose lasso terms all have weight 0 is refused.
   p0 <- act_fit(y ~ t_nominal(f, penalty = "lasso", weight = 0) +
                   t_linear(x, penalty = "lasso"), poisson(), data = d,
                 lambda = "path", nlambda = 3L)
-  expect_equal(act_path(p0)$lambda[1], abs(g_x) / sd_x, tolerance = 1e-8)
+  g1 <- glm(y ~ f, family = poisson(), data = d, control = glm.control(epsilon = 1e-14))
+  expect_equal(act_path(p0)$lambda[1], abs(sum(d$x * (d$y - fitted(g1)))) / sd_x,
+               tolerance = 1e-8)
   expect_error(act_fit(y ~ t_nominal(f, penalty = "lasso", weight = 0), poisson(), data = d,
                        lambda = "path", nlambda = 3L),
                class = "zuactglm_error_data")
+})
+
+test_that("λ_max is taken at the fit of the intercept and every unpenalised term (#122)", {
+  # glmnet's rule for penalty.factor = 0: the null model already holds the
+  # unpenalised terms. Here a strong unpenalised slope u is correlated with
+  # the lasso slope x, so the intercept-only gradient would put λ_max far
+  # too high.
+  withr::local_seed(122)
+  n <- 3000L
+  d <- data.frame(u = rnorm(n), g = factor(sample(c("p", "q", "r"), n, TRUE)),
+                  f = factor(sample(letters[1:4], n, TRUE)), s = runif(n, 0, 6),
+                  exposure = runif(n, 0.5, 1))
+  d$x <- 0.8 * d$u + 0.6 * rnorm(n)
+  d$y <- rpois(n, d$exposure * exp(-1 + d$u + 0.4 * (d$g == "q") + 0.3 * sin(d$s) +
+                                     0.05 * as.integer(d$f)))
+  w0 <- weights(glm(y ~ 1, family = poisson(), offset = log(exposure), data = d),
+                type = "working")
+  sd_x <- sqrt(sum(w0 * (d$x - sum(w0 * d$x) / sum(w0))^2) / sum(w0))
+  oracle <- function(fit, null_glm, wt = c(1, 1)) {
+    # The deviance gradient X'(y − μ) at the unpenalised terms' glm(), over
+    # the §6.4 weights, which stay those of the intercept-only fit.
+    r <- d$y - fitted(null_glm)
+    base <- fit$structure[[1]]$base
+    lev <- setdiff(levels(d$f), base)
+    pi <- vapply(lev, function(l) sum(w0[d$f == l]) / sum(w0), 1)
+    g_f <- vapply(lev, function(l) sum(r[d$f == l]), 1)
+    max(abs(g_f) / (wt[1] * sqrt(pi * (1 - pi))), abs(sum(d$x * r)) / (wt[2] * sd_x))
+  }
+  lasso <- function(fit) {
+    nm <- names(coef(fit))
+    unname(coef(fit)[startsWith(nm, "f ") | nm == "x"])
+  }
+  cases <- list(
+    list(form = y ~ t_nominal(f, penalty = "lasso") + t_linear(x, penalty = "lasso") +
+           t_linear(u) + t_nominal(g),
+         null = function(fit) glm(y ~ u + g, family = poisson(), offset = log(exposure), data = d,
+                                  control = glm.control(epsilon = 1e-14, maxit = 100))),
+    # An unpenalised spline, and a lasso term of weight 0, are in the null fit too.
+    list(form = y ~ t_nominal(f, penalty = "lasso") + t_linear(x, penalty = "lasso") +
+           t_linear(u, penalty = "lasso", weight = 0) + t_spline(s, df = 6, penalty = "none"),
+         null = function(fit) {
+           B <- splines::splineDesign(fit$structure[[4]]$knots, d$s, 4L)[, -1L]
+           glm(y ~ u + B, family = poisson(), offset = log(exposure), data = d,
+               control = glm.control(epsilon = 1e-14, maxit = 100))
+         }))
+  for (i in seq_along(cases)) {
+    cs <- cases[[i]]
+    p <- act_fit(cs$form, poisson(), data = d, offset = log(exposure), lambda = "path",
+                 nlambda = 4L)
+    lam_max <- act_path(p)$lambda[1]
+    lab <- sprintf("case %d", i)
+    expect_equal(lam_max, oracle(p, cs$null(p)), tolerance = 1e-8, label = lab)
+    # The intercept-only gradient's λ_max is far higher, so the check bites.
+    old <- oracle(p, glm(y ~ 1, family = poisson(), offset = log(exposure), data = d))
+    expect_lt(lam_max, 0.5 * old)
+    at <- act_fit(cs$form, poisson(), data = d, offset = log(exposure), lambda = lam_max)
+    # Every lasso coefficient is zero at λ_max, on the path and in a fit at
+    # that λ (up to the soft threshold's round-off), and one is not just
+    # below it.
+    expect_true(all(abs(lasso(at)) <= 1e-10), label = lab)
+    pc <- act_path(p)$coefficients
+    expect_true(all(abs(pc[startsWith(rownames(pc), "f ") | rownames(pc) == "x", 1]) <= 1e-10),
+                label = lab)
+    below <- act_fit(cs$form, poisson(), data = d, offset = log(exposure),
+                     lambda = lam_max * (1 - 1e-6))
+    expect_gt(max(abs(lasso(below))), 1e-9)
+    expect_kkt(at)
+    expect_kkt(below)
+  }
+})
+
+test_that("λ_max fits the ridge terms under their ridge at λ_max itself (#122)", {
+  # A ridge term z correlated with the lasso slope x, and a spline with its
+  # default ridge: the restricted fit depends on λ, so λ_max is the λ at
+  # which max |g_j| / m_j over the lasso coordinates, taken at that fit,
+  # equals λ (D44).
+  withr::local_seed(1221)
+  n <- 3000L
+  d <- data.frame(u = rnorm(n), f = factor(sample(letters[1:4], n, TRUE)),
+                  s = runif(n, 0, 6), exposure = runif(n, 0.5, 1))
+  d$x <- 0.8 * d$u + 0.6 * rnorm(n)
+  d$z <- 0.7 * d$x + 0.7 * rnorm(n)
+  d$y <- rpois(n, d$exposure * exp(-1 + d$u + 0.3 * sin(d$s) + 0.05 * as.integer(d$f) +
+                                     0.3 * d$z))
+  form <- y ~ t_nominal(f, penalty = "lasso") + t_linear(x, penalty = "lasso") + t_linear(u) +
+    t_linear(z, penalty = "ridge") + t_spline(s, df = 6)
+  lasso <- function(fit) {
+    nm <- names(coef(fit))
+    unname(coef(fit)[startsWith(nm, "f ") | nm == "x"])
+  }
+  p <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = "path", nlambda = 4L)
+  lam_max <- act_path(p)$lambda[1]
+  nm <- names(coef(p))
+  lev <- setdiff(levels(d$f), p$structure[[1]]$base)
+  m <- p$scale_weights[c(match(paste0("f ", lev), nm), match("x", nm))] # weights 1
+  h <- function(mu) {
+    r <- d$y - mu
+    max(abs(c(vapply(lev, function(l) sum(r[d$f == l]), 1), sum(d$x * r))) / m)
+  }
+  rest <- function(lambda) {
+    fit <- act_fit(y ~ t_linear(u) + t_linear(z, penalty = "ridge") + t_spline(s, df = 6),
+                   poisson(), data = d, offset = log(exposure), lambda = lambda)
+    predict(fit, d, type = "response") * d$exposure
+  }
+  # Oracle: the fit without the lasso terms at λ_max, its gradient in R.
+  expect_equal(lam_max, h(rest(lam_max)), tolerance = 1e-8)
+  # Neither holding the ridge terms at 0 nor fitting them unpenalised gives it.
+  held <- h(fitted(glm(y ~ u, family = poisson(), offset = log(exposure), data = d,
+                       control = glm.control(epsilon = 1e-14))))
+  expect_gt(abs(held / lam_max - 1), 1e-3)
+  expect_gt(abs(h(rest(0)) / lam_max - 1), 1e-3)
+  at <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = lam_max)
+  expect_true(all(abs(lasso(at)) <= 1e-10))
+  below <- act_fit(form, poisson(), data = d, offset = log(exposure),
+                   lambda = lam_max * (1 - 1e-6))
+  expect_gt(max(abs(lasso(below))), 1e-9)
+  expect_kkt(at)
+  expect_kkt(below)
+  # Under scale = FALSE the same holds with unit weights.
+  q <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = "path", nlambda = 4L,
+               scale = FALSE)
+  lq <- act_path(q)$lambda[1]
+  restq <- act_fit(y ~ t_linear(u) + t_linear(z, penalty = "ridge") + t_spline(s, df = 6),
+                   poisson(), data = d, offset = log(exposure), lambda = lq, scale = FALSE)
+  m <- rep(1, length(m))
+  expect_equal(lq, h(predict(restq, d, type = "response") * d$exposure), tolerance = 1e-8)
+})
+
+test_that("the λ_max search never fits a ridge term unpenalised (#122)", {
+  # A thin ridge level with no claims has no finite unpenalised fit: its
+  # coefficient runs off towards -Inf, so at maxit = 15 the unpenalised fit is
+  # refused. The search starts at a positive λ and stays there (D44).
+  withr::local_seed(1222)
+  n <- 2000L
+  d <- data.frame(x = rnorm(n), f = factor(sample(letters[1:4], n, TRUE)),
+                  v = factor(sample(paste0("m", 1:5), n, TRUE, prob = c(.4, .3, .2, .09, .01))),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, d$exposure * exp(-1 + 0.2 * d$x + 0.1 * as.integer(d$f)))
+  d$y[d$v == "m5"] <- 0
+  expect_error(act_fit(y ~ t_nominal(v, penalty = "ridge"), poisson(), data = d,
+                       offset = log(exposure), maxit = 15),
+               class = "zuactglm_error_converge")
+  form <- y ~ t_nominal(f, penalty = "lasso") + t_linear(x, penalty = "lasso") +
+    t_nominal(v, penalty = "ridge")
+  p <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = "path", nlambda = 4L,
+               maxit = 15)
+  lam_max <- act_path(p)$lambda[1]
+  rest <- act_fit(y ~ t_nominal(v, penalty = "ridge"), poisson(), data = d,
+                  offset = log(exposure), lambda = lam_max)
+  r <- d$y - predict(rest, d, type = "response") * d$exposure
+  nm <- names(coef(p))
+  lev <- setdiff(levels(d$f), p$structure[[1]]$base)
+  g <- c(vapply(lev, function(l) sum(r[d$f == l]), 1), sum(d$x * r))
+  m <- p$scale_weights[c(match(paste0("f ", lev), nm), match("x", nm))]
+  expect_equal(lam_max, max(abs(g) / m), tolerance = 1e-8)
+  pc <- act_path(p)$coefficients
+  expect_true(all(abs(pc[startsWith(rownames(pc), "f ") | rownames(pc) == "x", 1]) <= 1e-10))
+  expect_kkt(p)
 })
