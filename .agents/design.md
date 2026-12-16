@@ -196,7 +196,8 @@ becomes non-negativity of the same δ. A level merge is a δ set exactly
 to zero. One coordinate-descent solver with per-coordinate penalties
 and bounds therefore covers fusion, smoothing, selection and
 monotonicity, and every new term type is a new reparametrisation, not a
-new solver (D4).
+new solver (D4). A fused term's `(missing)` level is one more such column,
+its difference from the base (D28).
 
 Nominal factors have no natural order to fuse along. v0.1.0 offers
 lasso and ridge towards the base level. Fusion of nominal levels by the
@@ -427,7 +428,10 @@ reviewer.
 ### 6.7 Missing values
 
 A missing value in a factor is its own level, `(missing)`, never a
-dropped row. A missing numeric value is an error unless the term says
+dropped row. It is added after the declared levels, which keep their
+order, their unused members and the `ordered` class; in a fused term it
+is off the chain of adjacent levels, a step of its own from the base
+(D28). A missing numeric value is an error unless the term says
 `na = "level"`, which adds an indicator. Pricing data has missing values
 by design, and dropping rows changes the exposure base.
 
@@ -785,6 +789,34 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `t(M) H M` is now exactly symmetric. No BLAS call remains in an IRLS
   step; LAPACK still solves an unpenalised fit (§4.4). Reason: §8's
   targets, met on the 4-core runner at 10.6 s and 49.9 s.
+- **D28 (M, 2026-12-16).** Missing factor values (#41), decided from an
+  expert review. `act_factor()` keeps the declared levels, their order and
+  the `ordered` class, and appends `(missing)` last, so declared unused
+  levels survive and D25 applies to them. In a `t_fused()` term
+  `(missing)` is outside the fusion chain: it has its own split
+  coefficient γ = β(missing) − β(base), one more row and column of the δ
+  map, a tree with one edge from the base. The term's lasso acts on γ as on
+  a fused step, with the pairwise weight √(π_miss + π_base) (§6.4), and the
+  solver is unchanged (D4). γ has no monotone bound
+  (`act_fused_below_base()` gives it `NA`). `(missing)` is never the
+  default base of a fused or nominal term; `base = "(missing)"` on a fused
+  term is `zuactglm_error_data`. D25's empty runs are taken on the chain
+  alone, and join chain neighbours only; a `(missing)` level with no kept
+  rows (every missing row dropped) joins the base, as does `(missing)` in
+  a CV fold with no NA in its training rows (γ pinned at zero). If the
+  training data has no NA, `(missing)` is not in the structure, and
+  `predict()` on an NA is `zuactglm_error_data` naming the term. In
+  `t_nominal()` `(missing)` is an ordinary level, though never the default
+  base; `t_inter()` takes it as an ordinary level, its default bases
+  unchanged. `act_groups()` puts `(missing)` in the base's group when γ =
+  0, and in a group of its own, numbered after the runs, otherwise, so
+  groups are no longer only contiguous runs; a zero γ is typed `"lasso"`
+  even in a monotone term. `act_refit()`'s level map, `act_relativities()`
+  and `act_tariff()` follow those groups. Reason: missing is not an
+  ordinal value. Chaining it to an end band lets the lasso merge "unknown"
+  with an arbitrary band, and forces it into the monotone order. smurf has
+  no rule to copy: it drops NA rows, and `addNA()` makes the factor
+  unordered.
 
 ## 14. Later versions, in the order they are expected
 

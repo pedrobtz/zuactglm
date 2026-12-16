@@ -26,6 +26,12 @@ Fused rows are in level order. \code{group} numbers the runs of adjacent
 levels with equal coefficients; \code{type} says how a level relates to its
 neighbour toward the base (\code{"base"} for the base itself).
 
+A missing value is the level \code{(missing)}, the last row. It is not on the
+chain of adjacent levels (D28): its step is the difference from the base,
+which no monotone bound holds. With that step at zero it is in the base's
+group, so a group is then not only a run of adjacent levels; otherwise
+it is a group of its own, numbered after the runs.
+
 A declared level with no rows in the fit has \code{empty = TRUE} and the
 coefficient and group of the level it joined (see \code{\link[=act_fit]{act_fit()}}); the step
 that joins it is typed \code{"empty"}, as the data, not the penalty, put the

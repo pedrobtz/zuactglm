@@ -129,10 +129,9 @@ act_fold_joins <- function(enc, mapped, tr, wk, fold) {
     moved <- which(to != seq_len(width))
     if (s$kind == "fused" && mapped[j]) {
       # δ of lev[i] is its step toward the base: held at zero when that
-      # step stays inside a joined group.
-      p <- match(s$base, s$levels)
-      q <- match(lev, s$levels)
-      nb <- s$levels[ifelse(q > p, q - 1L, q + 1L)]
+      # step stays inside a joined group. A fold whose training rows have
+      # no missing value so pins γ, and (missing) joins the base (D28, #41).
+      nb <- s$levels[act_fused_toward_base(s$levels, s$base)]
       pinned[cols[unname(join[lev]) == unname(join[nb])]] <- TRUE
     } else {
       pinned[cols[moved]] <- TRUE
@@ -234,8 +233,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (s$kind == "fused" && s$monotone != "none") {
       below <- act_fused_below_base(s$levels, s$base)
       up <- if (s$monotone == "increasing") !below else below # δ >= 0 columns
-      lo[cols[up]] <- 0
-      hi[cols[!up]] <- 0
+      # γ of (missing) (up NA) has no monotone bound (D28, #41).
+      lo[cols[up %in% TRUE]] <- 0
+      hi[cols[up %in% FALSE]] <- 0
     }
     if (s$kind == "spline" && s$monotone == "increasing") lo[cols] <- 0
     if (s$kind == "spline" && s$monotone == "decreasing") hi[cols] <- 0

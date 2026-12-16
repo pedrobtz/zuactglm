@@ -1,5 +1,20 @@
 # zuactglm 0.0.0.9000
 
+* A missing factor value no longer reorders the factor's levels or drops
+  its unused ones: the declared levels keep their order and the `ordered`
+  class, and `(missing)` is added last, so a `t_fused()` term fuses the
+  bands in their declared order and an unused band is priced as an empty
+  level. In a `t_fused()` term `(missing)` is kept off the chain of
+  adjacent levels (D28): its own step from the base is lassoed with weight
+  √(π(missing) + π(base)) and has no monotone bound, so it merges with the
+  base or with nothing. It is in the base's group when that step is zero,
+  when it has no rows, and in a cross-validation fold with no missing value
+  in its training rows; `act_groups()`, `act_refit()`, `act_relativities()`
+  and `act_tariff()` show it there, so a group is no longer always a run of
+  adjacent levels. `(missing)` is never the default base of a `t_fused()` or
+  `t_nominal()` term, and `base = "(missing)"` on a `t_fused()` term is
+  `zuactglm_error_data`. A fit whose data has no missing value refuses one
+  in `predict()`, naming the term (#41).
 * Fits are faster: the case study's 50-λ path on freMTPL2 takes 11 s and
   its 5-fold cross-validation 50 s on four cores, down from 135 s and 728 s.
   The linear predictor is computed in C, as are the means, working values
