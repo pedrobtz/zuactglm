@@ -639,7 +639,9 @@ mutation tested nothing and alloc-failure was red. Deviations, dated
 **Deviation (2026-12-16).** zuarrow is on r-universe only; `Remotes` replaced
 by `Additional_repositories: https://pedrobtz.r-universe.dev`. CRAN submission
 waits on zuarrow reaching CRAN or keeps it optional. Every use of zuarrow is
-conditional, so the package checks without it. zujson 0.1.1 is on CRAN.
+conditional, so the package checks without it. pak, which the CI installers use,
+ignores `Additional_repositories`, so a repository-level `.Rprofile`
+(build-ignored) adds r-universe to `repos`. zujson 0.1.1 is on CRAN.
 
 **Tests.**
 
