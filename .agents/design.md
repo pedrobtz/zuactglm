@@ -700,11 +700,12 @@ Marked **(M)** when the maintainer decided it in the conversation and
   term), a ridge spline with eight columns 1 410, and a five-level fused
   term with one thin level 1 022, so 1000 was below what ordinary fits
   need. Reason: the sweep count is set by the conditioning of the fused δ
-  and spline blocks, not by K, and the step rule is not too strict (at its
-  stop the case study's KKT residual is about 1e-10 relative to the
-  gradient), so a looser rule would weaken the tolerance; the limit only
-  guards against a stalled solve, and at O(K²) per sweep 100 000 sweeps
-  take about a second for the case study's 124 coefficients.
+  and spline blocks, not by K, so a stopping rule of the same precision
+  needs as many sweeps and a looser one would weaken the tolerance (the
+  case study's fit meets KKT to 4e-13 relative, tools/compare/fremtpl2.R);
+  the limit only guards against a stalled solve, and at O(K²) per sweep
+  100 000 sweeps take about a second for the case study's 124
+  coefficients.
 
 ## 14. Later versions, in the order they are expected
 
