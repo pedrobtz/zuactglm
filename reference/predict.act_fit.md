@@ -18,7 +18,9 @@ predict(object, newdata, type = c("link", "response", "relativity"), ...)
 - newdata:
 
   data frame with the same variables as the fit. Factor levels unseen in
-  the fit are refused with `zuactglm_error_data`.
+  the fit are refused with `zuactglm_error_data`; a declared level that
+  had no rows in the fit is predicted as the level it joined (see
+  [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)).
 
 - type:
 

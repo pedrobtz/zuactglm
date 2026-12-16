@@ -25,7 +25,8 @@ t_nominal(f, penalty = "none", weight = 1, base = NULL)
 
 - base:
 
-  base level; the most-exposed level by default.
+  base level; the most-exposed level by default. It must have rows in
+  the fit.
 
 ## Value
 

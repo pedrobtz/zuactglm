@@ -24,7 +24,7 @@ act_fit(
   lambda = 0,
   maxit = 50,
   tol = 1e-12,
-  inner_maxit = 1000L,
+  inner_maxit = 100000L,
   inner_tol = 1e-12,
   nlambda = 100L,
   lambda.min.ratio = 0.01,
@@ -74,8 +74,8 @@ act_fit(
 
 - max_coef:
 
-  maximum number of coefficients, refused with `zuactglm_error_size`
-  before any allocation.
+  maximum number of coefficients, counted after empty levels are
+  removed, refused with `zuactglm_error_size` before any allocation.
 
 - lambda:
 
@@ -93,11 +93,16 @@ act_fit(
 
 - inner_maxit:
 
-  maximum coordinate-descent sweeps per inner step.
+  maximum coordinate-descent sweeps per inner step; a step that has not
+  met `inner_tol` by then is `zuactglm_error_converge`. The limit guards
+  against a stalled solve rather than setting the precision: correlated
+  fused steps and spline columns need thousands of sweeps, each costing
+  O(K^2) for K coefficients.
 
 - inner_tol:
 
-  coordinate-descent step tolerance.
+  coordinate-descent step tolerance: an inner step has converged when no
+  coefficient moves by more than this in a sweep.
 
 - nlambda:
 
@@ -137,3 +142,35 @@ act_fit(
 An `act_fit` object; with `lambda = "path"` or `"cv"` it carries the
 path and CV results (see
 [`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md)).
+Its `empty_levels` lists, per factor term, the declared levels
+(interaction cells) that had no rows, and `dropped` counts the rows
+dropped.
+
+## Details
+
+A declared factor level with no kept rows (after rows with zero weight
+or a non-finite offset are dropped) stays in the fit and is priced as
+another level, by a fixed rule (D25): an empty
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+level joins the more exposed of its nearest levels with rows (exposure
+being the prior weights, ties toward the base), and a run of empty
+levels joins one of them together; an empty
+[`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md)
+level or
+[`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md)
+cell joins the base, relativity 1. The fit lists them in `empty_levels`,
+[`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md),
+[`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+and
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+flag them, and [`predict()`](https://rdrr.io/r/stats/predict.html) gives
+them the value of the level they joined. A `base =` that names an empty
+level, or a factor term with fewer than two levels with rows, is refused
+with `zuactglm_error_data`. In cross-validation a level with rows that
+has none in a fold's training rows joins by the same rule in that fold;
+a fold whose training rows lack a term's base is refused.
+
+Every iteration limit that runs out is `zuactglm_error_converge` (D12):
+IRLS steps (`maxit`), coordinate-descent sweeps per inner step
+(`inner_maxit`), and the line search when no step lowers the penalised
+deviance.

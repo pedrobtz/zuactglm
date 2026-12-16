@@ -37,7 +37,8 @@ t_fused(
 
 - base:
 
-  base level; the most-exposed level by default.
+  base level; the most-exposed level by default. It must have rows in
+  the fit.
 
 ## Value
 

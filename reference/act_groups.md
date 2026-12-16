@@ -25,10 +25,17 @@ act_groups(fit)
 
 ## Value
 
-A list with one data frame per fused or monotone-spline term.
+A list with one data frame per fused or monotone-spline term. A fused
+term's has `term`, `level`, `coefficient`, `group`, `type` and `empty`.
 
 ## Details
 
 Fused rows are in level order. `group` numbers the runs of adjacent
 levels with equal coefficients; `type` says how a level relates to its
 neighbour toward the base (`"base"` for the base itself).
+
+A declared level with no rows in the fit has `empty = TRUE` and the
+coefficient and group of the level it joined (see
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md));
+the step that joins it is typed `"empty"`, as the data, not the penalty,
+put the two levels together.

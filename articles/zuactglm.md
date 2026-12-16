@@ -73,19 +73,19 @@ fit <- act_fit(
 )
 act_groups(fit)
 #> [[1]]
-#>             term level coefficient group       type
-#> 18-20 driver_age 18-20   0.7513485     1 constraint
-#> 21-23 driver_age 21-23   0.7513485     1       free
-#> 24-26 driver_age 24-26   0.5183270     2 constraint
-#> 27-29 driver_age 27-29   0.5183270     2       free
-#> 30-34 driver_age 30-34   0.0000000     3 constraint
-#> 35-39 driver_age 35-39   0.0000000     3 constraint
-#> 40-44 driver_age 40-44   0.0000000     3       base
-#> 45-49 driver_age 45-49   0.0000000     3 constraint
-#> 50-54 driver_age 50-54  -0.1529693     4       free
-#> 55-59 driver_age 55-59  -0.1669217     5       free
-#> 60-64 driver_age 60-64  -0.2065635     6       free
-#> 65+   driver_age   65+  -0.2065635     6 constraint
+#>             term level coefficient group       type empty
+#> 18-20 driver_age 18-20   0.7513485     1 constraint FALSE
+#> 21-23 driver_age 21-23   0.7513485     1       free FALSE
+#> 24-26 driver_age 24-26   0.5183270     2 constraint FALSE
+#> 27-29 driver_age 27-29   0.5183270     2       free FALSE
+#> 30-34 driver_age 30-34   0.0000000     3 constraint FALSE
+#> 35-39 driver_age 35-39   0.0000000     3 constraint FALSE
+#> 40-44 driver_age 40-44   0.0000000     3       base FALSE
+#> 45-49 driver_age 45-49   0.0000000     3 constraint FALSE
+#> 50-54 driver_age 50-54  -0.1529693     4       free FALSE
+#> 55-59 driver_age 55-59  -0.1669217     5       free FALSE
+#> 60-64 driver_age 60-64  -0.2065635     6       free FALSE
+#> 65+   driver_age   65+  -0.2065635     6 constraint FALSE
 ```
 
 ## Choose the penalty, publish unshrunk relativities

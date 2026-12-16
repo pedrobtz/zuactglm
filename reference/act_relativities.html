@@ -6,14 +6,18 @@ linkinv(intercept + coef) / linkinv(intercept)). interval = &quot;refit&quot;, t
 only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
 errors, conditional on the selected structure. Levels merged with the
 base carry merged_with_base = TRUE and NA intervals — a flag, not a
-zero-width interval."><meta property="og:description" content="The published relativities come from the unpenalised refit on the selected
+zero-width interval. A level with no rows in the fit has empty = TRUE
+and the relativity of the level it joined (see act_fit()): an empty
+nominal level is merged with the base."><meta property="og:description" content="The published relativities come from the unpenalised refit on the selected
 structure (D5), so relativity is exp() of the refit coefficient against
 the base level for a log link (on the response scale in general:
 linkinv(intercept + coef) / linkinv(intercept)). interval = &quot;refit&quot;, the
 only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
 errors, conditional on the selected structure. Levels merged with the
 base carry merged_with_base = TRUE and NA intervals — a flag, not a
-zero-width interval."></head><body>
+zero-width interval. A level with no rows in the fit has empty = TRUE
+and the relativity of the level it joined (see act_fit()): an empty
+nominal level is merged with the base."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -56,7 +60,9 @@ the base level for a log link (on the response scale in general:
 only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
 errors, conditional on the selected structure. Levels merged with the
 base carry <code>merged_with_base = TRUE</code> and <code>NA</code> intervals — a flag, not a
-zero-width interval.</p>
+zero-width interval. A level with no rows in the fit has <code>empty = TRUE</code>
+and the relativity of the level it joined (see <code><a href="act_fit.html">act_fit()</a></code>): an empty
+nominal level is merged with the base.</p>
     </div>
 
     <div class="section level2">
@@ -85,7 +91,7 @@ or <code><a href="t_fused.html">t_fused()</a></code> term of the fit.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data frame with one row per level: <code>variable</code>, <code>level</code>,
 <code>relativity</code>, <code>se</code>, <code>lower</code>, <code>upper</code>, <code>group</code>, <code>base</code>,
-<code>merged_with_base</code>.</p>
+<code>merged_with_base</code>, <code>empty</code>.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

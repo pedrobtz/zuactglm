@@ -7,11 +7,16 @@ returns), a `base_rate.csv`, and one JSON document `tariff.json` that
 also records the package version, family, formula, λ, the kept training
 rows' count and total exposure (the sum of `exp(offset)` over them, so
 the row count when there is no offset), the base rate, the exported
-coefficients and a hash of the coefficient vector. The tables and base
-rate come from the unpenalised refit on the selected structure (D5), so
-a rating engine can reprice from the tables alone: rate = base rate x
-product of the term relativities. That holds for a log link and factor
-terms only: a fit with another link, or with a surviving
+coefficients and a hash of the coefficient vector, and per term the
+levels that had no rows in the fit (`empty_levels`). Each table has a
+row for every level of the factor, an empty one priced as the level it
+joined (see
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md))
+and flagged in its `empty` column. The tables and base rate come from
+the unpenalised refit on the selected structure (D5), so a rating engine
+can reprice from the tables alone: rate = base rate x product of the
+term relativities. That holds for a log link and factor terms only: a
+fit with another link, or with a surviving
 [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
 [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md),
 [`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md)

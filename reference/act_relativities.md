@@ -8,7 +8,10 @@ against the base level for a log link (on the response scale in general:
 the only value in v0.1.0 (D15), gives Wald intervals from the refit's
 standard errors, conditional on the selected structure. Levels merged
 with the base carry `merged_with_base = TRUE` and `NA` intervals — a
-flag, not a zero-width interval.
+flag, not a zero-width interval. A level with no rows in the fit has
+`empty = TRUE` and the relativity of the level it joined (see
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)):
+an empty nominal level is merged with the base.
 
 ## Usage
 
@@ -39,4 +42,4 @@ act_relativities(fit, term, interval = "refit")
 ## Value
 
 A data frame with one row per level: `variable`, `level`, `relativity`,
-`se`, `lower`, `upper`, `group`, `base`, `merged_with_base`.
+`se`, `lower`, `upper`, `group`, `base`, `merged_with_base`, `empty`.

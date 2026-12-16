@@ -65,13 +65,19 @@ different things to a reviewer (§6.6).</p>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A list with one data frame per fused or monotone-spline term.</p>
+    <p>A list with one data frame per fused or monotone-spline term. A
+fused term's has <code>term</code>, <code>level</code>, <code>coefficient</code>, <code>group</code>, <code>type</code> and
+<code>empty</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Fused rows are in level order. <code>group</code> numbers the runs of adjacent
 levels with equal coefficients; <code>type</code> says how a level relates to its
 neighbour toward the base (<code>"base"</code> for the base itself).</p>
+<p>A declared level with no rows in the fit has <code>empty = TRUE</code> and the
+coefficient and group of the level it joined (see <code><a href="act_fit.html">act_fit()</a></code>); the step
+that joins it is typed <code>"empty"</code>, as the data, not the penalty, put the
+two levels together.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

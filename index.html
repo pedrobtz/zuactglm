@@ -117,7 +117,7 @@
 <div class="section level3">
 <h3 id="frequency">Frequency<a class="anchor" aria-label="anchor" href="#frequency"></a>
 </h3>
-<p>Driver age is free below 30 and monotone increasing above it, vehicle age is a spline, regions and brands are nominal with a lasso, bonus-malus and log density are linear, and area and vehicle power are fused. Five-fold cross-validation by policy picks the penalty. The fits allow more inner sweeps than the default, which stops short on the 61 age levels (<a href="https://github.com/pedrobtz/zuactglm/issues/37" class="external-link">#37</a>).</p>
+<p>Driver age is free below 30 and monotone increasing above it, vehicle age is a spline, regions and brands are nominal with a lasso, bonus-malus and log density are linear, and area and vehicle power are fused. Five-fold cross-validation by policy picks the penalty.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fremtpl2_formula</span></span>
 <span><span class="co">#&gt; ClaimNb ~ t_fused(AgeYoung, base = "30") + t_fused(AgeOld, base = "30", </span></span>
@@ -127,7 +127,7 @@
 <span><span class="co">#&gt;     t_linear(LogDensity)</span></span>
 <span><span class="va">freq</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">fremtpl2_formula</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">Exposure</span><span class="op">)</span>,</span>
 <span>                data <span class="op">=</span> <span class="va">train</span>, lambda <span class="op">=</span> <span class="st">"cv"</span>, group <span class="op">=</span> <span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span>, nlambda <span class="op">=</span> <span class="fl">30</span>,</span>
-<span>                lambda.min.ratio <span class="op">=</span> <span class="fl">1e-3</span>, inner_maxit <span class="op">=</span> <span class="fl">10000L</span><span class="op">)</span></span>
+<span>                lambda.min.ratio <span class="op">=</span> <span class="fl">1e-3</span><span class="op">)</span></span>
 <span><span class="va">freq</span><span class="op">$</span><span class="va">lambda</span></span>
 <span><span class="co">#&gt; [1] 34.44863</span></span></code></pre></div>
 <p>The fit chose these bands, with no manual banding:</p>
@@ -171,8 +171,7 @@
 <span><span class="va">sev</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">Severity</span> <span class="op">~</span> <span class="fu"><a href="reference/t_spline.html">t_spline</a></span><span class="op">(</span><span class="va">DrivAge</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">Area</span><span class="op">)</span> <span class="op">+</span></span>
 <span>                 <span class="fu"><a href="reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">VehGas</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">BonusMalus</span><span class="op">)</span>,</span>
 <span>               family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma</a></span><span class="op">(</span>link <span class="op">=</span> <span class="st">"log"</span><span class="op">)</span>, weights <span class="op">=</span> <span class="va">ClaimNb</span>,</span>
-<span>               data <span class="op">=</span> <span class="va">claimed</span>, lambda <span class="op">=</span> <span class="st">"cv"</span>, group <span class="op">=</span> <span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span>, nlambda <span class="op">=</span> <span class="fl">20</span>,</span>
-<span>               inner_maxit <span class="op">=</span> <span class="fl">10000L</span><span class="op">)</span></span>
+<span>               data <span class="op">=</span> <span class="va">claimed</span>, lambda <span class="op">=</span> <span class="st">"cv"</span>, group <span class="op">=</span> <span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span>, nlambda <span class="op">=</span> <span class="fl">20</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="fu"><a href="reference/act_groups.html">act_groups</a></span><span class="op">(</span><span class="va">sev</span><span class="op">)</span>, <span class="va">bands</span>, <span class="st">""</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "A-F"</span></span></code></pre></div>
 <p>Cross-validation merges every area level for severity: where a car is driven changes how often it claims, not the average claim.</p>
