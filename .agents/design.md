@@ -248,7 +248,9 @@ do; without OpenMP the same source builds serial with identical results.
 respected, at most 2 threads under `_R_CHECK_LIMIT_CORES_`, one in a
 forked child. No BLAS or LAPACK call runs inside the threaded outer
 step: a multi-threaded BLAS is not reproducible across its own thread
-counts, and LAPACK runs only on the main thread. A probe at K = 300 on 6
+counts, and LAPACK runs only on the main thread. Since #39 no IRLS step
+calls the BLAS at all, since its idle worker threads spin and compete
+with the fit's own (D27). A probe at K = 300 on 6
 cores ran an outer pass 2.5× faster than one thread, which alone misses
 §8.
 
@@ -470,16 +472,19 @@ Both were missed, by 6.7× and 6.1×; the targets stood and
 [#39](https://github.com/pedrobtz/zuactglm/issues/39) tracked meeting
 them.
 
-Measured again 2026-12-16 after #39 by the same job, script and runner
-([run 49797537067](https://github.com/pedrobtz/zuactglm/actions/runs/49797537067)),
+Measured again 2026-12-16 after #39 by the same job and script
+([run 49807646860](https://github.com/pedrobtz/zuactglm/actions/runs/49807646860)),
 4 threads, with the default `inner_maxit` (D26):
 
 | Case | Target on 4 cores | Measured | Peak memory |
 | --- | --- | --- | --- |
-| 50-λ path | < 20 s | 17.2 s | 553 MB |
-| 5-fold CV | < 120 s | 89.1 s | 819 MB |
+| 50-λ path | < 20 s | 10.6 s | 552 MB |
+| 5-fold CV | < 120 s | 49.9 s | 779 MB |
 
-Both are met (D27). The streamed 50-million-row case is not measured in
+Both are met (D27). The runner's processor varies between runs (an AMD
+EPYC 7763 and an Intel Xeon 6975P-C were both seen): two runs of one
+commit measured the path at 19.1 s and 20.1 s before the last two changes
+of D27. The streamed 50-million-row case is not measured in
 v0.1.0: a batch source is still assembled in memory before the fit
 (D21), so it would measure the assembly, not streaming.
 
@@ -732,11 +737,13 @@ Marked **(M)** when the maintainer decided it in the conversation and
   50-λ case study path took 274.6 s: 43 % building the linear predictor
   in R, 32 % accumulating, 11 % copying batches out of the data frame,
   with 7.2 IRLS steps and 13 linear predictors per λ; coordinate descent
-  was negligible. Five changes, none of which moves a result of the
+  was negligible. Seven changes, none of which moves a result of the
   previous code by more than its convergence tolerance. (1) The linear
   predictor is computed in C (`zag_eta`), each row the base plus its
-  terms in term order, each product rounded before it is added, as R's
-  vector arithmetic does, so it equals the R computation to the bit
+  terms in term order, each product formed in a loop of its own and added
+  in the next, as R's vector arithmetic does, so that no compiler fuses
+  the two into one multiply-add (GCC does across statements in its GNU
+  mode) and it equals the R computation to the bit
   (tests/testthat/test-eta.R); the accumulation reads windows of the
   encoded columns in place rather than copied batches. (2) On a path or a
   CV fold each λ starts from the previous λ's linear predictor, means and
@@ -754,13 +761,30 @@ Marked **(M)** when the maintainer decided it in the conversation and
   receives the same products in the same order, so the sums equal the
   previous kernel's to the bit; one accumulation over freMTPL2 fell from
   0.253 s to 0.134 s on one thread. (5) An IRLS fit forms the offset plus
-  fixed terms once, and under a log link the means serve as `mu.eta`. On
-  one thread the path now takes 28.3 s, 53 % accumulating (105 passes),
-  13 % in the family's deviance and 13 % in the linear predictor. Reason:
-  §8's targets, met on the 4-core runner at 17.2 s and 89.1 s. Computing
-  the families' deviance and working weights in C would take most of the
-  rest, at the cost of a second implementation of each family; it is not
-  needed for §8.
+  fixed terms once, and under a log link the means serve as `mu.eta`.
+  After these five the path took 28.3 s on one thread, and 17.2 s to
+  20.1 s on the runner over three runs, at the target. (6) For
+  `poisson()` and `Gamma(link = "log")`, recognised by the bodies of their
+  functions (`act_family_code()`), the means, working weights and
+  responses and the deviance residuals are formed in C, one operation at
+  a time as the R functions form them, so they equal those functions'
+  results to the bit (tests/testthat/test-family-c.R, also for whole
+  fits); R still sums the residuals. This also spares the dozen 5 MB
+  vectors each IRLS step left for the garbage collector. Other families,
+  the Tweedie among them, keep their R functions: R's `^` would have to
+  be matched case by case. (7) The step's small dense products, the
+  δ-basis map `t(M) H M` and `t(M) g`, `M c` and the spline penalty's
+  product, run in plain C loops on the calling thread instead of R's
+  `%*%`. On the runner a one-thread path took 25.6 s with 59.7 s of user
+  time, and four threads gained only 1.3×: each `%*%` went to OpenBLAS,
+  whose worker threads, once woken, spin for a while, and they competed
+  with the accumulation's threads and the serial steps between. With
+  these loops the products round differently from the BLAS's (on the
+  freMTPL2 path coefficients move by at most 3.7e-13 and the deviance by
+  1.8e-16 relative); within a build they are the same on every run, and
+  `t(M) H M` is now exactly symmetric. No BLAS call remains in an IRLS
+  step; LAPACK still solves an unpenalised fit (§4.4). Reason: §8's
+  targets, met on the 4-core runner at 10.6 s and 49.9 s.
 
 ## 14. Later versions, in the order they are expected
 
