@@ -242,6 +242,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   }
   enc$lasso_mask <- lasso_mask
   beta_of <- function(c) if (use_map) as.vector(M %*% c) else c
+  # Under a log link mu.eta is linkinv itself, so the means serve as
+  # d mu / d eta and are not computed twice (#39).
+  mu_eta_is_mu <- identical(family$mu.eta, family$linkinv)
   beta_in <- function(b) if (use_map) as.vector(solve(M, b)) else as.numeric(b)
 
   # One IRLS fit at a given λ in solver space, from beta_start.
@@ -260,6 +263,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # rows (#39).
   run_irls <- function(enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NULL,
                        warm = FALSE, from = NULL) {
+    base_x <- ok_x + enc_x$fixed_offset
     la <- lam * lasso_unit; ri <- lam * ridge_unit
     qu <- if (is.null(quad_unit) || lam == 0) NULL else lam * quad_unit
     # Penalised deviance for the line search: twice the objective the inner
@@ -274,7 +278,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     cold <- TRUE
     if (warm) {
       if (is.null(from)) {
-        eta <- act_eta(enc_x, beta_of(beta), ok_x, threads = threads)
+        eta <- act_eta_at(enc_x, beta_of(beta), base_x, threads)
         mu <- family$linkinv(eta)
         base_dev <- sum(family$dev.resids(yk_x, mu, wk_x))
       } else {
@@ -306,7 +310,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       } else {
         # eta and mu are the current coefficients' (the line search's last
         # trial, or the start's), so no pass over the rows is repeated.
-        mu_eta <- family$mu.eta(eta)
+        mu_eta <- if (mu_eta_is_mu) mu else family$mu.eta(eta)
         w <- wk_x * mu_eta^2 / family$variance(mu)
         z <- eta + (yk_x - mu) / mu_eta - ok_x
         acc <- accumulate_rows(enc_x, w, z, batch_size, threads)
@@ -342,7 +346,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       t <- 1
       repeat {
         beta_try <- beta + t * (beta_new - beta)
-        eta_try <- act_eta(enc_x, beta_of(beta_try), ok_x, threads = threads)
+        eta_try <- act_eta_at(enc_x, beta_of(beta_try), base_x, threads)
         mu_try <- family$linkinv(eta_try)
         base_try <- sum(family$dev.resids(yk_x, mu_try, wk_x))
         dev_try <- pen(beta_try, base_try)

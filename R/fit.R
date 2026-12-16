@@ -344,6 +344,12 @@ act_cols <- function(enc) {
 # predict.glm where the offset is not part of the prediction).
 act_eta <- function(enc, beta, offset, include_fixed = TRUE, threads = 1L) {
   base <- offset + if (include_fixed) enc$fixed_offset else 0
+  act_eta_at(enc, beta, base, threads)
+}
+
+# The linear predictor from its base, the offset plus any fixed terms, which
+# an IRLS loop forms once rather than at every step (#39).
+act_eta_at <- function(enc, beta, base, threads = 1L) {
   .Call(C_zag_eta_rows, enc$widths, enc$strides, act_cols(enc), as.double(beta),
         as.double(base), as.integer(threads))
 }
