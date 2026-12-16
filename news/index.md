@@ -2,6 +2,28 @@
 
 ## zuactglm 0.0.0.9000
 
+- New data set `policies`: a simulated motor portfolio with known bands,
+  built by the base-R script `inst/scripts/policies.R`, for the examples
+  and the Get started vignette, which now runs on it
+  ([\#10](https://github.com/pedrobtz/zuactglm/issues/10)).
+- `lambda = "path"` and `lambda = "cv"` now fuse a
+  [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+  term on adjacent differences, as a single λ does; they used to
+  penalise each level against the base. λ_max is taken in the same
+  basis, so the path starts with every penalised coefficient at zero
+  ([\#35](https://github.com/pedrobtz/zuactglm/issues/35)).
+- [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+  and so
+  [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md),
+  [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  and
+  [`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md),
+  refit the right terms when a term ahead of a merged one is dropped;
+  the later terms used to shift into the dropped term’s place
+  ([\#38](https://github.com/pedrobtz/zuactglm/issues/38)).
+- [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md)
+  accepts an integer column
+  ([\#34](https://github.com/pedrobtz/zuactglm/issues/34)).
 - [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
   and so
   [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)

@@ -51,11 +51,22 @@
 </h1></div>
 <!-- badges: start -->
 
-<p>The goal of zuactglm is to …</p>
+<p>zuactglm fits the generalised linear models that set insurance premiums: claim frequency, severity and pure premium, with exposure as an offset. Its penalties do the banding an actuary otherwise does by hand.</p>
+<ul>
+<li>
+<strong>Fused levels.</strong> Adjacent levels of an ordered factor merge when the data cannot tell them apart, optionally keeping the relativities in order.</li>
+<li>
+<strong>Smooth curves and dropped terms.</strong> Splines for numeric variables; levels and whole terms the lasso sets to zero.</li>
+<li>
+<strong>Evidence for each grouping.</strong> The penalty is chosen by cross-validation with folds by policy, and the published relativities come from an unpenalised refit on the chosen grouping.</li>
+<li>
+<strong>A tariff.</strong> Relativities with intervals, lift and Gini, a comparison of two model versions, and an export a rating engine can price from.</li>
+</ul>
+<p>It depends on base R only.</p>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>You can install the development version of zuactglm from <a href="https://github.com/" class="external-link">GitHub</a> with:</p>
+<p>You can install the development version of zuactglm from <a href="https://github.com/pedrobtz/zuactglm" class="external-link">GitHub</a> with:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"pedrobtz/zuactglm"</span><span class="op">)</span></span></code></pre></div>
@@ -63,10 +74,154 @@
 <div class="section level2">
 <h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
 </h2>
-<p>This is a basic example which shows you how to solve a common problem:</p>
+<p><code>policies</code> is a simulated portfolio that ships with the package, with known bands. A fused term merges the twelve driver-age levels into bands:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/pedrobtz/zuactglm" class="external-link">zuactglm</a></span><span class="op">)</span></span>
-<span><span class="co">## basic example code</span></span></code></pre></div>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
+<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
+<span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
+<span>  data <span class="op">=</span> <span class="va">policies</span>,</span>
+<span>  lambda <span class="op">=</span> <span class="fl">20</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">rel</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"driver_age"</span><span class="op">)</span></span>
+<span><span class="va">rel</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"level"</span>, <span class="st">"relativity"</span>, <span class="st">"group"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;    level relativity group</span></span>
+<span><span class="co">#&gt; 1  18-20  2.1587536     1</span></span>
+<span><span class="co">#&gt; 2  21-23  2.1587536     1</span></span>
+<span><span class="co">#&gt; 3  24-26  1.6830739     2</span></span>
+<span><span class="co">#&gt; 4  27-29  1.6830739     2</span></span>
+<span><span class="co">#&gt; 5  30-34  1.0000000     3</span></span>
+<span><span class="co">#&gt; 6  35-39  1.0000000     3</span></span>
+<span><span class="co">#&gt; 7  40-44  1.0000000     3</span></span>
+<span><span class="co">#&gt; 8  45-49  1.0000000     3</span></span>
+<span><span class="co">#&gt; 9  50-54  0.8505231     4</span></span>
+<span><span class="co">#&gt; 10 55-59  0.8335397     5</span></span>
+<span><span class="co">#&gt; 11 60-64  0.7810897     6</span></span>
+<span><span class="co">#&gt; 12   65+  0.7810897     6</span></span></code></pre></div>
+<p>The <a href="https://pedrobtz.github.io/zuactglm/articles/zuactglm.html">Get started</a> article goes on to cross-validation and the tariff export.</p>
+</div>
+<div class="section level2">
+<h2 id="case-study-french-motor-claims">Case study: French motor claims<a class="anchor" aria-label="anchor" href="#case-study-french-motor-claims"></a>
+</h2>
+<p>freMTPL2 holds 677 991 French motor third-party liability policies with their claims, from the CASdatasets collection by Dutang and Charpentier (<a href="https://doi.org/10.57745/P0KHAG" class="external-link">doi:10.57745/P0KHAG</a>). It is downloaded at a pinned commit and checked against its md5 sums; it is not part of the package. <a href="https://github.com/pedrobtz/zuactglm/blob/main/tools/fremtpl2-data.R" class="external-link">tools/fremtpl2-data.R</a> holds the download and the column preparation: exposure capped at one year, driver age split at 30, vehicle age capped at 20 years, and the hand bands of a traditional model.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/source.html" class="external-link">source</a></span><span class="op">(</span><span class="st">"tools/fremtpl2-data.R"</span><span class="op">)</span></span>
+<span><span class="va">raw</span> <span class="op">&lt;-</span> <span class="fu">fremtpl2_load</span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">fremtpl2_prepare</span><span class="op">(</span><span class="va">raw</span><span class="op">$</span><span class="va">freq</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 677991     19</span></span>
+<span><span class="va">holdout</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_folds.html">act_folds</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span><span class="op">)</span> <span class="op">==</span> <span class="fl">1</span></span>
+<span><span class="va">train</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">[</span><span class="op">!</span><span class="va">holdout</span>, <span class="op">]</span></span>
+<span><span class="va">test</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">[</span><span class="va">holdout</span>, <span class="op">]</span></span></code></pre></div>
+<div class="section level3">
+<h3 id="frequency">Frequency<a class="anchor" aria-label="anchor" href="#frequency"></a>
+</h3>
+<p>Driver age is free below 30 and monotone increasing above it, vehicle age is a spline, regions and brands are nominal with a lasso, bonus-malus and log density are linear, and area and vehicle power are fused. Five-fold cross-validation by policy picks the penalty. The fits allow more inner sweeps than the default, which stops short on the 61 age levels (<a href="https://github.com/pedrobtz/zuactglm/issues/37" class="external-link">#37</a>).</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fremtpl2_formula</span></span>
+<span><span class="co">#&gt; ClaimNb ~ t_fused(AgeYoung, base = "30") + t_fused(AgeOld, base = "30", </span></span>
+<span><span class="co">#&gt;     monotone = "increasing") + t_spline(VehAge) + t_linear(BonusMalus) + </span></span>
+<span><span class="co">#&gt;     t_nominal(Region, penalty = "lasso") + t_fused(Area) + t_fused(Power) + </span></span>
+<span><span class="co">#&gt;     t_nominal(VehBrand, penalty = "lasso") + t_nominal(VehGas) + </span></span>
+<span><span class="co">#&gt;     t_linear(LogDensity)</span></span>
+<span><span class="va">freq</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">fremtpl2_formula</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">Exposure</span><span class="op">)</span>,</span>
+<span>                data <span class="op">=</span> <span class="va">train</span>, lambda <span class="op">=</span> <span class="st">"cv"</span>, group <span class="op">=</span> <span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span>, nlambda <span class="op">=</span> <span class="fl">30</span>,</span>
+<span>                lambda.min.ratio <span class="op">=</span> <span class="fl">1e-3</span>, inner_maxit <span class="op">=</span> <span class="fl">10000L</span><span class="op">)</span></span>
+<span><span class="va">freq</span><span class="op">$</span><span class="va">lambda</span></span>
+<span><span class="co">#&gt; [1] 34.44863</span></span></code></pre></div>
+<p>The fit chose these bands, with no manual banding:</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">bands</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">g</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">runs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/split.html" class="external-link">split</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">level</span>, <span class="va">g</span><span class="op">$</span><span class="va">group</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">runs</span>, <span class="kw">function</span><span class="op">(</span><span class="va">l</span><span class="op">)</span> <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">l</span><span class="op">)</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span> <span class="va">l</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="kw">else</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="va">l</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="st">"-"</span>, <span class="va">l</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">l</span><span class="op">)</span><span class="op">]</span><span class="op">)</span>, <span class="st">""</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">" | "</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">groups</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_groups.html">act_groups</a></span><span class="op">(</span><span class="va">freq</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">groups</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">groups</span>, <span class="kw">function</span><span class="op">(</span><span class="va">g</span><span class="op">)</span> <span class="va">g</span><span class="op">$</span><span class="va">term</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="st">""</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">groups</span>, <span class="va">bands</span>, <span class="st">""</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                                                                                 AgeYoung </span></span>
+<span><span class="co">#&gt;                             "18 | 19 | 20 | 21 | 22-23 | 24 | 25 | 26 | 27 | 28 | 29-30" </span></span>
+<span><span class="co">#&gt;                                                                                   AgeOld </span></span>
+<span><span class="co">#&gt; "30-31 | 32 | 33-34 | 35-36 | 37-39 | 40 | 41 | 42 | 43 | 44-77 | 78-85 | 86-88 | 89-90" </span></span>
+<span><span class="co">#&gt;                                                                                     Area </span></span>
+<span><span class="co">#&gt;                                                                    "A | B | C | D-E | F" </span></span>
+<span><span class="co">#&gt;                                                                                    Power </span></span>
+<span><span class="co">#&gt;                                                   "4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12"</span></span></code></pre></div>
+<p>Their relativities come from the unpenalised refit, with Wald intervals:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">area</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"Area"</span><span class="op">)</span></span>
+<span><span class="va">area</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"level"</span>, <span class="st">"relativity"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"group"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   level relativity     lower    upper group</span></span>
+<span><span class="co">#&gt; 1     A  0.9506701 0.8889239 1.016705     1</span></span>
+<span><span class="co">#&gt; 2     B  0.9851303 0.9313393 1.042028     2</span></span>
+<span><span class="co">#&gt; 3     C  1.0000000        NA       NA     3</span></span>
+<span><span class="co">#&gt; 4     D  1.0809488 1.0212939 1.144088     4</span></span>
+<span><span class="co">#&gt; 5     E  1.0809488 1.0212939 1.144088     4</span></span>
+<span><span class="co">#&gt; 6     F  1.0423192 0.9121275 1.191094     5</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="severity">Severity<a class="anchor" aria-label="anchor" href="#severity"></a>
+</h3>
+<p>The claim amounts are joined to the policies. A gamma model of the average claim amount, weighted by the number of claims, has fewer terms, as fewer than 30 000 policies have a claim.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">amount</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">raw</span><span class="op">$</span><span class="va">sev</span><span class="op">$</span><span class="va">ClaimAmount</span>, <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">raw</span><span class="op">$</span><span class="va">sev</span><span class="op">$</span><span class="va">IDpol</span><span class="op">)</span>, <span class="va">sum</span><span class="op">)</span></span>
+<span><span class="va">claimed</span> <span class="op">&lt;-</span> <span class="va">train</span><span class="op">[</span><span class="va">train</span><span class="op">$</span><span class="va">ClaimNb</span> <span class="op">&gt;</span> <span class="fl">0</span>, <span class="op">]</span></span>
+<span><span class="va">claimed</span><span class="op">$</span><span class="va">Severity</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">amount</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">claimed</span><span class="op">$</span><span class="va">IDpol</span><span class="op">)</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="va">claimed</span><span class="op">$</span><span class="va">ClaimNb</span></span>
+<span><span class="va">sev</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">Severity</span> <span class="op">~</span> <span class="fu"><a href="reference/t_spline.html">t_spline</a></span><span class="op">(</span><span class="va">DrivAge</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">Area</span><span class="op">)</span> <span class="op">+</span></span>
+<span>                 <span class="fu"><a href="reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">VehGas</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">BonusMalus</span><span class="op">)</span>,</span>
+<span>               family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma</a></span><span class="op">(</span>link <span class="op">=</span> <span class="st">"log"</span><span class="op">)</span>, weights <span class="op">=</span> <span class="va">ClaimNb</span>,</span>
+<span>               data <span class="op">=</span> <span class="va">claimed</span>, lambda <span class="op">=</span> <span class="st">"cv"</span>, group <span class="op">=</span> <span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span>, nlambda <span class="op">=</span> <span class="fl">20</span>,</span>
+<span>               inner_maxit <span class="op">=</span> <span class="fl">10000L</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="fu"><a href="reference/act_groups.html">act_groups</a></span><span class="op">(</span><span class="va">sev</span><span class="op">)</span>, <span class="va">bands</span>, <span class="st">""</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "A-F"</span></span></code></pre></div>
+<p>Cross-validation merges every area level for severity: where a car is driven changes how often it claims, not the average claim.</p>
+</div>
+<div class="section level3">
+<h3 id="pure-premium">Pure premium<a class="anchor" aria-label="anchor" href="#pure-premium"></a>
+</h3>
+<p>The pure premium per policy-year is the product of the two refits’ predictions.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">premium</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">freq</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span>, <span class="va">test</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span> <span class="op">*</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">sev</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span>, <span class="va">test</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">premium</span><span class="op">)</span></span>
+<span><span class="co">#&gt;     Min.  1st Qu.   Median     Mean  3rd Qu.     Max. </span></span>
+<span><span class="co">#&gt;    28.71    97.78   124.86   180.11   172.04 11320.96</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="against-hand-bands">Against hand bands<a class="anchor" aria-label="anchor" href="#against-hand-bands"></a>
+</h3>
+<p>The traditional model bands driver age, vehicle age and power by hand and fits without a penalty, as <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> does. <code><a href="reference/act_compare.html">act_compare()</a></code> scores both on the holdout.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">hand</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">fremtpl2_hand_formula</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">Exposure</span><span class="op">)</span>,</span>
+<span>                data <span class="op">=</span> <span class="va">train</span><span class="op">)</span></span>
+<span><span class="va">cmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_compare.html">act_compare</a></span><span class="op">(</span><span class="va">hand</span>, <span class="va">freq</span>, <span class="va">test</span><span class="op">)</span></span>
+<span><span class="va">cmp</span><span class="op">$</span><span class="va">gini</span></span>
+<span><span class="co">#&gt;       old       new </span></span>
+<span><span class="co">#&gt; 0.2794667 0.2844787</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>hand <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">hand</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span>,</span>
+<span>  fused <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">freq</span><span class="op">)</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;  hand fused </span></span>
+<span><span class="co">#&gt;    54    71</span></span></code></pre></div>
+<p>On the holdout the fused model ranks the risks a little better, with a Gini of 0.284 against 0.279. It spends more coefficients, 71 against 54, because cross-validation kept fine steps in driver age and vehicle power. Its age curve follows the data instead of fixed band edges:</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">ages</span> <span class="op">&lt;-</span> <span class="fl">18</span><span class="op">:</span><span class="fl">90</span></span>
+<span><span class="va">young</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"AgeYoung"</span><span class="op">)</span></span>
+<span><span class="va">old</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"AgeOld"</span><span class="op">)</span></span>
+<span><span class="va">fused_curve</span> <span class="op">&lt;-</span> <span class="va">young</span><span class="op">$</span><span class="va">relativity</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmin</a></span><span class="op">(</span><span class="va">ages</span>, <span class="fl">30</span><span class="op">)</span>, <span class="va">young</span><span class="op">$</span><span class="va">level</span><span class="op">)</span><span class="op">]</span> <span class="op">*</span></span>
+<span>  <span class="va">old</span><span class="op">$</span><span class="va">relativity</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmax</a></span><span class="op">(</span><span class="va">ages</span>, <span class="fl">30</span><span class="op">)</span>, <span class="va">old</span><span class="op">$</span><span class="va">level</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">hand_rel</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">hand</span>, <span class="st">"AgeBand"</span><span class="op">)</span></span>
+<span><span class="va">band</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cut.html" class="external-link">cut</a></span><span class="op">(</span><span class="va">ages</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">17</span>, <span class="fl">20</span>, <span class="fl">25</span>, <span class="fl">30</span>, <span class="fl">40</span>, <span class="fl">50</span>, <span class="fl">60</span>, <span class="fl">70</span>, <span class="cn">Inf</span><span class="op">)</span>, labels <span class="op">=</span> <span class="va">hand_rel</span><span class="op">$</span><span class="va">level</span><span class="op">)</span></span>
+<span><span class="va">hand_curve</span> <span class="op">&lt;-</span> <span class="va">hand_rel</span><span class="op">$</span><span class="va">relativity</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">band</span>, <span class="va">hand_rel</span><span class="op">$</span><span class="va">level</span><span class="op">)</span><span class="op">]</span> <span class="op">/</span></span>
+<span>  <span class="va">hand_rel</span><span class="op">$</span><span class="va">relativity</span><span class="op">[</span><span class="va">hand_rel</span><span class="op">$</span><span class="va">level</span> <span class="op">==</span> <span class="st">"26-30"</span><span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">ages</span>, <span class="va">fused_curve</span>, type <span class="op">=</span> <span class="st">"s"</span>, lwd <span class="op">=</span> <span class="fl">2</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">fused_curve</span>, <span class="va">hand_curve</span><span class="op">)</span>,</span>
+<span>     xlab <span class="op">=</span> <span class="st">"Driver age"</span>, ylab <span class="op">=</span> <span class="st">"Relativity to age 30"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/lines.html" class="external-link">lines</a></span><span class="op">(</span><span class="va">ages</span>, <span class="va">hand_curve</span>, type <span class="op">=</span> <span class="st">"s"</span>, lty <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/legend.html" class="external-link">legend</a></span><span class="op">(</span><span class="st">"bottomright"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fused, chosen by cross-validation"</span>, <span class="st">"hand bands"</span><span class="op">)</span>,</span>
+<span>       lwd <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">1</span><span class="op">)</span>, lty <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span>, bty <span class="op">=</span> <span class="st">"n"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="reference/figures/README-age-curve-1.png" alt="Driver-age relativity to age 30, from 18 to 90, for the fused model chosen by cross-validation (solid line) and the hand-banded model (dashed line)." width="100%"></p>
+<p>The fits behind this case study are checked in CI: the frequency fit meets its optimality conditions and its refit equals <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> on the selected grouping (<a href="https://github.com/pedrobtz/zuactglm/blob/main/tools/compare/fremtpl2.R" class="external-link">tools/compare/fremtpl2.R</a>).</p>
+</div>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">

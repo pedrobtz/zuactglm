@@ -67,32 +67,39 @@
 curves by hand before a GLM gives a usable tariff. zuactglm fits
 penalised GLMs that do this banding themselves and return the tariff
 with the evidence for each grouping. This page fits a claim-frequency
-model to one small simulated portfolio:</p>
+model to <code>policies</code>, a simulated portfolio that ships with
+the package. Its true bands are known, so the fit can be checked against
+them: four driver-age bands, two regions that differ from the rest, a
+smooth decline with vehicle age and a linear bonus-malus effect (see
+<code><a href="../reference/policies.html">?policies</a></code>).</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">5000</span></span>
-<span><span class="va">bands</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"18-24"</span>, <span class="st">"25-29"</span>, <span class="st">"30-39"</span>, <span class="st">"40-49"</span>, <span class="st">"50-64"</span>, <span class="st">"65+"</span><span class="op">)</span></span>
-<span><span class="va">policies</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  policy_id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fl">2000</span>, <span class="va">n</span>, replace <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>  exposure <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">0.1</span>, <span class="fl">1</span><span class="op">)</span>,</span>
-<span>  driver_age_band <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="va">bands</span>, <span class="va">n</span>, <span class="cn">TRUE</span><span class="op">)</span>, <span class="va">bands</span>, ordered <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>  region <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"north"</span>, <span class="st">"south"</span>, <span class="st">"east"</span>, <span class="st">"west"</span><span class="op">)</span>, <span class="va">n</span>, <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  bonus_malus <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fl">50</span><span class="op">:</span><span class="fl">150</span>, <span class="va">n</span>, <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="va">policies</span><span class="op">$</span><span class="va">claims</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">0.1</span> <span class="op">*</span> <span class="va">policies</span><span class="op">$</span><span class="va">exposure</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">policies</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   policy_id exposure driver_age region vehicle_age bonus_malus claims</span></span>
+<span><span class="co">#&gt; 1         1     0.76      40-44   west           6          50      0</span></span>
+<span><span class="co">#&gt; 2         1     0.86      45-49  north          13          50      0</span></span>
+<span><span class="co">#&gt; 3         1     0.93      35-39  north           0          50      0</span></span>
+<span><span class="co">#&gt; 4         2     0.68      45-49  north          10         110      0</span></span>
+<span><span class="co">#&gt; 5         4     0.55      50-54  south           7         110      0</span></span>
+<span><span class="co">#&gt; 6         4     0.43      18-20   west          16          50      0</span></span></code></pre></div>
 <div class="section level2">
 <h2 id="fit-a-frequency-model">Fit a frequency model<a class="anchor" aria-label="anchor" href="#fit-a-frequency-model"></a>
 </h2>
 <p><code><a href="../reference/act_fit.html">act_fit()</a></code> takes a formula of terms, a family and the
 data. Exposure enters as an offset on the link scale, as in
-<code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>.</p>
+<code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>. Without a penalty the fit is the one
+<code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> gives.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
 <span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">policies</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">coefficients</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;    (Intercept)   region south    region east    region west region central </span></span>
+<span><span class="co">#&gt;         -2.537          0.005          0.303          0.083         -0.279 </span></span>
+<span><span class="co">#&gt; region islands    bonus_malus </span></span>
+<span><span class="co">#&gt;          0.017          0.009</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="adjacent-levels-merge">Adjacent levels merge<a class="anchor" aria-label="anchor" href="#adjacent-levels-merge"></a>
@@ -104,42 +111,104 @@ relativities in order. <code><a href="../reference/act_groups.html">act_groups()
 merged, and which were held equal by the constraint.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
-<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>           <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
+<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span>, penalty <span class="op">=</span> <span class="st">"lasso"</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
-<span>  data <span class="op">=</span> <span class="va">policies</span></span>
+<span>  data <span class="op">=</span> <span class="va">policies</span>,</span>
+<span>  lambda <span class="op">=</span> <span class="fl">20</span></span>
 <span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/act_groups.html">act_groups</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/act_groups.html">act_groups</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [[1]]</span></span>
+<span><span class="co">#&gt;             term level coefficient group       type</span></span>
+<span><span class="co">#&gt; 18-20 driver_age 18-20   0.7513485     1 constraint</span></span>
+<span><span class="co">#&gt; 21-23 driver_age 21-23   0.7513485     1       free</span></span>
+<span><span class="co">#&gt; 24-26 driver_age 24-26   0.5183270     2 constraint</span></span>
+<span><span class="co">#&gt; 27-29 driver_age 27-29   0.5183270     2       free</span></span>
+<span><span class="co">#&gt; 30-34 driver_age 30-34   0.0000000     3 constraint</span></span>
+<span><span class="co">#&gt; 35-39 driver_age 35-39   0.0000000     3 constraint</span></span>
+<span><span class="co">#&gt; 40-44 driver_age 40-44   0.0000000     3       base</span></span>
+<span><span class="co">#&gt; 45-49 driver_age 45-49   0.0000000     3 constraint</span></span>
+<span><span class="co">#&gt; 50-54 driver_age 50-54  -0.1529693     4       free</span></span>
+<span><span class="co">#&gt; 55-59 driver_age 55-59  -0.1669217     5       free</span></span>
+<span><span class="co">#&gt; 60-64 driver_age 60-64  -0.2065635     6       free</span></span>
+<span><span class="co">#&gt; 65+   driver_age   65+  -0.2065635     6 constraint</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="choose-the-penalty-publish-unshrunk-relativities">Choose the penalty, publish unshrunk relativities<a class="anchor" aria-label="anchor" href="#choose-the-penalty-publish-unshrunk-relativities"></a>
 </h2>
 <p>Cross-validation picks the penalty, with folds by policy so renewals
 do not leak between training and validation. The penalty also shrinks
-what it keeps, so <code><a href="../reference/act_refit.html">act_refit()</a></code> refits without it on the
-chosen grouping.</p>
+what it keeps, so <code><a href="../reference/act_relativities.html">act_relativities()</a></code> reports the
+relativities of a refit without the penalty on the chosen grouping
+(<code><a href="../reference/act_refit.html">act_refit()</a></code>), with Wald intervals.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
-<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age_band</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>           <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
+<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span>, penalty <span class="op">=</span> <span class="st">"lasso"</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/t_spline.html">t_spline</a></span><span class="op">(</span><span class="va">vehicle_age</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="../reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">policies</span>,</span>
 <span>  lambda <span class="op">=</span> <span class="st">"cv"</span>,</span>
-<span>  folds <span class="op">=</span> <span class="fu"><a href="../reference/act_folds.html">act_folds</a></span><span class="op">(</span><span class="va">policies</span><span class="op">$</span><span class="va">policy_id</span>, k <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
+<span>  group <span class="op">=</span> <span class="va">policy_id</span>,</span>
+<span>  k <span class="op">=</span> <span class="fl">5</span>,</span>
+<span>  nlambda <span class="op">=</span> <span class="fl">10</span></span>
 <span><span class="op">)</span></span>
-<span><span class="va">refit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">refit</span>, <span class="st">"driver_age_band"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="va">fit</span><span class="op">$</span><span class="va">lambda</span></span>
+<span><span class="co">#&gt; [1] 24.21647</span></span>
+<span><span class="fu"><a href="../reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"driver_age"</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"level"</span>, <span class="st">"relativity"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"group"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;    level relativity     lower     upper group</span></span>
+<span><span class="co">#&gt; 1  18-20  2.1617300 1.8568846 2.5166221     1</span></span>
+<span><span class="co">#&gt; 2  21-23  2.1617300 1.8568846 2.5166221     1</span></span>
+<span><span class="co">#&gt; 3  24-26  1.6973559 1.4822182 1.9437200     2</span></span>
+<span><span class="co">#&gt; 4  27-29  1.6973559 1.4822182 1.9437200     2</span></span>
+<span><span class="co">#&gt; 5  30-34  1.0000000        NA        NA     3</span></span>
+<span><span class="co">#&gt; 6  35-39  1.0000000        NA        NA     3</span></span>
+<span><span class="co">#&gt; 7  40-44  1.0000000        NA        NA     3</span></span>
+<span><span class="co">#&gt; 8  45-49  1.0000000        NA        NA     3</span></span>
+<span><span class="co">#&gt; 9  50-54  0.8453841 0.7307351 0.9780209     4</span></span>
+<span><span class="co">#&gt; 10 55-59  0.8453841 0.7307351 0.9780209     4</span></span>
+<span><span class="co">#&gt; 11 60-64  0.7835977 0.6722134 0.9134381     5</span></span>
+<span><span class="co">#&gt; 12   65+  0.7835977 0.6722134 0.9134381     5</span></span></code></pre></div>
+<p>The true relativities against the <code>40-44</code> band are 2.0,
+1.5, 1.0 and 0.7. The fit keeps every true step, and may split a band
+the data cannot yet tell apart. Two levels in one group share one
+relativity.</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"region"</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"level"</span>, <span class="st">"relativity"</span>, <span class="st">"merged_with_base"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;     level relativity merged_with_base</span></span>
+<span><span class="co">#&gt; 1   north  1.0000000            FALSE</span></span>
+<span><span class="co">#&gt; 2   south  1.0000000             TRUE</span></span>
+<span><span class="co">#&gt; 3    east  1.3549255            FALSE</span></span>
+<span><span class="co">#&gt; 4    west  1.0685213            FALSE</span></span>
+<span><span class="co">#&gt; 5 central  0.7450297            FALSE</span></span>
+<span><span class="co">#&gt; 6 islands  1.0000000             TRUE</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="export-the-tariff">Export the tariff<a class="anchor" aria-label="anchor" href="#export-the-tariff"></a>
 </h2>
-<p><code><a href="../reference/act_tariff.html">act_tariff()</a></code> writes one table per term and the base
-rate. The JSON form also records the formula, penalty, data size and a
-hash of the coefficients, for the reviewer.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/act_tariff.html">act_tariff</a></span><span class="op">(</span><span class="va">refit</span>, <span class="st">"tariff.json"</span><span class="op">)</span></span></code></pre></div>
+<p>A rating engine prices a policy as the base rate times one relativity
+per factor. <code><a href="../reference/act_tariff.html">act_tariff()</a></code> exports exactly that, so it takes
+a model of factor terms only: a spline or a linear term has no table.
+Here the factor terms are fitted alone, at the penalty cross-validation
+chose.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">tariff_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
+<span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="../reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="../reference/t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span>, penalty <span class="op">=</span> <span class="st">"lasso"</span><span class="op">)</span>,</span>
+<span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>,</span>
+<span>  data <span class="op">=</span> <span class="va">policies</span>,</span>
+<span>  lambda <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">lambda</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">out</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_tariff.html">act_tariff</a></span><span class="op">(</span><span class="va">tariff_fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"tariff"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/basename.html" class="external-link">basename</a></span><span class="op">(</span><span class="va">out</span><span class="op">$</span><span class="va">files</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "tariff_driver_age.csv" "tariff_region.csv"     "base_rate.csv"        </span></span>
+<span><span class="co">#&gt; [4] "tariff.json"</span></span></code></pre></div>
+<p>There is one CSV table per term and the base rate. The JSON form also
+records the formula, penalty, data size and a hash of the coefficients,
+for the reviewer.</p>
 </div>
 <div class="section level2">
 <h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>

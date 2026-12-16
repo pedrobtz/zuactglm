@@ -24,6 +24,8 @@
   : Export a tariff
 - [`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md)
   : The Tweedie family
+- [`policies`](https://pedrobtz.github.io/zuactglm/reference/policies.md)
+  : A simulated motor portfolio with known bands
 - [`predict(`*`<act_fit>`*`)`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
   : Predict from an act_fit model
 - [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)

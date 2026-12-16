@@ -35,7 +35,14 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9000" id="zuactglm-0009000">zuactglm 0.0.0.9000<a class="anchor" aria-label="anchor" href="#zuactglm-0009000"></a></h2>
-<ul><li>
+<ul><li>New data set <code>policies</code>: a simulated motor portfolio with known bands, built by the base-R script <code>inst/scripts/policies.R</code>, for the examples and the Get started vignette, which now runs on it (<a href="https://github.com/pedrobtz/zuactglm/issues/10" class="external-link">#10</a>).</li>
+<li>
+<code>lambda = "path"</code> and <code>lambda = "cv"</code> now fuse a <code><a href="../reference/t_fused.html">t_fused()</a></code> term on adjacent differences, as a single λ does; they used to penalise each level against the base. λ_max is taken in the same basis, so the path starts with every penalised coefficient at zero (<a href="https://github.com/pedrobtz/zuactglm/issues/35" class="external-link">#35</a>).</li>
+<li>
+<code><a href="../reference/act_refit.html">act_refit()</a></code>, and so <code><a href="../reference/act_relativities.html">act_relativities()</a></code>, <code><a href="../reference/act_tariff.html">act_tariff()</a></code> and <code><a href="../reference/act_compare.html">act_compare()</a></code>, refit the right terms when a term ahead of a merged one is dropped; the later terms used to shift into the dropped term’s place (<a href="https://github.com/pedrobtz/zuactglm/issues/38" class="external-link">#38</a>).</li>
+<li>
+<code><a href="../reference/t_linear.html">t_linear()</a></code> accepts an integer column (<a href="https://github.com/pedrobtz/zuactglm/issues/34" class="external-link">#34</a>).</li>
+<li>
 <code><a href="../reference/act_refit.html">act_refit()</a></code>, and so <code><a href="../reference/act_relativities.html">act_relativities()</a></code> and <code><a href="../reference/act_tariff.html">act_tariff()</a></code>, now work on a streamed fit: the batch source is called again and read through the same path as the fit, so the refit and the exported tariff are identical to the in-memory ones. A source that cannot be read again is refused with <code>zuactglm_error_data</code>. <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> on the refit’s <code>fit</code> now scores raw data when fused levels were collapsed or nominal levels merged with the base (<a href="https://github.com/pedrobtz/zuactglm/issues/30" class="external-link">#30</a>).</li>
 <li>
 <code><a href="../reference/t_fused.html">t_fused()</a></code> now fuses adjacent levels in level order whatever the base: with a base other than the first level the chain used to run from the base to the first non-base level, merging non-adjacent levels (<a href="https://github.com/pedrobtz/zuactglm/issues/24" class="external-link">#24</a>). <code><a href="../reference/act_groups.html">act_groups()</a></code> lists fused levels in level order. The IRLS line search now uses the same penalty scale as the inner solver, so it no longer stops short of the penalised optimum.</li>

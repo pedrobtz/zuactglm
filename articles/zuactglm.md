@@ -8,22 +8,23 @@ library(zuactglm)
 A pricing actuary bands ages, merges sparse regions and smooths curves
 by hand before a GLM gives a usable tariff. zuactglm fits penalised GLMs
 that do this banding themselves and return the tariff with the evidence
-for each grouping. This page fits a claim-frequency model to one small
-simulated portfolio:
+for each grouping. This page fits a claim-frequency model to `policies`,
+a simulated portfolio that ships with the package. Its true bands are
+known, so the fit can be checked against them: four driver-age bands,
+two regions that differ from the rest, a smooth decline with vehicle age
+and a linear bonus-malus effect (see
+[`?policies`](https://pedrobtz.github.io/zuactglm/reference/policies.md)).
 
 ``` r
 
-set.seed(1)
-n <- 5000
-bands <- c("18-24", "25-29", "30-39", "40-49", "50-64", "65+")
-policies <- data.frame(
-  policy_id = sample(2000, n, replace = TRUE),
-  exposure = runif(n, 0.1, 1),
-  driver_age_band = factor(sample(bands, n, TRUE), bands, ordered = TRUE),
-  region = factor(sample(c("north", "south", "east", "west"), n, TRUE)),
-  bonus_malus = sample(50:150, n, TRUE)
-)
-policies$claims <- rpois(n, 0.1 * policies$exposure)
+head(policies)
+#>   policy_id exposure driver_age region vehicle_age bonus_malus claims
+#> 1         1     0.76      40-44   west           6          50      0
+#> 2         1     0.86      45-49  north          13          50      0
+#> 3         1     0.93      35-39  north           0          50      0
+#> 4         2     0.68      45-49  north          10         110      0
+#> 5         4     0.55      50-54  south           7         110      0
+#> 6         4     0.43      18-20   west          16          50      0
 ```
 
 ## Fit a frequency model
@@ -31,7 +32,8 @@ policies$claims <- rpois(n, 0.1 * policies$exposure)
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
 takes a formula of terms, a family and the data. Exposure enters as an
 offset on the link scale, as in
-[`glm()`](https://rdrr.io/r/stats/glm.html).
+[`glm()`](https://rdrr.io/r/stats/glm.html). Without a penalty the fit
+is the one [`glm()`](https://rdrr.io/r/stats/glm.html) gives.
 
 ``` r
 
@@ -41,6 +43,11 @@ fit <- act_fit(
   offset = log(exposure),
   data = policies
 )
+round(fit$coefficients, 3)
+#>    (Intercept)   region south    region east    region west region central 
+#>         -2.537          0.005          0.303          0.083         -0.279 
+#> region islands    bonus_malus 
+#>          0.017          0.009
 ```
 
 ## Adjacent levels merge
@@ -57,13 +64,28 @@ constraint.
 ``` r
 
 fit <- act_fit(
-  claims ~ t_fused(driver_age_band, monotone = "decreasing") +
-           t_nominal(region) + t_linear(bonus_malus),
+  claims ~ t_fused(driver_age, monotone = "decreasing") +
+    t_nominal(region, penalty = "lasso") + t_linear(bonus_malus),
   family = poisson(),
   offset = log(exposure),
-  data = policies
+  data = policies,
+  lambda = 20
 )
 act_groups(fit)
+#> [[1]]
+#>             term level coefficient group       type
+#> 18-20 driver_age 18-20   0.7513485     1 constraint
+#> 21-23 driver_age 21-23   0.7513485     1       free
+#> 24-26 driver_age 24-26   0.5183270     2 constraint
+#> 27-29 driver_age 27-29   0.5183270     2       free
+#> 30-34 driver_age 30-34   0.0000000     3 constraint
+#> 35-39 driver_age 35-39   0.0000000     3 constraint
+#> 40-44 driver_age 40-44   0.0000000     3       base
+#> 45-49 driver_age 45-49   0.0000000     3 constraint
+#> 50-54 driver_age 50-54  -0.1529693     4       free
+#> 55-59 driver_age 55-59  -0.1669217     5       free
+#> 60-64 driver_age 60-64  -0.2065635     6       free
+#> 65+   driver_age   65+  -0.2065635     6 constraint
 ```
 
 ## Choose the penalty, publish unshrunk relativities
@@ -71,35 +93,88 @@ act_groups(fit)
 Cross-validation picks the penalty, with folds by policy so renewals do
 not leak between training and validation. The penalty also shrinks what
 it keeps, so
-[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
-refits without it on the chosen grouping.
+[`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+reports the relativities of a refit without the penalty on the chosen
+grouping
+([`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)),
+with Wald intervals.
 
 ``` r
 
 fit <- act_fit(
-  claims ~ t_fused(driver_age_band, monotone = "decreasing") +
-           t_nominal(region) + t_linear(bonus_malus),
+  claims ~ t_fused(driver_age, monotone = "decreasing") +
+    t_nominal(region, penalty = "lasso") + t_spline(vehicle_age) +
+    t_linear(bonus_malus),
   family = poisson(),
   offset = log(exposure),
   data = policies,
   lambda = "cv",
-  folds = act_folds(policies$policy_id, k = 5)
+  group = policy_id,
+  k = 5,
+  nlambda = 10
 )
-refit <- act_refit(fit)
-act_relativities(refit, "driver_age_band")
+fit$lambda
+#> [1] 24.21647
+act_relativities(fit, "driver_age")[, c("level", "relativity", "lower", "upper", "group")]
+#>    level relativity     lower     upper group
+#> 1  18-20  2.1617300 1.8568846 2.5166221     1
+#> 2  21-23  2.1617300 1.8568846 2.5166221     1
+#> 3  24-26  1.6973559 1.4822182 1.9437200     2
+#> 4  27-29  1.6973559 1.4822182 1.9437200     2
+#> 5  30-34  1.0000000        NA        NA     3
+#> 6  35-39  1.0000000        NA        NA     3
+#> 7  40-44  1.0000000        NA        NA     3
+#> 8  45-49  1.0000000        NA        NA     3
+#> 9  50-54  0.8453841 0.7307351 0.9780209     4
+#> 10 55-59  0.8453841 0.7307351 0.9780209     4
+#> 11 60-64  0.7835977 0.6722134 0.9134381     5
+#> 12   65+  0.7835977 0.6722134 0.9134381     5
+```
+
+The true relativities against the `40-44` band are 2.0, 1.5, 1.0 and
+0.7. The fit keeps every true step, and may split a band the data cannot
+yet tell apart. Two levels in one group share one relativity.
+
+``` r
+
+act_relativities(fit, "region")[, c("level", "relativity", "merged_with_base")]
+#>     level relativity merged_with_base
+#> 1   north  1.0000000            FALSE
+#> 2   south  1.0000000             TRUE
+#> 3    east  1.3549255            FALSE
+#> 4    west  1.0685213            FALSE
+#> 5 central  0.7450297            FALSE
+#> 6 islands  1.0000000             TRUE
 ```
 
 ## Export the tariff
 
+A rating engine prices a policy as the base rate times one relativity
+per factor.
 [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
-writes one table per term and the base rate. The JSON form also records
-the formula, penalty, data size and a hash of the coefficients, for the
-reviewer.
+exports exactly that, so it takes a model of factor terms only: a spline
+or a linear term has no table. Here the factor terms are fitted alone,
+at the penalty cross-validation chose.
 
 ``` r
 
-act_tariff(refit, "tariff.json")
+tariff_fit <- act_fit(
+  claims ~ t_fused(driver_age, monotone = "decreasing") +
+    t_nominal(region, penalty = "lasso"),
+  family = poisson(),
+  offset = log(exposure),
+  data = policies,
+  lambda = fit$lambda
+)
+out <- act_tariff(tariff_fit, file.path(tempdir(), "tariff"))
+basename(out$files)
+#> [1] "tariff_driver_age.csv" "tariff_region.csv"     "base_rate.csv"        
+#> [4] "tariff.json"
 ```
+
+There is one CSV table per term and the base rate. The JSON form also
+records the formula, penalty, data size and a hash of the coefficients,
+for the reviewer.
 
 ## Where next
 
