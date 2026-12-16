@@ -401,12 +401,6 @@ test_that("a tariff file name is built from the label's bytes, whatever the loca
   })
 })
 
-# The files of a directory and their bytes, for asserting it is untouched.
-dir_snapshot <- function(dir) {
-  nm <- sort(list.files(dir, all.files = TRUE, no.. = TRUE))
-  stats::setNames(lapply(file.path(dir, nm), function(f) readBin(f, "raw", file.size(f))), nm)
-}
-
 test_that("a second export into a tariff's directory leaves only its own files (#80)", {
   withr::local_seed(80)
   n <- 3000L

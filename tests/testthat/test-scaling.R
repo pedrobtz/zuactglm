@@ -3,7 +3,7 @@
 # is a plain exposure share.
 
 test_that("per-coordinate weights equal §6.4's definition", {
-  set.seed(5)
+  withr::local_seed(5)
   n <- 60
   d <- data.frame(
     y = rnorm(n),
@@ -54,7 +54,7 @@ test_that("per-coordinate weights equal §6.4's definition", {
 })
 
 test_that("weights are computed once and do not depend on lambda", {
-  set.seed(5)
+  withr::local_seed(5)
   n <- 60
   d <- data.frame(
     y = rnorm(n),

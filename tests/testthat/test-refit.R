@@ -2,7 +2,7 @@
 # standard errors, equal to glm() on the collapsed design (D5).
 
 test_that("refit coefficients and SEs equal glm() on the collapsed design", {
-  set.seed(11)
+  withr::local_seed(11)
   n <- 400
   f <- factor(sample(letters[1:5], n, TRUE), levels = letters[1:5], ordered = TRUE)
   d <- data.frame(y = rpois(n, 1.5), f = f, x = rnorm(n), exposure = runif(n, 0.5, 1))
@@ -22,7 +22,7 @@ test_that("refit coefficients and SEs equal glm() on the collapsed design", {
 })
 
 test_that("refit keeps surviving terms and drops zero ones", {
-  set.seed(2027)
+  withr::local_seed(2027)
   n <- 300
   d <- data.frame(x1 = rnorm(n), x2 = rnorm(n), exposure = runif(n, 0.5, 1))
   d$y <- rpois(n, 0.4 * d$exposure * exp(0.5 * d$x1)) # x2 has no effect

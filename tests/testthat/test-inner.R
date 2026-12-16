@@ -1,5 +1,5 @@
 test_that("the inner solver equals the brute-force oracle on small problems", {
-  set.seed(2026)
+  withr::local_seed(2026)
   cases <- list(
     # plain lasso
     list(g = c(3, -4, 1, 0.5, -2, 1.5), la = c(1, 1, 0.5, 0.2, 0, 1),

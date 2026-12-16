@@ -1,4 +1,5 @@
 test_that("unpenalised fits match stats::glm on four families", {
+  withr::local_seed(1)
   d <- fit_fixture()
   d$z <- rgamma(nrow(d), 2, 2)
   d$succ <- rbinom(nrow(d), 20, 0.2)

@@ -1,5 +1,5 @@
 fit_fixture <- function(n = 400L, seed = 42L) {
-  set.seed(seed)
+  withr::local_seed(seed)
   d <- data.frame(
     x = rnorm(n), v = runif(n),
     a = factor(sample(letters[1:3], n, TRUE)),

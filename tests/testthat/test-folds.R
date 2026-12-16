@@ -1,7 +1,7 @@
 # Stage 5: act_folds() — group-pure, order-independent, deterministic folds.
 
 test_that("all rows of a group share a fold", {
-  set.seed(1)
+  withr::local_seed(1)
   g <- rep(paste0("policy-", 1:40), each = 5)
   f <- act_folds(g, k = 5L)
   expect_true(all(tapply(f, g, function(x) length(unique(x))) == 1L))
@@ -9,7 +9,7 @@ test_that("all rows of a group share a fold", {
 })
 
 test_that("fold assignment is unchanged by row order and is a pure function of the key", {
-  set.seed(2)
+  withr::local_seed(2)
   g <- sample(paste0("k", 1:100), 300, replace = TRUE)
   x <- rnorm(300)
   f1 <- act_folds(g, 7L)

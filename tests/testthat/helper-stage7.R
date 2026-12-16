@@ -4,7 +4,7 @@
 # Factor-only Poisson pricing fixture: two nominal terms, one penalised, so a
 # tariff export can be repriced from the tables alone.
 pricing_fixture <- function(n = 400L, seed = 99L) {
-  set.seed(seed)
+  withr::local_seed(seed)
   d <- data.frame(
     a = factor(sample(letters[1:4], n, TRUE)),
     b = factor(sample(LETTERS[1:3], n, TRUE)),
@@ -18,7 +18,7 @@ pricing_form <- y ~ t_nominal(a, penalty = "lasso") + t_nominal(b)
 # Fused fixture whose base level merges with neighbours at lambda = 60
 # (groups 1 1 1 2 3: a, b merged with the base c).
 fused_pricing_fixture <- function(n = 400L, seed = 11L) {
-  set.seed(seed)
+  withr::local_seed(seed)
   f <- factor(sample(letters[1:5], n, TRUE), levels = letters[1:5], ordered = TRUE)
   data.frame(y = rpois(n, exp(0.3 + 0.2 * as.integer(f))),
              f = f, exposure = runif(n, 0.5, 1))
@@ -141,4 +141,10 @@ tariff_fixture_tables <- function(fit) {
        tariff_2_b.csv = act_relativities(fit, "b"),
        base_rate.csv = data.frame(
          base_rate = rf$fit$family$linkinv(rf$coefficients[["(Intercept)"]])))
+}
+
+# The files of a directory and their bytes, for asserting it is untouched.
+dir_snapshot <- function(dir) {
+  nm <- sort(list.files(dir, all.files = TRUE, no.. = TRUE))
+  stats::setNames(lapply(file.path(dir, nm), function(f) readBin(f, "raw", file.size(f))), nm)
 }

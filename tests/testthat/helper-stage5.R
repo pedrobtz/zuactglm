@@ -1,6 +1,6 @@
 # Fixtures for stage 5 (path, folds, CV, refit).
 path_fixture <- function(n = 300L, seed = 2027L) {
-  set.seed(seed)
+  withr::local_seed(seed)
   d <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n),
                   exposure = runif(n, 0.5, 1))
   d$y <- rpois(n, 0.4 * d$exposure * exp(0.5 * d$x1 - 0.3 * d$x2))
@@ -8,7 +8,7 @@ path_fixture <- function(n = 300L, seed = 2027L) {
 }
 
 cv_fixture <- function(n = 300L, seed = 31L) {
-  set.seed(seed)
+  withr::local_seed(seed)
   d <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n),
                   exposure = runif(n, 0.5, 1),
                   g = sample(paste0("pol", 1:60), n, replace = TRUE))
@@ -60,7 +60,7 @@ rtweedie_cpg <- function(mu, phi, p) {
 
 
 cv_weak_fixture <- function(n = 300L, seed = 31L) {
-  set.seed(seed)
+  withr::local_seed(seed)
   d <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n),
                   exposure = runif(n, 0.5, 1),
                   g = sample(paste0("pol", 1:60), n, replace = TRUE))

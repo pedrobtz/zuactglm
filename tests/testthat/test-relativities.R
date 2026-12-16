@@ -112,6 +112,7 @@ test_that("only interval = \"refit\" is accepted in v0.1.0 (D15)", {
 })
 
 test_that("non-factor terms and unknown terms are refused", {
+  withr::local_seed(114)
   d <- pricing_fixture()
   d$x <- rnorm(nrow(d))
   fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),

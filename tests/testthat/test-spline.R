@@ -30,6 +30,7 @@ test_that("the ridge penalty smooths the fitted curve", {
 })
 
 test_that("monotone spline: fitted curve is monotone, KKT holds, ties reported", {
+  withr::local_seed(32)
   d <- spline_fixture()
   d$y <- rpois(nrow(d), exp(0.2 + 0.05 * d$x)) # increasing in x
   f <- act_fit(y ~ t_spline(x, df = 6, monotone = "increasing") + t_nominal(f),

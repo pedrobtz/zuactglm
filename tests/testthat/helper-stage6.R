@@ -1,6 +1,6 @@
 # Fixture for stage 6 (streaming, threads, invariance).
 stream_fixture <- function(n = 300L, seed = 77L) {
-  set.seed(seed)
+  withr::local_seed(seed)
   d <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n),
                   exposure = runif(n, 0.5, 1),
                   g = factor(sample(paste0("grp", 1:12), n, replace = TRUE)))

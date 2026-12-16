@@ -14,6 +14,7 @@ test_that("every fit satisfies the KKT conditions, recomputed in R", {
 })
 
 test_that("a sign-bounded coefficient whose unconstrained optimum is negative sits at 0", {
+  withr::local_seed(16)
   d <- fit_fixture(200L, 21L)
   d$y <- -d$x + rnorm(nrow(d), 0, 0.1) # unconstrained x coefficient is negative
   fit <- act_fit(y ~ t_linear(x, bound = "positive"), family = gaussian(), data = d)

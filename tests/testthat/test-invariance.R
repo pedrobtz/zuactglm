@@ -4,7 +4,7 @@
 test_that("row permutation leaves the fit unchanged", {
   d <- stream_fixture()
   f1 <- act_fit(inv_form, poisson(), offset = log(exposure), data = d, lambda = 0.01)
-  set.seed(9)
+  withr::local_seed(9)
   perm <- sample(nrow(d))
   f2 <- act_fit(inv_form, poisson(), offset = log(exposure), data = d[perm, ],
                 lambda = 0.01)
