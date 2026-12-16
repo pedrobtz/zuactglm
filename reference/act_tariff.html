@@ -15,7 +15,12 @@ from the tables alone: rate = base rate x product of the term
 relativities. That holds for a log link and factor terms only: a fit with
 another link, or with a surviving t_linear(), t_spline(), t_inter()
 or t_fixed() term, is refused. Files are UTF-8 whatever the session's locale; a level name
-with a control character is refused, as no CSV reader keeps it intact."><meta property="og:description" content="Writes one CSV table per factor term of the fit (variable, level, merged
+with a control character is refused, as no CSV reader keeps it intact.
+Numbers are written with 17 significant digits, which any correctly
+rounded reader turns back into the same doubles; R's own
+utils::read.csv() does so only on builds whose long double has a 64-bit
+mantissa, and can be one unit in the last place off elsewhere (arm64
+macOS, builds without long double)."><meta property="og:description" content="Writes one CSV table per factor term of the fit (variable, level, merged
 group, relativity, s.e. and refit interval — exactly what
 act_relativities() returns), a base_rate.csv, and one JSON document
 tariff.json that also records the package version, family, formula, λ,
@@ -31,7 +36,12 @@ from the tables alone: rate = base rate x product of the term
 relativities. That holds for a log link and factor terms only: a fit with
 another link, or with a surviving t_linear(), t_spline(), t_inter()
 or t_fixed() term, is refused. Files are UTF-8 whatever the session's locale; a level name
-with a control character is refused, as no CSV reader keeps it intact."></head><body>
+with a control character is refused, as no CSV reader keeps it intact.
+Numbers are written with 17 significant digits, which any correctly
+rounded reader turns back into the same doubles; R's own
+utils::read.csv() does so only on builds whose long double has a 64-bit
+mantissa, and can be one unit in the last place off elsewhere (arm64
+macOS, builds without long double)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -83,7 +93,12 @@ from the tables alone: rate = base rate x product of the term
 relativities. That holds for a log link and factor terms only: a fit with
 another link, or with a surviving <code><a href="t_linear.html">t_linear()</a></code>, <code><a href="t_spline.html">t_spline()</a></code>, <code><a href="t_inter.html">t_inter()</a></code>
 or <code><a href="t_fixed.html">t_fixed()</a></code> term, is refused. Files are UTF-8 whatever the session's locale; a level name
-with a control character is refused, as no CSV reader keeps it intact.</p>
+with a control character is refused, as no CSV reader keeps it intact.
+Numbers are written with 17 significant digits, which any correctly
+rounded reader turns back into the same doubles; R's own
+<code><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">utils::read.csv()</a></code> does so only on builds whose long double has a 64-bit
+mantissa, and can be one unit in the last place off elsewhere (arm64
+macOS, builds without long double).</p>
     </div>
 
     <div class="section level2">

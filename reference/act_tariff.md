@@ -24,7 +24,12 @@ or
 [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
 term, is refused. Files are UTF-8 whatever the session's locale; a level
 name with a control character is refused, as no CSV reader keeps it
-intact.
+intact. Numbers are written with 17 significant digits, which any
+correctly rounded reader turns back into the same doubles; R's own
+[`utils::read.csv()`](https://rdrr.io/r/utils/read.table.html) does so
+only on builds whose long double has a 64-bit mantissa, and can be one
+unit in the last place off elsewhere (arm64 macOS, builds without long
+double).
 
 ## Usage
 
