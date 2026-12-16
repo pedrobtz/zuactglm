@@ -130,6 +130,11 @@ static size_t *zag_layout(SEXP widths, SEXP strides, size_t *k_out)
             zag_abort("abort_data", "a linear term has exactly one column");
         if (s[t] > 0 && (size_t)w[t] % (size_t)s[t] != 0)
             zag_abort("abort_data", "an interaction width is a multiple of its stride");
+        /* Reachable only where size_t has 32 bits (three widths of INT_MAX).
+         * With 64 bits the widths would need more than 2^33 entries, a 32 GB
+         * integer vector, before the sum passed SIZE_MAX, so no test on a
+         * 64-bit build reaches it; the column cap below is the refusal that
+         * R reaches (#90). */
         if ((size_t)w[t] > SIZE_MAX - k)
             zag_abort("abort_size", "the model has too many columns");
         offsets[t] = k;
@@ -159,6 +164,11 @@ static void zag_start(zag_accumulator *state, size_t k, SEXP budget)
                  k, zag_get_threads(), limit);
         zag_abort("abort_size", message);
     }
+    /* zag_init() returns ZAG_SIZE, ZAG_OK or ZAG_MEMORY, the last only when
+     * the allocator returns NULL. R_alloc() never does: it signals R's own
+     * error and longjmps instead. So this line is not reached from R; the
+     * core's ZAG_MEMORY path is exercised by the ctest alloc-failure sweep
+     * (#44, #90). */
     if (status != ZAG_OK) zag_abort("abort_data", "workspace allocation failed");
 }
 

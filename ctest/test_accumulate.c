@@ -425,6 +425,34 @@ static int eta(void)
     CHECK(etas[n] == 42);
     for (size_t i = 0; i < n; ++i)
         CHECK(etas[i] == bases[i] + 0.5 * xs[i] + (codes[i] ? coef[codes[i]] : 0));
+    /* One row short of a block, a whole block and one row over (#90): the
+     * block count rounds up, so no block starts past the last row. A block
+     * term is the one that takes end - start as its row count. Every value
+     * is a small integer or a half, so each sum is exact in any order. */
+    enum { m = ZAG_BLOCK_ROWS + 1 };
+    static double lin[m + 1], blk[2 * m], base3[m + 1], eta3[m + 1];
+    static int lev[m + 1];
+    const double coef3[] = {0.5, 1, -2, 0.25, -1.5};
+    for (size_t rows = ZAG_BLOCK_ROWS - 1; rows <= ZAG_BLOCK_ROWS + 1; ++rows) {
+        for (size_t i = 0; i < rows; ++i) {
+            lin[i] = (double)(i % 7) - 3;
+            lev[i] = (int)(i % 3);
+            blk[i] = (double)(i % 5);
+            blk[rows + i] = (double)(i % 4) - 1;
+            base3[i] = (double)(i % 2);
+        }
+        lin[rows] = base3[rows] = NAN;
+        lev[rows] = 1;
+        eta3[rows] = 42;
+        zag_term three[] = {{.offset = 0, .width = 1, .stride = -1, .linear = lin},
+                            {.offset = 1, .width = 2, .stride = 0, .left = lev},
+                            {.offset = 3, .width = 2, .stride = -2, .block = blk, .nrows = rows}};
+        CHECK(zag_eta(three, 3, coef3, base3, eta3, rows) == ZAG_OK);
+        CHECK(eta3[rows] == 42);
+        for (size_t i = 0; i < rows; ++i)
+            CHECK(eta3[i] == base3[i] + 0.5 * lin[i] + (lev[i] ? coef3[lev[i]] : 0) +
+                             0.25 * blk[i] - 1.5 * blk[rows + i]);
+    }
     return 0;
 }
 
