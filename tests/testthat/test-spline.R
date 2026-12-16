@@ -131,3 +131,21 @@ test_that("the spline ridge is the second-difference penalty on the B-spline coe
                 data = d)
   expect_equal(coef(f0), coef(g0), tolerance = 1e-8)
 })
+
+test_that("an unpenalised spline fits beside penalised terms (#67)", {
+  withr::local_seed(12)
+  n <- 1000L
+  d <- data.frame(x = stats::runif(n), f = factor(sample(letters[1:3], n, TRUE)))
+  d$y <- stats::rpois(n, exp(d$x))
+  fit <- act_fit(y ~ t_spline(x, penalty = "none") + t_nominal(f, penalty = "lasso"),
+                 family = poisson(), data = d)
+  B <- splines::splineDesign(fit$structure[[1]]$knots, d$x, 4L)[, -1L]
+  g <- glm(y ~ B + f, family = poisson(), data = d)
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
+  expect_equal(unname(predict(fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
+  # Beside a fused term, lasso by default, and with the penalty on.
+  fused <- act_fit(y ~ t_spline(x, penalty = "none") + t_fused(f), family = poisson(),
+                   data = d, lambda = 0.5)
+  expect_kkt(fused)
+  expect_identical(unname(coef(fused)[paste0("x[", 1:4, "]")]) != 0, rep(TRUE, 4))
+})
