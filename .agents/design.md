@@ -270,7 +270,12 @@ coordinate descent), with `max_coef = 4000` as its default. Each thread
 also holds `32 · max(2048, K) + 8 (K + 16)` bytes of row scratch (D27),
 counted when the budget caps the threads: 66 kB for the case study's 124
 coefficients, and about 10 / K of the thread's accumulator once K passes
-2 048. K is counted
+2 048. (2026-12-16, Stage 9: the threads are capped by the workspace
+`zag_init()` allocates, `(threads + 2) · (K(K+1)/2 + K)` doubles for the
+running total, one block buffer per thread and the partial block, each with
+its right-hand side, plus the row scratch; one thread runs whenever the
+dense Hessian's `K(2K+1) · 8` bytes fit. `ctest/test_accumulate.c` checks
+that layout. Fits pass no budget yet, #49.) K is counted
 after empty levels and `t_fixed()` terms are dropped, and the error names
 the largest terms. Since D7 makes results independent of the thread
 count, a large K runs on fewer threads before it is refused. The Hessian

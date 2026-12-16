@@ -19,7 +19,7 @@ with one sub-issue per stage.
 | 6 | [Streaming and threads](#stage-6--streaming-and-threads) | full | [#8](https://github.com/pedrobtz/zuactglm/issues/8) | [#22](https://github.com/pedrobtz/zuactglm/pull/22) | 2026-12-11 |
 | 7 | [Pricing outputs and tariff export](#stage-7--pricing-outputs-and-tariff-export) | quick | [#9](https://github.com/pedrobtz/zuactglm/issues/9) | [#23](https://github.com/pedrobtz/zuactglm/pull/23) | 2026-12-12 |
 | 8 | [Case study, benchmarks and vignette](#stage-8--case-study-benchmarks-and-vignette) | quick | [#10](https://github.com/pedrobtz/zuactglm/issues/10) | [#40](https://github.com/pedrobtz/zuactglm/pull/40), [#45](https://github.com/pedrobtz/zuactglm/pull/45) | 2026-12-16 |
-| 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | | |
+| 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | | 2026-12-16 |
 | 10 | [Full CI](#stage-10--full-ci) | full | [#12](https://github.com/pedrobtz/zuactglm/issues/12) | | |
 | 11 | [v0.1.0 readiness](#stage-11--v010-readiness) | full | [#13](https://github.com/pedrobtz/zuactglm/issues/13) | | |
 | 12 | [Review](#stage-12--review) | full | [#14](https://github.com/pedrobtz/zuactglm/issues/14) | | |
@@ -568,6 +568,27 @@ The changes are recorded in D27 and the numbers in
   reason.
 
 **Design.** [§9](design.md#9-testing).
+
+**Done (2026-12-16).** Also closed #44: the C suite failed on main, so
+mutation tested nothing and alloc-failure was red. Deviations, dated
+2026-12-16:
+
+- The alloc-failure sweep runs the C driver alone. The reusable
+  workflow counts allocations per process and starts the run through
+  `sh -c`, so a startup floor in the driver keeps the shell's
+  allocations below the first swept position
+  ([r-actions#161](https://github.com/pedrobtz/r-actions/issues/161)).
+- The mutation caller runs the built driver once, unmutated, in its
+  `build` step, because mull-runner's failed warm-up does not fail the
+  reusable workflow
+  ([r-actions#135](https://github.com/pedrobtz/r-actions/issues/135)).
+- Of the 42 Mull survivors left, none hides a missing oracle. Each is
+  equivalent at an equality, a write to a cell nothing reads, one past a
+  stack buffer that only a sanitizer sees, or a per-thread scratch offset
+  that only concurrent threads could expose.
+- #49 (fits pass no memory budget, so D13's thread cap never applies in
+  `act_fit()`) is a behaviour question, not an assurance gap. It is left
+  for the coordinator to place.
 
 ## Stage 10 — Full CI
 
