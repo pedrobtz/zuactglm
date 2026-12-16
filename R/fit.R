@@ -900,7 +900,11 @@ act_term_groups <- function(tm, st, coef) {
 #'   `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children. Results
 #'   are bit-identical at any thread count.
 #' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
-#'   the path and CV results (see [act_path()]). Its `empty_levels` lists,
+#'   the path and CV results (see [act_path()]). Its `deviance` is the model's
+#'   deviance at the fit's coefficients, as [stats::glm()] reports it, and
+#'   `objective` the penalised objective the fit minimises, the deviance plus
+#'   twice the penalty (the deviance itself when nothing is penalised). Its
+#'   `empty_levels` lists,
 #'   per factor term, the declared levels (interaction cells) that had no
 #'   rows, and per numeric term with missing values `(missing)` when no kept
 #'   row had one; `dropped` counts the rows dropped.

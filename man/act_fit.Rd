@@ -99,7 +99,11 @@ are bit-identical at any thread count.}
 }
 \value{
 An \code{act_fit} object; with \code{lambda = "path"} or \code{"cv"} it carries
-the path and CV results (see \code{\link[=act_path]{act_path()}}). Its \code{empty_levels} lists,
+the path and CV results (see \code{\link[=act_path]{act_path()}}). Its \code{deviance} is the model's
+deviance at the fit's coefficients, as \code{\link[stats:glm]{stats::glm()}} reports it, and
+\code{objective} the penalised objective the fit minimises, the deviance plus
+twice the penalty (the deviance itself when nothing is penalised). Its
+\code{empty_levels} lists,
 per factor term, the declared levels (interaction cells) that had no
 rows, and per numeric term with missing values \code{(missing)} when no kept
 row had one; \code{dropped} counts the rows dropped.

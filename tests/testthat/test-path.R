@@ -234,3 +234,41 @@ test_that("a Tweedie profile with no finite log-likelihood is refused as such (#
   expect_error(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d),
                class = "zuactglm_error_data", regexp = "profile log-likelihood")
 })
+
+test_that("fit$deviance and act_path()$deviance are the model's deviance, the objective apart (#72)", {
+  withr::local_seed(16)
+  n <- 2000L
+  d <- data.frame(f = factor(sample(letters[1:5], n, TRUE)), x = rnorm(n),
+                  exposure = runif(n, 0.5, 1))
+  d$y <- rpois(n, d$exposure * exp(-1 + 0.2 * as.integer(d$f) + 0.1 * d$x))
+  form <- y ~ t_nominal(f, penalty = "lasso") + t_linear(x, penalty = "ridge")
+  # Oracle: the family's own deviance residuals at the fit's means, and the
+  # objective written out from the stored penalty vectors (no map here, so
+  # the solver's coordinates are the coefficients).
+  dev_at <- function(fit, beta) {
+    fit$coefficients[] <- beta
+    mu <- predict(fit, d, type = "response") * d$exposure
+    sum(poisson()$dev.resids(d$y, mu, rep(1, n)))
+  }
+  pen_at <- function(fit, beta) sum(fit$lasso * abs(beta)) + 0.5 * sum(fit$ridge * beta^2)
+  fit <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = 0.05)
+  expect_equal(fit$deviance, dev_at(fit, fit$coefficients), tolerance = 1e-12)
+  expect_gt(pen_at(fit, fit$coefficients), 0)
+  expect_equal(fit$objective, fit$deviance + 2 * pen_at(fit, fit$coefficients),
+               tolerance = 1e-12)
+  p <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = "path",
+               nlambda = 6L)
+  pth <- act_path(p)
+  for (i in seq_along(pth$lambda)) {
+    beta <- pth$coefficients[, i]
+    lam_fit <- act_fit(form, poisson(), data = d, offset = log(exposure),
+                       lambda = pth$lambda[i])
+    expect_equal(pth$deviance[i], dev_at(p, beta), tolerance = 1e-12,
+                 label = sprintf("path deviance at lambda %d", i))
+    expect_equal(pth$objective[i], pth$deviance[i] + 2 * pen_at(lam_fit, beta),
+                 tolerance = 1e-12, label = sprintf("path objective at lambda %d", i))
+  }
+  # An unpenalised fit's objective is its deviance.
+  g <- act_fit(form, poisson(), data = d, offset = log(exposure))
+  expect_identical(g$objective, g$deviance)
+})

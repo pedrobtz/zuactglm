@@ -10,8 +10,10 @@ act_path(fit)
 \item{fit}{an \code{act_fit} object fitted with \code{lambda = "path"} or \code{"cv"}.}
 }
 \value{
-A list with \code{lambda}, \code{deviance} and the coefficient matrix
-(rows = coefficients, columns = λ), class \code{act_path}.
+A list with \code{lambda}, \code{deviance} (the model's deviance at each
+λ, as \code{\link[stats:glm]{stats::glm()}} reports it), \code{objective} (the penalised objective
+the fit minimises, the deviance plus twice the penalty) and the
+coefficient matrix (rows = coefficients, columns = λ), class \code{act_path}.
 }
 \description{
 The λ path of a fit

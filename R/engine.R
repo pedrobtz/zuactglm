@@ -430,7 +430,10 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   make_fit <- function(res, lam) {
     beta <- beta_of(res$beta)
     names(beta) <- act_coef_names(terms, enc$structure)
-    structure(list(coefficients = beta, deviance = res$dev, family = family,
+    # The deviance is the model's, at the fit's means; the objective adds
+    # twice the penalty, as the line search compares it (#72).
+    structure(list(coefficients = beta, deviance = res$base_dev, objective = res$dev,
+                   family = family,
                    terms = terms, structure = enc$structure,
                    widths = enc$widths, strides = enc$strides, offsets = enc$offsets,
                    dropped = enc$dropped, nobs = length(yk), weight_sum = sum(wk),
@@ -464,12 +467,14 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   lam_max <- act_lambda_max(enc, family, yk, wk, ok_null, unit_w, M, null = null,
                             batch_size = batch_size, threads = threads)
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
-  path_dev <- numeric(nlambda); path_coef <- matrix(0, enc$k, nlambda)
+  path_dev <- numeric(nlambda); path_obj <- numeric(nlambda)
+  path_coef <- matrix(0, enc$k, nlambda)
   beta_w <- rep(0, enc$k)
   for (i in seq_len(nlambda)) {
     res <- run_irls(enc, yk, wk, ok, grid[i], beta_w, warm = i > 1L,
                     from = if (i > 1L) res)
-    path_dev[i] <- res$dev
+    path_dev[i] <- res$base_dev
+    path_obj[i] <- res$dev
     path_coef[, i] <- beta_of(res$beta)
     beta_w <- res$beta
   }
@@ -513,7 +518,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   }
   fit <- make_fit(res, chosen)
   rownames(path_coef) <- act_coef_names(terms, enc$structure)
-  fit$path <- list(lambda = grid, deviance = path_dev, coefficients = path_coef)
+  fit$path <- list(lambda = grid, deviance = path_dev, objective = path_obj,
+                   coefficients = path_coef)
   fit$cv <- cv_tab
   fit
 }

@@ -20,7 +20,9 @@ Initial release.
 * `lambda` can be a single value, `"path"` (a warm-started path from the
   smallest λ that zeroes every penalised coefficient) or `"cv"` (grouped
   cross-validation with `act_folds()`, by the minimum or one-standard-error
-  rule). `act_path()` returns the path and `act_refit()` refits without
+  rule). A fit's `deviance` is the model's deviance and its `objective` the
+  penalised objective it minimises; `act_path()` returns both along the path,
+  with the coefficients. `act_refit()` refits without
   penalty on the selected structure, with Wald standard errors, after
   checking that the training data it re-reads is the data of the fit. A fit that
   does not converge is a `zuactglm_error_converge` error, never a warning.

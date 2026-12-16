@@ -28,14 +28,16 @@ act_folds <- function(group, k = 10L) {
 #' The λ path of a fit
 #'
 #' @param fit an `act_fit` object fitted with `lambda = "path"` or `"cv"`.
-#' @return A list with `lambda`, `deviance` and the coefficient matrix
-#'   (rows = coefficients, columns = λ), class `act_path`.
+#' @return A list with `lambda`, `deviance` (the model's deviance at each
+#'   λ, as [stats::glm()] reports it), `objective` (the penalised objective
+#'   the fit minimises, the deviance plus twice the penalty) and the
+#'   coefficient matrix (rows = coefficients, columns = λ), class `act_path`.
 #' @export
 act_path <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_path() needs an act_fit object")
   if (is.null(fit$path)) abort_data("the fit has no path; use lambda = \"path\" or \"cv\"")
   structure(list(lambda = fit$path$lambda, deviance = fit$path$deviance,
-                 coefficients = fit$path$coefficients),
+                 objective = fit$path$objective, coefficients = fit$path$coefficients),
             class = "act_path")
 }
 
