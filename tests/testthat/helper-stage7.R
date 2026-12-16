@@ -137,8 +137,8 @@ r_parses_17_digits_exactly <- function() {
 # the data frame its rows come from.
 tariff_fixture_tables <- function(fit) {
   rf <- act_refit(fit)
-  list(tariff_a.csv = act_relativities(fit, "a"),
-       tariff_b.csv = act_relativities(fit, "b"),
+  list(tariff_1_a.csv = act_relativities(fit, "a"),
+       tariff_2_b.csv = act_relativities(fit, "b"),
        base_rate.csv = data.frame(
          base_rate = rf$fit$family$linkinv(rf$coefficients[["(Intercept)"]])))
 }

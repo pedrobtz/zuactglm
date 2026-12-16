@@ -157,7 +157,7 @@ test_that("(missing) with γ = 0 is in the base's group through refit and tariff
   expect_identical(rel$relativity[rel$level == "(missing)"], 1)
   dir <- tempfile("tariff")
   act_tariff(fit, dir)
-  tf <- utils::read.csv(file.path(dir, "tariff_f.csv"))
+  tf <- utils::read.csv(file.path(dir, "tariff_1_f.csv"))
   expect_identical(tf$level, tab$level)
   base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
   expect_equal(base * tf$relativity[match(f, tf$level)],

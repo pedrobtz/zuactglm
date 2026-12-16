@@ -18,7 +18,14 @@ Invisibly, a list with the written \code{files} and the JSON \code{document}.
 Writes one CSV table per factor term of the fit (variable, level, merged
 group, relativity, s.e. and refit interval — exactly what
 \code{\link[=act_relativities]{act_relativities()}} returns), a \code{base_rate.csv}, and one JSON document
-\code{tariff.json} that also records the package version, family, formula, λ,
+\code{tariff.json}. The table of the k-th term of the formula is
+\verb{tariff_<k>_<label>.csv}, its label the term's expression with every byte
+outside \verb{A-Za-z0-9_.-} replaced by \verb{_} and cut to 32 bytes, so the names
+are distinct on a case-insensitive filesystem and valid on every one
+(\code{t_nominal(relevel(region, "west"))} as the fourth term writes
+\code{tariff_4_relevel_region___west__.csv}); \code{tariff.json} maps each term to
+its file in \code{files} and states the rule in \code{file_naming}. It also records
+the package version, family, formula, λ,
 whether the penalty was scaled (\code{scale}, see \code{\link[=act_fit]{act_fit()}}), the kept
 training rows' count and total exposure (the sum of
 \code{exp(offset)} over them, so the row count when there is no offset), the

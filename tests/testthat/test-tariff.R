@@ -5,7 +5,7 @@ test_that("CSV tables hold the 17-significant-digit text of each double (#12)", 
   dir <- tempfile("tariff")
   act_tariff(f$fit, dir)
   csvs <- list.files(dir, pattern = "\\.csv$", full.names = TRUE)
-  expect_setequal(basename(csvs), c("tariff_a.csv", "tariff_b.csv", "base_rate.csv"))
+  expect_setequal(basename(csvs), c("tariff_1_a.csv", "tariff_2_b.csv", "base_rate.csv"))
   tables <- tariff_fixture_tables(f$fit)
   for (nm in names(tables)) {
     want <- tables[[nm]]
@@ -93,6 +93,11 @@ test_that("JSON document round-trips via zujson; hash recomputed from coefficien
   expect_identical(unname(coefs), unname(rf$coefficients))
   expect_equal(doc$coefficient_hash, hash_coef_vec(coefs))
   expect_identical(doc$scale, TRUE)
+  # the term-to-file map and its rule (#62)
+  expect_identical(vapply(doc$files, function(m) m$file, ""), c("tariff_1_a.csv", "tariff_2_b.csv"))
+  expect_identical(vapply(doc$files, function(m) m$variable, ""), c("a", "b"))
+  expect_equal(vapply(doc$files, function(m) m$term, 0), c(1, 2))
+  expect_match(doc$file_naming, "tariff_<k>_<label>.csv", fixed = TRUE)
 })
 
 test_that("tariff.json records whether the penalty was scaled (#85)", {
@@ -115,8 +120,8 @@ test_that("pricing from the exported tables alone equals predict(type = \"respon
   dir <- tempfile("tariff")
   act_tariff(f$fit, dir)
   base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
-  ta <- utils::read.csv(file.path(dir, "tariff_a.csv"))
-  tb <- utils::read.csv(file.path(dir, "tariff_b.csv"))
+  ta <- utils::read.csv(file.path(dir, "tariff_1_a.csv"))
+  tb <- utils::read.csv(file.path(dir, "tariff_2_b.csv"))
   rate <- base *
     ta$relativity[match(as.character(f$d$a), ta$level)] *
     tb$relativity[match(as.character(f$d$b), tb$level)]
@@ -159,15 +164,15 @@ test_that("awkward level names round-trip through the JSON and the CSV (#27)", {
   rel <- act_relativities(fit, "a")
   expect_identical(vapply(doc$tables$a, function(r) r$level, character(1)), rel$level)
   # The files hold UTF-8 bytes whatever the session's locale.
-  for (nm in c("tariff_a.csv", "tariff.json")) {
+  for (nm in c("tariff_1_a.csv", "tariff.json")) {
     bytes <- readBin(file.path(dir, nm), "raw", 1e6)
     expect_length(grepRaw(as.raw(c(0xc3, 0xa9)), bytes), 1L)
   }
-  csv <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8")
+  csv <- utils::read.csv(file.path(dir, "tariff_1_a.csv"), encoding = "UTF-8")
   expect_identical(enc2utf8(csv$level), enc2utf8(rel$level))
   # The relativities sit in the right rows: exact through a correctly rounded
   # reader, as R's own can be one ulp off on some platforms (#12).
-  txt <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8",
+  txt <- utils::read.csv(file.path(dir, "tariff_1_a.csv"), encoding = "UTF-8",
                          colClasses = "character")
   expect_identical(parse_dbl_exact(txt$relativity), rel$relativity)
   expect_equal(csv$relativity, rel$relativity, tolerance = 2 * .Machine$double.eps)
@@ -259,8 +264,8 @@ test_that("pricing from the tables of nominal and fused terms equals predict() (
   dir <- tempfile("tariff")
   act_tariff(fit, dir)
   base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
-  tf <- utils::read.csv(file.path(dir, "tariff_f.csv"))
-  tb <- utils::read.csv(file.path(dir, "tariff_b.csv"))
+  tf <- utils::read.csv(file.path(dir, "tariff_1_f.csv"))
+  tb <- utils::read.csv(file.path(dir, "tariff_2_b.csv"))
   rate <- base * tf$relativity[match(as.character(d$f), tf$level)] *
     tb$relativity[match(as.character(d$b), tb$level)]
   # oracle: glm() on the selected structure, fused groups collapsed and the
@@ -327,5 +332,71 @@ test_that("the tariff of a refit's fit has every raw level, as the fit's own (#7
     b <- file.path(out_rf, fl)
     expect_identical(readBin(b, "raw", file.size(b)), readBin(a, "raw", file.size(a)))
   }
-  expect_identical(read.csv(file.path(out_rf, "tariff_a.csv"))$level, lv)
+  expect_identical(read.csv(file.path(out_rf, "tariff_1_a.csv"))$level, lv)
+})
+
+test_that("tariff file names are unique and portable, and tariff.json maps them (#62)", {
+  withr::local_seed(62)
+  n <- 3000L
+  long <- strrep("premium_band_", 8L) # 104 characters
+  d <- data.frame(Area = factor(sample(c("A", "B", "C"), n, TRUE)),
+                  area = factor(sample(c("x", "y"), n, TRUE)),
+                  g1 = sample(c("k", "m"), n, TRUE), g2 = sample(c("s", "t"), n, TRUE),
+                  region = factor(sample(c("east", "west"), n, TRUE)),
+                  CON = factor(sample(c("p", "q"), n, TRUE)))
+  d[[long]] <- factor(sample(c("u", "v"), n, TRUE))
+  d$y <- rpois(n, exp(-1 + 0.3 * (d$Area == "B") + 0.5 * (d$area == "y") +
+                        0.2 * (d$region == "west")))
+  form <- stats::as.formula(paste(
+    "y ~ t_nominal(Area, penalty = \"lasso\") + t_nominal(area, penalty = \"lasso\") +",
+    "t_nominal(paste(g1, g2, sep = \"/\")) + t_nominal(relevel(region, \"west\")) +",
+    "t_nominal(CON) + t_nominal(", long, ")"))
+  fit <- act_fit(form, family = poisson(), data = d, lambda = 1e-3)
+  dir <- withr::local_tempdir()
+  out <- act_tariff(fit, dir)
+  on_disk <- list.files(dir)
+  csv <- setdiff(on_disk, c("base_rate.csv", "tariff.json"))
+  # One file per factor term, none lost to a case-insensitive filesystem.
+  expect_length(csv, 6L)
+  expect_identical(sort(on_disk), sort(basename(out$files)))
+  expect_identical(anyDuplicated(tolower(on_disk)), 0L)
+  # Portable bytes only, a bounded length, and a stem no Windows device name.
+  expect_true(all(grepl("^[A-Za-z0-9_.-]+$", on_disk)))
+  expect_true(all(nchar(on_disk, type = "bytes") <= 64L))
+  dev <- "^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$"
+  expect_false(any(grepl(dev, sub("[.].*$", "", on_disk), ignore.case = TRUE)))
+  # The documented rule, term by term.
+  want <- c("tariff_1_Area.csv", "tariff_2_area.csv",
+            "tariff_3_paste_g1__g2__sep_______.csv",
+            "tariff_4_relevel_region___west__.csv", "tariff_5_CON.csv",
+            paste0("tariff_6_", substr(long, 1L, 32L), ".csv"))
+  expect_setequal(csv, want)
+  # tariff.json maps each term to its file, and each file holds that term's
+  # table.
+  map <- out$document$files
+  expect_identical(vapply(map, function(m) m$file, ""), want)
+  expect_identical(vapply(map, function(m) m$term, 0L), 1:6)
+  json <- readLines(file.path(dir, "tariff.json"), warn = FALSE)
+  for (i in 1:6) {
+    rel <- act_relativities(fit, i)
+    expect_identical(map[[i]]$variable, rel$variable[1L])
+    expect_true(grepl(paste0("\"file\":\"", want[i], "\""), json, fixed = TRUE))
+    tab <- utils::read.csv(file.path(dir, want[i]), colClasses = c(level = "character"))
+    expect_identical(tab$level, rel$level, label = want[i])
+    expect_identical(tab$variable, rel$variable, label = want[i])
+    expect_equal(tab$relativity, rel$relativity, tolerance = 2 * .Machine$double.eps,
+                 label = want[i])
+  }
+  expect_true(grepl("\"file_naming\":", json, fixed = TRUE))
+})
+
+test_that("a tariff file name is built from the label's bytes, whatever the locale (#62)", {
+  lab <- "caf\u00e9 / x"
+  expect_identical(act_tariff_file(3L, lab), "tariff_3_caf_____x.csv")
+  local({
+    withr::local_locale(c(LC_CTYPE = "C", LC_COLLATE = "C"))
+    withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+    expect_identical(act_tariff_file(3L, lab), "tariff_3_caf_____x.csv")
+    expect_identical(act_tariff_file(100000L, "a"), "tariff_100000_a.csv")
+  })
 })

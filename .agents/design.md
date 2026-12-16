@@ -473,8 +473,8 @@ has missing values by design, and dropping rows changes the exposure base.
 `act_tariff()` writes one table per term (variable, level, merged group,
 relativity) and the base rate, as CSV, or as one JSON document that also
 records the package version, family, formula, λ, whether the penalty
-was scaled (§6.4), the data's row count and exposure, and a hash of the
-coefficient vector. A rating engine
+was scaled (§6.4), the data's row count and exposure, a hash of the
+coefficient vector, and which file holds each term's table (D45). A rating engine
 needs only the tables; a reviewer needs the rest.
 
 ## 7. Errors and messages
@@ -1207,6 +1207,25 @@ Marked **(M)** when the maintainer decided it in the conversation and
   at `maxit = 15`; `glmnet` with
   `penalty.factor = 0` on one column in tools/compare/glmnet.R, λ_max to
   1e-8 and the path to 1e-6.
+
+- **D45 (C, 2026-12-16).** Tariff file names (#62, amends §6.8 and D22).
+  The table of the k-th term of the formula is `tariff_<k>_<label>.csv`,
+  the label being the term's expression (`act_relativities()`'s
+  `variable`) with every byte outside `A-Za-z0-9_.-` replaced by `_` and
+  cut to 32 bytes; `base_rate.csv` and `tariff.json` keep their names.
+  `tariff.json` states the rule in `file_naming` and maps each term to its
+  file in `files` (`term`, `variable`, `file`), and its `tables` stay keyed
+  by variable. k ends at the first `_` after `tariff_`, so two names never
+  match, even ignoring case; the names are short, of characters every
+  filesystem accepts, and no stem is a Windows device name (`CON`, `NUL`,
+  ...) as each starts `tariff_`; the label's bytes are taken as R holds
+  them, not translated, so the name is the same in any locale. Two factor
+  terms of one variable cannot reach the export, as their refit is
+  aliased. Reason: the file name was the label itself, so `Area` and
+  `area` wrote one file on macOS and Windows, with the other's table, and
+  a label with `/` or `"` could not be written. Appending k only on a
+  collision would keep the common names but needs a rule for a sanitised
+  label that equals another's, and a rating engine reads the map anyway.
 
 ## 14. Later versions, in the order they are expected
 

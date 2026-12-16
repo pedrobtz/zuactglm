@@ -406,12 +406,36 @@ act_write_csv <- function(df, file) {
                         do.call(paste, c(cols, sep = ",")))), file, useBytes = TRUE)
 }
 
+# The file name of the table of term k, labelled label (#62, D45):
+# tariff_<k>_<label>.csv, with every byte of the label outside [A-Za-z0-9_.-]
+# replaced by "_" and the label cut to 32 bytes. k is unique per term and
+# ends at the first "_", so the names are unique even ignoring case, and
+# the bytes are taken as R holds them, so the name is the same in any
+# locale. The "tariff_" prefix keeps every stem off Windows' device names.
+act_tariff_file_rule <- paste(
+  "tariff_<k>_<label>.csv: k the term's position in the formula, label the term's",
+  "expression with every byte outside A-Za-z0-9_.- replaced by _ and cut to 32 bytes")
+act_tariff_file <- function(k, label) {
+  b <- charToRaw(label)
+  b[!b %in% charToRaw(paste0(paste(LETTERS, collapse = ""), paste(letters, collapse = ""),
+                             "0123456789_.-"))] <- charToRaw("_")
+  paste0("tariff_", sprintf("%d", as.integer(k)), "_",
+         rawToChar(b[seq_len(min(length(b), 32L))]), ".csv")
+}
+
 #' Export a tariff
 #'
 #' Writes one CSV table per factor term of the fit (variable, level, merged
 #' group, relativity, s.e. and refit interval — exactly what
 #' [act_relativities()] returns), a `base_rate.csv`, and one JSON document
-#' `tariff.json` that also records the package version, family, formula, λ,
+#' `tariff.json`. The table of the k-th term of the formula is
+#' `tariff_<k>_<label>.csv`, its label the term's expression with every byte
+#' outside `A-Za-z0-9_.-` replaced by `_` and cut to 32 bytes, so the names
+#' are distinct on a case-insensitive filesystem and valid on every one
+#' (`t_nominal(relevel(region, "west"))` as the fourth term writes
+#' `tariff_4_relevel_region___west__.csv`); `tariff.json` maps each term to
+#' its file in `files` and states the rule in `file_naming`. It also records
+#' the package version, family, formula, λ,
 #' whether the penalty was scaled (`scale`, see [act_fit()]), the kept
 #' training rows' count and total exposure (the sum of
 #' `exp(offset)` over them, so the row count when there is no offset), the
@@ -471,12 +495,15 @@ act_tariff <- function(fit, path) {
   for (v in names(tables))
     if (any(grepl("[\001-\037\177]", tables[[v]]$level, useBytes = TRUE)))
       abort_data(sprintf("a level of %s contains a control character", v))
+  # File names from the term's position and its label made portable, not
+  # the label itself (#62, D45).
+  table_files <- vapply(factor_idx, function(i) act_tariff_file(i, act_term_var(fit, i)), "")
   if (!dir.exists(path) && !dir.create(path, recursive = TRUE))
     abort_data(sprintf("cannot create directory %s", path))
   files <- character(0)
-  for (v in names(tables)) {
-    f <- file.path(path, paste0("tariff_", v, ".csv"))
-    act_write_csv(tables[[v]], f)
+  for (j in seq_along(tables)) {
+    f <- file.path(path, table_files[j])
+    act_write_csv(tables[[j]], f)
     files <- c(files, f)
   }
   fb <- file.path(path, "base_rate.csv")
@@ -496,6 +523,9 @@ act_tariff <- function(fit, path) {
     coefficient_hash_algorithm = "FNV-1a-64 over the little-endian IEEE-754 doubles of the coefficients, in order",
     coefficients = as.list(rf$coefficients),
     empty_levels = lapply(tables, function(t) as.list(t$level[t$empty])),
+    file_naming = act_tariff_file_rule,
+    files = lapply(seq_along(factor_idx), function(j)
+      list(term = factor_idx[j], variable = names(tables)[j], file = table_files[j])),
     tables = tables
   )
   fj <- file.path(path, "tariff.json")

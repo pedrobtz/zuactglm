@@ -56,7 +56,10 @@ Initial release.
   `act_gini()` and `act_compare()`, which evaluate the fit's
   offset on the data they score and refuse one of the wrong length, as
   `act_refit(data =)` refuses an offset or weights of the wrong length. `act_tariff()` exports one
-  CSV table per factor term, `base_rate.csv` and a `tariff.json` with the
+  CSV table per factor term, `tariff_<k>_<label>.csv` from the term's
+  position and its expression reduced to portable characters, so the names
+  differ on a case-insensitive filesystem and are valid on Windows,
+  `base_rate.csv` and a `tariff.json` with each term's file, the
   package version, family, formula, λ, whether the penalty was scaled, row
   count, exposure and a coefficient hash. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
   or `t_fixed()` term are refused by `act_tariff()`, as the tables price as
