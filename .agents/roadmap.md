@@ -18,7 +18,7 @@ with one sub-issue per stage.
 | 5 | [Path, grouped CV and refit](#stage-5--path-grouped-cv-and-refit) | quick | [#7](https://github.com/pedrobtz/zuactglm/issues/7) | [#21](https://github.com/pedrobtz/zuactglm/pull/21) | 2026-12-11 |
 | 6 | [Streaming and threads](#stage-6--streaming-and-threads) | full | [#8](https://github.com/pedrobtz/zuactglm/issues/8) | [#22](https://github.com/pedrobtz/zuactglm/pull/22) | 2026-12-11 |
 | 7 | [Pricing outputs and tariff export](#stage-7--pricing-outputs-and-tariff-export) | quick | [#9](https://github.com/pedrobtz/zuactglm/issues/9) | [#23](https://github.com/pedrobtz/zuactglm/pull/23) | 2026-12-12 |
-| 8 | [Case study, benchmarks and vignette](#stage-8--case-study-benchmarks-and-vignette) | quick | [#10](https://github.com/pedrobtz/zuactglm/issues/10) | [#40](https://github.com/pedrobtz/zuactglm/pull/40) | 2026-12-16 |
+| 8 | [Case study, benchmarks and vignette](#stage-8--case-study-benchmarks-and-vignette) | quick | [#10](https://github.com/pedrobtz/zuactglm/issues/10) | [#40](https://github.com/pedrobtz/zuactglm/pull/40), [#45](https://github.com/pedrobtz/zuactglm/pull/45) | 2026-12-16 |
 | 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | | |
 | 10 | [Full CI](#stage-10--full-ci) | full | [#12](https://github.com/pedrobtz/zuactglm/issues/12) | | |
 | 11 | [v0.1.0 readiness](#stage-11--v010-readiness) | full | [#13](https://github.com/pedrobtz/zuactglm/issues/13) | | |
@@ -528,7 +528,7 @@ here with tests (#34, #35, #38), two left open and fixed after the stage
 (#36, D25; #37, D26, which also removed the case study's
 `inner_maxit = 10000L`).
 
-**Resolved (2026-12-16) by #39.** The dispatched benchmark job is green:
+**Resolved (2026-12-16) by #39 ([#45](https://github.com/pedrobtz/zuactglm/pull/45)).** The dispatched benchmark job is green:
 the 50-λ path took 17.2 s against 20 s and 5-fold CV 89.1 s against 120 s
 ([run 49797537067](https://github.com/pedrobtz/zuactglm/actions/runs/49797537067)).
 The changes are recorded in D27 and the numbers in
