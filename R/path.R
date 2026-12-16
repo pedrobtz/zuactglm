@@ -98,6 +98,30 @@ act_tweedie_profile_ll <- function(y, mu, p, w, k) {
   sum(act_tweedie_logdens(y, mu, phi / w, p))
 }
 
+# A refit's unpenalised term on the groups of a factor term: lab gives the
+# group label of each of the term's levels (named by them), base the base's
+# label and map_levels the labels in order. Its map starts from the raw
+# levels: when the term is itself a refit's, its map is composed with lab,
+# so a refit of a refit's fit still reads raw data. The raw base and the raw
+# levels with no rows travel with it, so act_relativities() and act_tariff()
+# of the refit's fit give a row per raw level, as of the fit (#79).
+act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
+  if (is.null(tm$map)) {
+    join <- act_join(st)
+    map <- lab
+    raw_base <- st$base
+    raw_empty <- names(join)[unname(join) != names(join)]
+  } else {
+    map <- stats::setNames(unname(lab[unname(tm$map)]), names(tm$map))
+    raw_base <- tm$raw_base
+    raw_empty <- tm$raw_empty
+  }
+  structure(list(kind = kind, f = tm$f, monotone = if (is.null(tm$monotone)) "none" else tm$monotone,
+                 penalty = "none", weight = 1, base = base, map = map,
+                 map_levels = map_levels, raw_base = raw_base, raw_empty = raw_empty),
+            class = "act_term")
+}
+
 #' Refit on the selected structure
 #'
 #' Fixes the structure of a penalised fit — levels merged by the lasso or
@@ -206,13 +230,9 @@ act_refit <- function(fit, data = NULL) {
       # groups as a binding constraint (#78, D38); any other becomes
       # nominal.
       lab <- act_fused_group_labels(g)
-      terms2[[i]] <- structure(list(kind = if (tm$monotone == "none") "nominal" else "fused",
-                                    f = tm$f, monotone = tm$monotone,
-                                    penalty = "none", weight = 1,
-                                    base = lab[g$level == st$base],
-                                    map = stats::setNames(lab, g$level),
-                                    map_levels = unique(lab)),
-                               class = "act_term")
+      terms2[[i]] <- act_refit_term(tm, st, if (tm$monotone == "none") "nominal" else "fused",
+                                    stats::setNames(lab, g$level), lab[g$level == st$base],
+                                    unique(lab))
     } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
       terms2[i] <- list(NULL) # lasso dropped the whole term; the slot stays (#38)
     } else if (tm$kind %in% c("linear", "spline") && identical(st$na, "level") &&
@@ -229,13 +249,8 @@ act_refit <- function(fit, data = NULL) {
       zero <- setdiff(est, st$base)[abs(coef[nms]) <= 1e-8]
       if (length(zero)) {
         join <- act_join(st)
-        terms2[[i]] <- structure(list(kind = "nominal", f = tm$f,
-                                      penalty = "none", weight = 1, base = st$base,
-                                      map = stats::setNames(
-                                        ifelse(st$levels %in% zero, st$base, unname(join)),
-                                        st$levels),
-                                      map_levels = setdiff(est, zero)),
-                                 class = "act_term")
+        lab <- stats::setNames(ifelse(st$levels %in% zero, st$base, unname(join)), st$levels)
+        terms2[[i]] <- act_refit_term(tm, st, "nominal", lab, st$base, setdiff(est, zero))
       }
     }
   }

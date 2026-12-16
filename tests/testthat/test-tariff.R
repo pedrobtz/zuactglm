@@ -278,3 +278,38 @@ test_that("the recorded exposure comes from the offset, not the weights (#29)", 
                        data = d, lambda = 0)
   expect_equal(act_tariff(no_offset, tempfile("tariff"))$document$exposure, n)
 })
+
+test_that("the tariff of a refit's fit has every raw level, as the fit's own (#79)", {
+  withr::local_seed(11)
+  n <- 4000L
+  lv <- paste0("L", 1:6)
+  d <- data.frame(a = factor(sample(lv, n, TRUE), levels = lv, ordered = TRUE),
+                  b = factor(sample(c("p", "q", "r", "s"), n, TRUE)),
+                  m = factor(sample(c("u", "v", "w"), n, TRUE), levels = c("u", "v", "w"),
+                             ordered = TRUE))
+  d$y <- rpois(n, exp(-1 + c(0, 0, 0.3, 0.3, 0.6, 0.6)[as.integer(d$a)] +
+                        0.5 * (d$b == "p") + c(0, 0.2, 0.4)[as.integer(d$m)]))
+  fit <- act_fit(y ~ t_fused(a) + t_nominal(b, penalty = "lasso", weight = 4) +
+                   t_fused(m, monotone = "increasing", penalty = "none"),
+                 family = poisson(), data = d, lambda = 5)
+  # The selected structure merges levels of a and of b, so the refit's terms
+  # carry level maps.
+  expect_lt(length(unique(act_groups(fit)[[1]]$group)), 6L)
+  expect_true(any(abs(fit$coefficients[paste0("b ", c("p", "q", "r", "s"))]) <= 1e-8,
+                  na.rm = TRUE))
+  rf <- act_refit(fit)
+  for (v in c("a", "b", "m"))
+    expect_identical(act_relativities(rf$fit, v), act_relativities(fit, v))
+  out_fit <- withr::local_tempdir()
+  out_rf <- withr::local_tempdir()
+  act_tariff(fit, out_fit)
+  act_tariff(rf$fit, out_rf)
+  csv <- sort(grep("[.]csv$", list.files(out_fit), value = TRUE))
+  expect_identical(sort(grep("[.]csv$", list.files(out_rf), value = TRUE)), csv)
+  for (fl in csv) {
+    a <- file.path(out_fit, fl)
+    b <- file.path(out_rf, fl)
+    expect_identical(readBin(b, "raw", file.size(b)), readBin(a, "raw", file.size(a)))
+  }
+  expect_identical(read.csv(file.path(out_rf, "tariff_a.csv"))$level, lv)
+})

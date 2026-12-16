@@ -1009,7 +1009,13 @@ Marked **(M)** when the maintainer decided it in the conversation and
   its `(missing)` group is labelled the same way. Reason: §6.5 has the refit
   fix "which constraints bind", and a nominal refit published relativities
   that broke the declared order whenever the lasso's shrinkage, not the
-  bound, had kept the penalised fit monotone.
+  bound, had kept the penalised fit monotone. Amended 2026-12-16 (#79): a
+  refit's collapsed term also carries the raw base and the raw levels with
+  no rows, and the refit of a refit's fit composes its map with the term's
+  own, so the map always starts from the raw levels; `act_relativities()`
+  and `act_tariff()` of the refit's `fit` give a row per raw level, the
+  tables of the fit it came from (byte-identical when no bound binds in the
+  refit). They used to give a row per group, labelled by its number.
 
 ## 14. Later versions, in the order they are expected
 

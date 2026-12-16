@@ -33,3 +33,8 @@ zero-width interval. A level with no rows in the fit has \code{empty = TRUE}
 and the relativity of the level it joined (see \code{\link[=act_fit]{act_fit()}}): an empty
 nominal level is merged with the base.
 }
+\details{
+The \code{fit} of an \code{\link[=act_refit]{act_refit()}} estimates its collapsed terms on groups;
+its table still has a row per raw level, with the fit's base and empty
+levels, so it is the table of the fit it was refitted from.
+}

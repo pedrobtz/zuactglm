@@ -24,6 +24,10 @@ act_term_var <- function(fit, i) {
 #' and the relativity of the level it joined (see [act_fit()]): an empty
 #' nominal level is merged with the base.
 #'
+#' The `fit` of an [act_refit()] estimates its collapsed terms on groups;
+#' its table still has a row per raw level, with the fit's base and empty
+#' levels, so it is the table of the fit it was refitted from.
+#'
 #' @param fit an [act_fit()] object.
 #' @param term name or index of a [t_nominal()] or [t_fused()] term of the
 #'   fit. The name is the term's expression as one line of text (as in the
@@ -61,32 +65,38 @@ act_relativities <- function(fit, term, interval = "refit") {
   st <- fit$structure[[i]]
   var <- act_term_var(fit, i)
   join <- act_join(st)
-  empty <- st$levels[unname(join) != st$levels] # priced as the level they joined (#36)
+  own_empty <- st$levels[unname(join) != st$levels] # priced as the level they joined (#36)
+  # A refit's term is estimated on groups, and its map takes each raw level
+  # to one: the table has a row per raw level, with the raw base and the raw
+  # levels that had no rows, as the fit's own table (#79). at is each row's
+  # level in the term's structure.
+  map <- if (is.null(tm$map)) stats::setNames(st$levels, st$levels) else tm$map
+  levels <- names(map)
+  base <- if (is.null(tm$map)) st$base else tm$raw_base
+  empty <- if (is.null(tm$map)) own_empty else tm$raw_empty
+  at <- match(unname(map), st$levels)
   rf <- act_refit(fit)
   b0 <- rf$coefficients[["(Intercept)"]]
   base_rate <- fit$family$linkinv(b0)
-  levels <- st$levels
-  base <- st$base
-  # The merged group of each level, aligned with `levels` by name (#25).
+  # The merged group of each level, aligned with `levels` by name (#25), and
+  # the label the refit names its coefficient by: a fused term's group
+  # label, a nominal level's own name or the base's.
   if (tm$kind == "fused") {
     g <- act_term_groups(tm, st, fit$coefficients)
-    grp <- g$group[match(levels, g$level)]
+    grp <- g$group[at]
+    rf_lab <- act_fused_group_labels(g)[at]
   } else {
     # A level the lasso set to zero is merged with the base, as in act_refit(),
     # and so is an empty level.
     pen <- !identical(tm$penalty, "none")
-    nz <- vapply(levels, function(lv) lv == base || (!lv %in% empty && (!pen ||
+    nz <- vapply(st$levels, function(lv) lv == st$base || (!lv %in% own_empty && (!pen ||
                    abs(fit$coefficients[[paste0(var, " ", lv)]]) > 1e-8)), TRUE)
-    if (!any(nz[levels != base])) nz[] <- FALSE # whole term dropped
-    rep_lv <- ifelse(nz, levels, base)
-    grp <- match(rep_lv, unique(rep_lv))
+    if (!any(nz[st$levels != st$base])) nz[] <- FALSE # whole term dropped
+    rf_lab <- ifelse(nz, st$levels, st$base)[at]
+    grp <- match(rf_lab, unique(rf_lab))
   }
   base_grp <- grp[levels == base]
-  # The refit names a fused coefficient by its group's label, a nominal one
-  # by level.
-  rf_name <- if (tm$kind == "fused") {
-    paste0(var, " ", act_fused_group_labels(g)[match(levels, g$level)])
-  } else paste0(var, " ", levels)
+  rf_name <- paste0(var, " ", rf_lab)
   merged <- grp == base_grp
   if (any(!merged & !rf_name %in% names(rf$coefficients)))
     abort_data(sprintf("the refit has no coefficient for a level of %s", var))
@@ -385,7 +395,8 @@ act_write_csv <- function(df, file) {
 #' coefficient vector, and per term the levels that had no rows in the fit
 #' (`empty_levels`). Each table has a row for every level of the factor, an
 #' empty one priced as the level it joined (see [act_fit()]) and flagged in
-#' its `empty` column. The tables and base rate come from the unpenalised
+#' its `empty` column, also for the `fit` of an [act_refit()], whose
+#' collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
 #' refit on the selected structure (D5), so a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
 #' relativities. That holds for a log link and factor terms only: a fit with
