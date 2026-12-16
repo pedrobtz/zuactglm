@@ -6,6 +6,15 @@
 #define ZAG_BLOCK_ROWS 1024u
 #define ZAG_MAX_THREADS 64u
 
+/* Each thread's row scratch holds 4 * max(ZAG_SCRATCH, k) cells, followed
+ * by k + ZAG_TRASH trash cells that absorb the rows at a base level (#39).
+ * ZAG_TRASH is a power of two. zag_init's workspace is, in doubles,
+ * (nthreads + 2) * (k * (k + 1) / 2 + k) for the running total, one block
+ * buffer per thread and the partial block, plus nthreads row scratches
+ * (design §4.5; ctest/test_accumulate.c checks the size). */
+#define ZAG_TRASH 16u
+#define ZAG_SCRATCH 2048u
+
 typedef enum { ZAG_OK, ZAG_SIZE, ZAG_MEMORY, ZAG_DATA } zag_status;
 
 /* Thread count for the block-parallel accumulation. Without OpenMP this is

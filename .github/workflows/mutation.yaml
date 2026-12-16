@@ -13,6 +13,8 @@ jobs:
     with:
       # The Makefile compiles each source file with its own -c and links
       # separately, as Mull re-parses every file from its recorded command
-      # line.
-      build: make -C ctest --no-print-directory zag_ctest CC="$MULL_CC"
+      # line. The built binary then runs once unmutated: mull-runner's own
+      # warm-up failure does not fail the job (pedrobtz/r-actions#135), so
+      # without this a red suite reads as every mutant killed (#44).
+      build: make -C ctest --no-print-directory zag_ctest CC="$MULL_CC" && ctest/zag_ctest
       tests: ctest/zag_ctest
