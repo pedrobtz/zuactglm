@@ -26,3 +26,5 @@ An `act_term` object for use inside
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
 formulas. Enters the model as an offset of `log(relativities)`, never as
 estimated columns, so it adds no coefficient and no penalty.
+[`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
+includes its relativities, as they are a rating factor of the tariff.

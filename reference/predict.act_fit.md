@@ -29,6 +29,13 @@ predict(object, newdata, type = c("link", "response", "relativity"), ...)
   `linkinv(intercept)`, so a rate is the base rate times the product of
   the term relativities (§5.3).
 
+  The prediction is the rate per unit exposure: the call's `offset` is
+  left out, but a
+  [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
+  term is a rating factor of the tariff, so its relativities are
+  included in every type (`"link"` adds their logs, `"relativity"`
+  includes the fixed factor's relativity) (D29).
+
 - ...:
 
   unused.

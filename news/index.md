@@ -48,6 +48,16 @@
   still refuses a fit with a
   [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
   term ([\#43](https://github.com/pedrobtz/zuactglm/issues/43)).
+- [`predict()`](https://rdrr.io/r/stats/predict.html) includes the
+  [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
+  relativities in every type: they are a rating factor of the tariff, so
+  only the call’s `offset` (exposure) is left out.
+  [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md)
+  and
+  [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
+  rank by and predict with them, and the predicted total of an
+  unpenalised fit equals the observed total (D29,
+  [\#46](https://github.com/pedrobtz/zuactglm/issues/46)).
 - Fits are faster: the case study’s 50-λ path on freMTPL2 takes 11 s and
   its 5-fold cross-validation 50 s on four cores, down from 135 s and
   728 s. The linear predictor is computed in C, as are the means,
