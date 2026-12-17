@@ -53,6 +53,44 @@ test_that("per-coordinate weights equal §6.4's definition", {
   expect_equal(unname(fit$lasso[match("x", nms)]), lam * exp_lin, tolerance = 1e-12)
 })
 
+test_that("a Poisson fit's weights are its exposure shares (#120)", {
+  withr::local_seed(120)
+  n <- 400
+  # Unequal level sizes and exposures, so row counts and exposure differ.
+  d <- data.frame(
+    f = factor(sample(c("A", "B", "C", "D"), n, TRUE, c(0.5, 0.3, 0.15, 0.05))),
+    g = factor(sample(c("p", "q", "r", "s"), n, TRUE, c(0.1, 0.4, 0.3, 0.2)),
+               levels = c("p", "q", "r", "s"), ordered = TRUE),
+    x = rnorm(n),
+    exposure = runif(n, 0.05, 2)
+  )
+  d$y <- rpois(n, d$exposure * exp(-1 + 0.3 * (d$f == "B") + 0.2 * d$x))
+  fit <- act_fit(y ~ t_nominal(f, penalty = "lasso") + t_fused(g, penalty = "lasso") +
+                   t_linear(x, penalty = "lasso"),
+                 family = poisson(), offset = log(exposure), data = d, lambda = 0.5)
+  # The intercept-only fit's IRLS weights under a log link are its means,
+  # exposure times one rate, so π_j is level j's share of the exposure.
+  pf <- c(tapply(d$exposure, d$f, sum)) / sum(d$exposure)
+  pg <- c(tapply(d$exposure, d$g, sum)) / sum(d$exposure)
+  lev_f <- setdiff(levels(d$f), fit$structure[[1]]$base)
+  base_g <- fit$structure[[2]]$base
+  lev_g <- setdiff(levels(d$g), base_g)
+  pos <- match(lev_g, levels(d$g)); pb <- match(base_g, levels(d$g))
+  prev <- levels(d$g)[ifelse(pos > pb, pos - 1L, pos + 1L)]
+  m <- sum(d$exposure * d$x) / sum(d$exposure)
+  sw <- fit$scale_weights; nms <- names(fit$coefficients)
+  expect_equal(unname(sw[match(paste0("f ", lev_f), nms)]),
+               unname(sqrt(pf[lev_f] * (1 - pf[lev_f]))), tolerance = 1e-12)
+  expect_equal(unname(sw[match(paste0("g ", lev_g), nms)]),
+               unname(sqrt(pg[prev] + pg[lev_g])), tolerance = 1e-12)
+  expect_equal(unname(sw[match("x", nms)]),
+               sqrt(sum(d$exposure * (d$x - m)^2) / sum(d$exposure)), tolerance = 1e-12)
+  # Row shares, which weights from the rows rather than the null fit give,
+  # are not the exposure shares here.
+  rf <- as.numeric(table(d$f)[lev_f]) / n
+  expect_gt(max(abs(sqrt(rf * (1 - rf)) - sqrt(pf[lev_f] * (1 - pf[lev_f])))), 1e-3)
+})
+
 test_that("weights are computed once and do not depend on lambda", {
   withr::local_seed(5)
   n <- 60
