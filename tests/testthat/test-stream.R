@@ -148,3 +148,33 @@ test_that("batches with other columns, and a source that fails, are data errors 
                       class = "zuactglm_error_data")
   expect_match(conditionMessage(err), "disk gone", fixed = TRUE)
 })
+
+test_that("a data function is read once per read, not called until exhausted (#95)", {
+  d <- stream_fixture()
+  form <- y ~ t_nominal(g) + t_linear(x1)
+  f_mem <- act_fit(form, poisson(), offset = log(exposure), data = d)
+  # A generator that yields one third of the rows per call, then NULL, was
+  # fitted on its first chunk alone (100 of 300 rows): it is refused.
+  idx <- split(seq_len(nrow(d)), rep(1:3, length.out = nrow(d)))
+  k <- 0L
+  gen <- function() {
+    k <<- k + 1L
+    if (k > 3L) NULL else d[idx[[k]], ]
+  }
+  expect_error(act_fit(form, poisson(), offset = log(exposure), data = gen),
+               class = "zuactglm_error_data")
+  # A function returning the whole data frame is the in-memory fit.
+  f_df <- act_fit(form, poisson(), offset = log(exposure), data = function() d)
+  expect_identical(f_df$coefficients, f_mem$coefficients)
+  expect_identical(f_df$nobs, nrow(d))
+  # The bare data frame is read twice, to see that it is the whole data; a
+  # list of batches, whole by its shape, once.
+  calls <- 0L
+  act_fit(form, poisson(), offset = log(exposure),
+          data = function() { calls <<- calls + 1L; d })
+  expect_identical(calls, 2L)
+  calls <- 0L
+  act_fit(form, poisson(), offset = log(exposure),
+          data = function() { calls <<- calls + 1L; list(d[1:150, ], d[151:300, ]) })
+  expect_identical(calls, 1L)
+})

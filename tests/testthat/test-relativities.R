@@ -184,3 +184,53 @@ test_that("act_relativities() reaches a factor term behind an interaction of its
   expect_setequal(unique(cmp$changes$variable), c("a", "b"))
   expect_true(all(cmp$changes$status == "unchanged"))
 })
+
+test_that("relativities are refused unless the link is log, at all three entry points (#104)", {
+  withr::local_seed(104)
+  n <- 400L
+  d <- data.frame(f = factor(sample(c("a", "b", "c"), n, TRUE)), x = stats::runif(n))
+  eta_log <- c(a = 0, b = 0.3, c = -0.2)[as.character(d$f)]
+  d$amount <- stats::rgamma(n, shape = 5, rate = 5 / exp(1 + eta_log))
+  d$p <- stats::rbinom(n, 1, 0.3 + 0.2 * (d$f == "b"))
+  d$count <- stats::rpois(n, exp(eta_log))
+  # Each link a family accepts besides log, with a log-link fit beside it
+  # that act_compare() is given on either side.
+  fits <- list(
+    identity = act_fit(amount ~ t_nominal(f), gaussian(), data = d),
+    inverse = act_fit(amount ~ t_nominal(f), Gamma(), data = d),
+    `1/mu^2` = act_fit(amount ~ t_nominal(f), inverse.gaussian(), data = d),
+    logit = act_fit(p ~ t_nominal(f), binomial(), data = d)
+  )
+  log_fit <- act_fit(count ~ t_nominal(f), poisson(), data = d)
+  for (link in names(fits)) {
+    fit <- fits[[link]]
+    expect_identical(fit$family$link, link)
+    expect_error(act_relativities(fit, "f"), class = "zuactglm_error_data")
+    expect_error(predict(fit, d, type = "relativity"), class = "zuactglm_error_data")
+    expect_error(act_compare(fit, fit, d), class = "zuactglm_error_data")
+    expect_error(act_compare(log_fit, fit, d), class = "zuactglm_error_data")
+    expect_error(act_compare(fit, log_fit, d), class = "zuactglm_error_data")
+    # The other scales and the refit's link-scale Wald output still serve
+    # the fit.
+    expect_equal(predict(fit, d, type = "response"), fit$family$linkinv(predict(fit, d)))
+    rf <- act_refit(fit)
+    expect_true(all(is.finite(rf$se)))
+  }
+  # The condition carries the link, and the message points to act_refit().
+  err <- expect_error(act_relativities(fits$logit, "f"), class = "zuactglm_error_data")
+  expect_identical(err$link, "logit")
+  expect_snapshot(act_relativities(fits$logit, "f"), error = TRUE)
+  # The log link is unchanged: the relativities and their intervals are
+  # exp() of glm()'s coefficients and Wald intervals on the same design.
+  rel <- act_relativities(log_fit, "f")
+  base <- rel$level[rel$base]
+  d$f <- stats::relevel(d$f, base)
+  g <- stats::glm(count ~ f, poisson(), data = d, control = list(epsilon = 1e-14))
+  ci <- exp(stats::confint.default(g))
+  for (lv in setdiff(levels(d$f), base)) {
+    at <- rel$level == lv
+    expect_equal(rel$relativity[at], exp(unname(coef(g)[paste0("f", lv)])), tolerance = 1e-8)
+    expect_equal(c(rel$lower[at], rel$upper[at]), unname(ci[paste0("f", lv), ]),
+                 tolerance = 1e-8)
+  }
+})

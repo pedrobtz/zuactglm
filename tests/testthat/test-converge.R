@@ -234,3 +234,49 @@ test_that("a step to an invalid mean or a non-finite deviance is halved, as glm(
   expect_error(act_fit(y ~ t_linear(x), poisson(link = "identity"), data = d0),
                class = "zuactglm_error_converge", regexp = "domain")
 })
+
+test_that("rescaling correlated lasso covariates converges to the same fit (#103)", {
+  withr::local_seed(1)
+  n <- 2000L
+  z <- stats::rnorm(n)
+  x1 <- z + 0.05 * stats::rnorm(n)
+  x2 <- z + 0.05 * stats::rnorm(n) # correlation about 0.998 with x1
+  expo <- stats::runif(n, 0.2, 1)
+  y <- stats::rpois(n, expo * exp(-2 + 0.3 * x1 + 0.2 * x2))
+  lambda <- 0.02
+  # The oracle: Newton's method on the penalised score equations of the
+  # active set, X'(mu - y) + lambda u sign(c) = 0 with the fit's signs, the
+  # Hessian equilibrated by its column norms, iterated until a step moves no
+  # coefficient by 1e-15 relative.
+  newton <- function(X, off, m, b) {
+    sgn <- sign(b) * (m > 0)
+    D <- 1 / sqrt(colSums(X^2))
+    for (i in 1:100) {
+      mu <- exp(drop(X %*% b) + off)
+      g <- drop(crossprod(X, mu - y)) + m * sgn
+      H <- crossprod(X, X * mu)
+      st <- D * solve(D * t(D * H), D * g)
+      b <- b - st
+      if (max(abs(st) / pmax(abs(b), 1e-300)) < 1e-15) break
+    }
+    b
+  }
+  # The stored KKT residual is absolute, in the solver's coordinates, so a
+  # coefficient of 1e6 cannot meet 1e-8 there (#129): the automatic check is
+  # off, and the oracle's own relative KKT check runs below with the stored
+  # bound lifted.
+  withr::local_options(zuactglm.test_kkt = FALSE)
+  for (s in c(1e-7, 1, 1e2, 1e4)) {
+    d <- data.frame(y = y, x1 = x1 * s, x2 = x2 * s, expo = expo)
+    fit <- act_fit(y ~ t_linear(x1, penalty = "lasso") + t_linear(x2, penalty = "lasso"),
+                   poisson(), offset = log(expo), data = d, lambda = lambda)
+    b <- unname(fit$coefficients)
+    expect_true(all(b != 0), label = sprintf("both covariates active at s = %g", s))
+    X <- cbind(1, d$x1, d$x2)
+    m <- lambda * c(0, unname(fit$scale_weights)[-1L])
+    b_ref <- newton(X, log(expo), m, b)
+    expect_lte(max(abs(b - b_ref) / abs(b_ref)), 1e-8,
+               label = sprintf("max relative difference from Newton at s = %g", s))
+    expect_kkt(fit, tol_stored = Inf)
+  }
+})

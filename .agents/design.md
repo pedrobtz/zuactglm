@@ -168,7 +168,8 @@ problem, the structure glum and `glmnet` both use:
 2. **Inner step** (no data). Minimise the quadratic approximation plus
    the penalty, under the box constraints, by coordinate descent on the
    K coefficients, starting from the current ones. A step that has not
-   met `inner_tol` within `inner_maxit` sweeps is
+   met `inner_tol`, relative to each coefficient (D26), within
+   `inner_maxit` sweeps is
    `zuactglm_error_converge` (D12, D26).
 3. Line search on the true penalised deviance; stop when its relative
    change falls below `tol` and, under a non-canonical link, the step
@@ -288,7 +289,9 @@ runs whenever the dense Hessian's `K(2K+1) · 8` bytes fit;
 after empty levels and `t_fixed()` terms are dropped, from the terms'
 widths before any spline basis is built (2026-12-17, #114: a `df = 3000`
 spline allocated 923 MB before it was refused), and the error names
-the largest terms. The Hessian
+the largest terms (2026-12-17, #131: the three with the most coefficients
+in its message, every term's count in the condition's `terms`, largest
+first; the message had named none). The Hessian
 sits behind an internal accessor (column, diagonal, gradient update), so
 the §14 random-effects release can replace the store without touching
 the solver.
@@ -444,7 +447,10 @@ had the 1 % level enter first in 2 % of replicates with unit weights and
   the chosen grouping (D5). Standard errors come from the refit.
 - **Intervals.** `act_relativities(interval = "refit")`, the only value in
   v0.1.0, gives Wald intervals from the refit, labelled as conditional on
-  the selected structure (D15). They ignore the selection step, as
+  the selected structure (D15). Relativities and their intervals need a
+  log link (amended 2026-12-17, #104, D22): a fit with another link is
+  refused, and `act_refit()` gives its link-scale Wald coefficients,
+  standard errors and covariance. They ignore the selection step, as
   Emblem-style tables and regulator guidance expect; a lasso bootstrap
   has no coverage guarantee for fused levels under a CV-chosen λ, and 200
   replicates at the streamed target would take days. Levels merged with
@@ -706,6 +712,13 @@ Marked **(M)** when the maintainer decided it in the conversation and
   sits in `Suggests` with `Remotes: pedrobtz/zuarrow` while it has no CRAN
   release, so CI's installers fetch it from GitHub; the `Remotes:` line is
   dropped at v0.1.0 readiness (same rule as `zutable`, D18).
+  Amended 2026-12-17 (#95): the function returns a data frame or a list of
+  batches and is called once per read, never until exhausted; one that
+  returns a bare data frame is called a second time and refused with
+  `zuactglm_error_data` unless the second result is `identical()`.
+  Reason: a generator yielding one chunk per call was fitted on its first
+  chunk alone, 6 667 of 20 000 rows, without a word. A list of batches is
+  whole by its shape and is read once.
 - **D18 (M, 2026-12-11).** `zutable` input waits until after v0.1.0, as
   `zutable` has no release yet (§2, §14).
 - **D22 (M, 2026-12-11).** Stage 7: a relativity is on the response scale,
@@ -740,6 +753,17 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `act_compare()` reports per-level old/new relativity with status
   unchanged/moved plus both Ginis. `zujson` joins `Suggests` as the JSON
   reader for the round-trip test (on CRAN, no Remotes).
+  Amended 2026-12-17 (#104): `act_relativities()`, `act_compare()` and
+  `predict(type = "relativity")` refuse a fit whose link is not log with
+  `zuactglm_error_data`, as `act_tariff()` does, pointing to
+  `act_refit()` for the link-scale Wald coefficients, standard errors and
+  covariance. Reason: under another link `linkinv(intercept + coef) /
+  linkinv(intercept)` changes with the other terms' levels and the offset,
+  so it is not a relativity, and its delta-method interval misleads: under
+  the inverse links the standard error was negative and the bounds
+  reversed (400 of 400 replications), and under logit at base
+  probabilities of 0.3 to 0.6 the coverage fell to 0.84. Under the log
+  link the ratio is `exp(coef)` and matches `confint.default` to 4e-8.
 - **D23 (C, 2026-12-16).** `act_refit()` of a streamed fit calls the batch
   source again and assembles it as `act_fit()` does (D21), so the refit of a
   streamed fit is the in-memory refit to the bit (D6, D7); the source must
@@ -823,6 +847,21 @@ Marked **(M)** when the maintainer decided it in the conversation and
   the limit only guards against a stalled solve, and at O(K²) per sweep
   100 000 sweeps take about a second for the case study's 124
   coefficients.
+  Amended 2026-12-17 (#103): the inner step has converged when no
+  coordinate update in a sweep moves β_j by more than `inner_tol` ·
+  (|β_j| + s_j), s_j = min(1, sqrt(H_11 / H_jj)) as in D47 (1 where
+  H_jj ≤ H_11), H the inner system's H + Q, computed once per solve, in
+  the solver's coordinates. The absolute rule tested a linear coefficient
+  in its covariate's units: correlated lasso covariates multiplied by
+  1e-7 did not converge in 100 000 sweeps, because one ulp of a
+  coefficient of 1e6 exceeds 1e-12, and multiplied by 1e2 to 1e4 they
+  stopped 2.4e-7 to 3e-6 from the optimum, short of §9's 1e-8, while the
+  relative KKT check passed (1e-9). The rule is Dennis and Schnabel's
+  relative step test. The cap at 1 keeps intercept, indicator, δ and
+  spline coordinates no looser than before, at most (1 + |β_j|) times, so
+  thin levels keep their precision, which glmnet's H_jj·Δβ² < thresh·dev0
+  would relax. D47's `+ inner_tol` becomes `+ inner_tol · (|c_j| + s_j)`.
+  The test reads only the inner system, so D7 holds.
 - **D27 (C, 2026-12-16).** Performance (#39). Profiled on one thread, the
   50-λ case study path took 274.6 s: 43 % building the linear predictor
   in R, 32 % accumulating, 11 % copying batches out of the data frame,
@@ -1277,7 +1316,10 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `epsilon`, and, when the link is not canonical, the whole step (the
   inner solution minus the current coefficients, in the solver's
   coordinates) moves no coefficient c_j by more than
-  1e-4 · sqrt(`tol`) · (|c_j| + s_j) + `inner_tol`. s_j =
+  1e-4 · sqrt(`tol`) · (|c_j| + s_j) + `inner_tol` · (|c_j| + s_j)
+  (amended 2026-12-17, #103: the inner solver's resolution is relative
+  too, D26, and an absolute `+ inner_tol` held a coefficient in a
+  covariate's units to below its ulp). s_j =
   min(1, sqrt(H_11 / H_jj)), H the IRLS Hessian and H_11 the intercept's,
   is the coefficient that moves the linear predictor by one in
   IRLS-weighted root mean square, so a covariate on a wide scale is held

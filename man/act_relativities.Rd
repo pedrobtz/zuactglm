@@ -24,8 +24,13 @@ A data frame with one row per level: \code{variable}, \code{level},
 \description{
 The published relativities come from the unpenalised refit on the selected
 structure (D5), so \code{relativity} is \code{exp()} of the refit coefficient against
-the base level for a log link (on the response scale in general:
-\code{linkinv(intercept + coef) / linkinv(intercept)}). \code{interval = "refit"}, the
+the base level. A relativity needs a log link: under any other link
+\code{linkinv(intercept + coef) / linkinv(intercept)} changes with the other
+terms' levels and the offset, so it is not a relativity, and its
+delta-method interval can be reversed. A fit with another link is refused
+with \code{zuactglm_error_data}, as \code{\link[=act_tariff]{act_tariff()}} refuses it; \code{\link[=act_refit]{act_refit()}}
+gives its link-scale Wald coefficients, \code{se} and \code{vcov}.
+\code{interval = "refit"}, the
 only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
 errors, conditional on the selected structure. Levels merged with the
 base carry \code{merged_with_base = TRUE} and \code{NA} intervals — a flag, not a

@@ -458,18 +458,20 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       # Converged when the relative change of the penalised deviance is below
       # tol, as glm.fit() tests it, and, for a non-canonical link, the whole
       # step moves no coefficient c_j by more than
-      # step_tol * (|c_j| + s_j) + inner_tol (D47, #123). s_j is the
+      # (step_tol + inner_tol) * (|c_j| + s_j) (D47, #123, #103). s_j is the
       # coefficient that moves the linear predictor by one in IRLS-weighted
       # root mean square, sqrt(H_11 / H_jj) for the intercept's H_11, at
       # most 1; a column whose IRLS weight is below the double precision of
       # the intercept's, a level whose means have run off to the family's
       # floor (a Tweedie level of zero amounts), is not tested, as its step
-      # moves no mean. inner_tol is the inner solver's own resolution.
+      # moves no mean. inner_tol is the inner solver's own resolution, which
+      # is relative in the same way (D26, #103).
       small_step <- is.null(step_tol) || {
         hd <- diag(H)
         s_j <- pmin(1, sqrt(H[1L, 1L] / hd))
         s_j[!(hd > .Machine$double.eps * H[1L, 1L])] <- Inf
-        all(abs(beta_new - beta) <= step_tol * (abs(beta_new) + s_j) + inner_tol)
+        all(abs(beta_new - beta) <= step_tol * (abs(beta_new) + s_j) +
+              inner_tol * (abs(beta_new) + s_j))
       }
       if (is.finite(dev) && abs(dev_try - dev) < tol * (0.1 + abs(dev)) && small_step) {
         beta <- beta_try; dev <- dev_try; converged <- TRUE

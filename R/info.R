@@ -3,13 +3,23 @@
 #' Inspect the libraries R uses for matrix operations and the package-specific
 #' C compiler flags used when the loaded shared library was built.
 #'
-#' @return A named list: `blas`, `lapack` and `build_flags` as character
-#'   scalars, plus `openmp`, `omp_max_threads` and `threads` for the worker
-#'   threads (D14).
-#'   [base::extSoftVersion()], and `lapack` is the library reported by
-#'   [base::La_library()]. The values follow R's reporting on this platform.
-#'   `build_flags` is the value of `PKG_CFLAGS` at compilation, which may be
-#'   empty.
+#' @return A named list:
+#'   \describe{
+#'     \item{`blas`}{the BLAS library R reports, from
+#'       [base::extSoftVersion()], a character scalar;}
+#'     \item{`lapack`}{the LAPACK library R reports, from
+#'       [base::La_library()], a character scalar;}
+#'     \item{`build_flags`}{the value of `PKG_CFLAGS` when the loaded shared
+#'       library was compiled, a character scalar, possibly empty;}
+#'     \item{`openmp`}{`TRUE` when the shared library was built with OpenMP,
+#'       so the accumulation can run on several worker threads (D14);}
+#'     \item{`omp_max_threads`}{the OpenMP runtime's maximum thread count, an
+#'       integer, 1 without OpenMP;}
+#'     \item{`threads`}{the worker threads the package's C code last ran
+#'       with, an integer, as resolved from [act_fit()]'s `threads`; 1 before
+#'       it first runs.}
+#'   }
+#'   The library values follow R's reporting on this platform.
 #' @examples
 #' zuactglm_info()
 #' @export

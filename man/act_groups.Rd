@@ -10,7 +10,11 @@ act_groups(fit)
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 }
 \value{
-A list with one data frame per fused or monotone-spline term. A
+A list with one data frame per \code{\link[=t_fused]{t_fused()}} term and per
+\code{\link[=t_spline]{t_spline()}} term with a \code{monotone} bound, in the formula's order, named
+by each term's label (its variable's expression as one line of text, as
+in the coefficient names), which is also the data frame's \code{term}
+column; an empty named list for a fit with neither. A
 fused term's has \code{term}, \code{level}, \code{coefficient}, \code{group}, \code{type} and
 \code{empty}. A monotone spline's has \code{term}, \code{index}, \code{coefficient},
 \code{first_diff} (the step from the previous B-spline coefficient, the first

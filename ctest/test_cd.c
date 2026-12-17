@@ -126,7 +126,7 @@ static int run(const struct problem *p, const double *start, size_t maxit,
                double *beta, size_t *sweeps, int *converged, double *kkt)
 {
     const double guard = 12345;
-    double r[K + 1], b[K + 1], in[5][K + 1];
+    double r[K + 1], b[K + 1], sc[K + 1], in[5][K + 1];
     const double *from[5] = {p->g, p->la, p->ri, p->lo, p->hi};
     const double past[5] = {NAN, 0, 0, -INFINITY, INFINITY};
     for (size_t i = 0; i < 5; ++i) {
@@ -135,10 +135,10 @@ static int run(const struct problem *p, const double *start, size_t maxit,
     }
     if (start) memcpy(b, start, K * sizeof(double));
     else memset(b, 0, K * sizeof(double));
-    b[K] = r[K] = guard;
-    *kkt = zag_cd(K, h, in[0], in[1], in[2], in[3], in[4], b, r, maxit, 1e-14,
+    b[K] = r[K] = sc[K] = guard;
+    *kkt = zag_cd(K, h, in[0], in[1], in[2], in[3], in[4], b, r, sc, maxit, 1e-14,
                   sweeps, converged);
-    CHECK(b[K] == guard && r[K] == guard);
+    CHECK(b[K] == guard && r[K] == guard && sc[K] == guard);
     memcpy(beta, b, K * sizeof(double));
     double expect = kkt_oracle(h, p->g, p->la, p->ri, p->lo, p->hi, beta);
     CHECK(fabs(*kkt - expect) <= 1e-12 * (1 + expect));
@@ -235,10 +235,10 @@ int zag_ctest_cd(void)
     const double lo[K] = {-inf, -inf, -0.5}, hi[K] = {inf, inf, 0.5};
     const double gs[2][K] = {{0, 0, -1.15}, {0, 0, 1.15}};
     for (size_t side = 0; side < 2; ++side) {
-        double b[K] = {0, 0, side ? 0.5 : -0.5}, r[K];
+        double b[K] = {0, 0, side ? 0.5 : -0.5}, r[K], sc[K];
         size_t sweeps;
         int converged;
-        double kkt = zag_cd(K, diag, gs[side], la, ri, lo, hi, b, r, 0, 1e-14,
+        double kkt = zag_cd(K, diag, gs[side], la, ri, lo, hi, b, r, sc, 0, 1e-14,
                             &sweeps, &converged);
         CHECK(fabs(kkt - 0.15) <= 1e-15);
         CHECK(fabs(kkt - kkt_oracle(diag, gs[side], la, ri, lo, hi, b)) <= 1e-15);
@@ -258,10 +258,11 @@ int zag_ctest_cd(void)
         for (size_t pen = 0; pen < 2; ++pen) {
             const double zla[K] = {0, pen ? 0.5 : 0, 0}, zri[K] = {0, 0, 0};
             const double l3[K] = {-inf, zlo[c], -inf}, h3[K] = {inf, zhi[c], inf};
-            double b[K] = {0, 0, 0}, r[K];
+            double b[K] = {0, 0, 0}, r[K], sc[K];
             size_t sweeps;
             int converged;
-            double kkt = zag_cd(K, hz, gz, zla, zri, l3, h3, b, r, 100, 1e-14, &sweeps, &converged);
+            double kkt = zag_cd(K, hz, gz, zla, zri, l3, h3, b, r, sc, 100, 1e-14, &sweeps,
+                                &converged);
             CHECK(converged == 1 && kkt == 0);
             CHECK(b[0] == 0.5 && b[1] == zat[c] && b[2] == -0.75);
             CHECK(kkt_oracle(hz, gz, zla, zri, l3, h3, b) == 0);
@@ -276,13 +277,49 @@ int zag_ctest_cd(void)
         const double l3[K] = {-inf, -inf, -inf}, h3[K] = {inf, inf, inf};
         const double *hs[3] = {diag, hn, diag}, *gs3[3] = {gn, gz, gz};
         for (size_t c = 0; c < 3; ++c) {
-            double b[K] = {0, c == 2 ? INFINITY : 0, 0}, r[K];
+            double b[K] = {0, c == 2 ? INFINITY : 0, 0}, r[K], sc[K];
             size_t sweeps;
             int converged;
-            double kkt = zag_cd(K, hs[c], gs3[c], zla, zri, l3, h3, b, r, 100, 1e-14,
+            double kkt = zag_cd(K, hs[c], gs3[c], zla, zri, l3, h3, b, r, sc, 100, 1e-14,
                                 &sweeps, &converged);
             CHECK(converged == 0 && isnan(kkt));
             CHECK(sweeps == 1);
+        }
+    }
+
+    /* The stop rule is relative (D26, #103): a step is measured against
+     * tol * (|b_j| + s_j), s_j = min(1, sqrt(H_00 / H_jj)). Two lasso
+     * coordinates correlated at 0.9998, their columns multiplied by m
+     * (H -> D H D, g -> D g, lasso -> D lasso, D = diag(1, m, m)), have the
+     * solution b / D of the unscaled problem's oracle b, and the rule is
+     * the same at every m: the solve takes the same sweeps to within 1 %
+     * and lands within 1e-10 relative. The absolute rule took 48 787 sweeps
+     * at m = 1e6 against 71 817 at m = 1, and stopped 3.3e-9 away. */
+    {
+        const double hc[K * K] = {4, 1, 1, 1, 3, 2.9994, 1, 2.9994, 3};
+        const double gc[K] = {1, 2, 1.5}, lc[K] = {0, 0.05, 0.05}, zri[K] = {0, 0, 0};
+        const double l3[K] = {-inf, -inf, -inf}, h3[K] = {inf, inf, inf};
+        double best[K];
+        CHECK(isfinite(oracle(hc, gc, lc, zri, l3, h3, best)));
+        CHECK(best[1] != 0 && best[2] != 0);
+        const double ms[4] = {1, 1e-7, 1e2, 1e6};
+        size_t at_one = 0;
+        for (size_t c = 0; c < 4; ++c) {
+            const double dm[K] = {1, ms[c], ms[c]};
+            double hm[K * K], gm[K], lm[K], b[K] = {0, 0, 0}, r[K], sc[K];
+            for (size_t j = 0; j < K; ++j) {
+                gm[j] = dm[j] * gc[j];
+                lm[j] = dm[j] * lc[j];
+                for (size_t i = 0; i < K; ++i) hm[K * j + i] = dm[i] * hc[K * j + i] * dm[j];
+            }
+            size_t sweeps;
+            int converged;
+            zag_cd(K, hm, gm, lm, zri, l3, h3, b, r, sc, 100000, 1e-14, &sweeps, &converged);
+            CHECK(converged == 1);
+            if (c == 0) at_one = sweeps;
+            CHECK(100 * (sweeps > at_one ? sweeps - at_one : at_one - sweeps) <= at_one);
+            for (size_t j = 0; j < K; ++j)
+                CHECK(fabs(b[j] - best[j] / dm[j]) <= 1e-10 * fabs(best[j] / dm[j]));
         }
     }
     return 0;

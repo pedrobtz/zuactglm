@@ -41,7 +41,7 @@ static double kkt_violation(double s, double lambda, double b, double lo, double
 double zag_cd(size_t k, const double *h, const double *g,
               const double *lasso, const double *ridge,
               const double *lo, const double *hi,
-              double *beta, double *r, size_t maxit, double tol,
+              double *beta, double *r, double *s, size_t maxit, double tol,
               size_t *sweeps, int *converged)
 {
     /* r = g - H beta, maintained incrementally. */
@@ -50,6 +50,19 @@ double zag_cd(size_t k, const double *h, const double *g,
         const double *col = h + k * j;
         for (size_t i = 0; i < k; ++i) hb += col[i] * beta[i];
         r[j] = g[j] - hb;
+    }
+    /* A step is measured against tol * (|b_j| + s_j), Dennis and Schnabel's
+     * relative test, s_j = min(1, sqrt(H_00 / H_jj)) the coefficient that
+     * moves the linear predictor by one in curvature-weighted root mean
+     * square, relative to coordinate 0, the intercept (D26, #103). An
+     * absolute test held a coefficient of 1e6 to below one ulp of it. The
+     * cap at 1 keeps the intercept, indicator, step and spline coordinates
+     * at least as tight as before, and so does s_j = 1 where H_jj <= H_00,
+     * H_jj <= 0 or the ratio is not a positive number. */
+    for (size_t j = 0; j < k; ++j) {
+        double hjj = h[k * j + j];
+        double sj = (hjj > h[0] && hjj > 0) ? sqrt(h[0] / hjj) : 1.0;
+        s[j] = (sj > 0 && sj <= 1) ? sj : 1.0;
     }
     size_t it = 0;
     int done = 0;
@@ -67,7 +80,8 @@ double zag_cd(size_t k, const double *h, const double *g,
                 for (size_t i = 0; i < k; ++i) r[i] -= d * col[i];
                 beta[j] = b;
                 /* A NaN step is the largest, not one every test passes. */
-                if (!(fabs(d) <= delta)) delta = fabs(d);
+                double rel = fabs(d) / (fabs(b) + s[j]);
+                if (!(rel <= delta)) delta = rel;
             }
         }
         ++it;
