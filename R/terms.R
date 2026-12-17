@@ -121,7 +121,10 @@ t_fixed <- function(f, relativities) {
 #'
 #' @param f ordered factor, evaluated in `data`, whose declared levels and
 #'   their order are kept (an unordered factor is taken in its level order).
-#'   Missing values become a `(missing)` level.
+#'   A character vector, which declares no order, is refused with
+#'   `zuactglm_error_data` (`factor()` would sort it alphabetically, so
+#'   `"5-10"` would follow `"20-30"`); [predict()] reads one against the
+#'   fit's levels. Missing values become a `(missing)` level.
 #' @param monotone `"none"` (default), `"increasing"` (\eqn{\delta \ge 0}{delta >= 0}) or
 #'   `"decreasing"` (\eqn{\delta \le 0}{delta <= 0}).
 #' @param penalty `"lasso"` (default) or `"none"`; the lasso is on the

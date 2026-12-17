@@ -1329,6 +1329,17 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `act_gini()` of the same fits, and the refit is what the tables already
   show.
 
+- **D49 (C, 2026-12-17).** A fused term needs a factor (#105, amends
+  §5.1). `t_fused()` on a character vector is `zuactglm_error_data` at fit
+  time, naming the term; an unordered factor is still taken in its level
+  order, and `predict()` still reads a character column against the fit's
+  levels. Reason: `factor()` sorts a character vector alphabetically, so
+  the bands `5-10`, `10-20`, `20-30` became the chain `10-20, 20-30, 5-10`
+  and the lasso fused non-adjacent bands without a word. Documenting the
+  alphabetical order was the alternative, but a fused term is defined by
+  its order (§4.2), and a factor is how R declares one; `t_nominal()` has
+  no chain and keeps accepting character vectors.
+
 ## 14. Later versions, in the order they are expected
 
 - **Penalty mixes** (an elastic net on one term), deferred by D43:

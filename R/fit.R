@@ -212,8 +212,8 @@ act_response <- function(y, weights, family, domain = TRUE, quiet = FALSE) {
 # refit's collapsed fused or lasso-merged term maps each raw level to its
 # group, so the refit scores raw data (#30). A raw level the map lacks is
 # unseen in the fit.
-act_term_factor <- function(tm, data, env, what) {
-  f <- act_factor(act_eval(tm$f, data, env), what)
+act_term_factor <- function(tm, data, env, what, x = act_eval(tm$f, data, env)) {
+  f <- act_factor(x, what)
   if (is.null(tm$map)) return(f)
   raw <- as.character(f)
   if (any(!raw %in% names(tm$map)))
@@ -417,8 +417,18 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       if (tm$kind == "nominal") {
         f <- act_term_factor(tm, data, env, "a nominal term")
       } else {
+        # A fused term's chain is its factor's level order, which a
+        # character vector does not declare: factor() would sort it
+        # alphabetically, and "5-10" would follow "20-30" (#105). predict()
+        # reads it against the fit's levels, so only the fit refuses it.
+        x <- act_eval(tm$f, data, env)
+        if (is.null(st) && is.character(x))
+          abort_data(sprintf(paste(
+            "t_fused(%s) needs a factor: its level order is the chain of adjacent levels",
+            "the lasso fuses, and a character vector has none; use",
+            "factor(x, levels = ...) with the levels in order"), act_term_label(tm$f)))
         # A refit's fused term on its groups reads them through its map (#78).
-        f <- act_term_factor(tm, data, env, "a fused term")
+        f <- act_term_factor(tm, data, env, "a fused term", x)
         if (!is.ordered(f)) f <- factor(f, levels = levels(f), ordered = TRUE)
       }
       levels <- if (is.null(st)) levels(f) else st$levels

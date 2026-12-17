@@ -91,3 +91,26 @@ test_that("monotone fused with a mid-order base is monotone in level order (#24)
                  predict(first, d, type = "response"), tolerance = 1e-6)
   }
 })
+
+test_that("t_fused() refuses a character vector, whose chain would be alphabetical (#105)", {
+  withr::local_seed(105)
+  bands <- c("5-10", "10-20", "20-30")
+  d <- data.frame(b = sample(bands, 300, TRUE), stringsAsFactors = FALSE)
+  d$y <- rpois(300, exp(0.2 * match(d$b, bands)))
+  # factor() would sort the bands as 10-20, 20-30, 5-10 and fuse 5-10 with
+  # 20-30, which are not adjacent.
+  expect_identical(levels(factor(d$b)), c("10-20", "20-30", "5-10"))
+  err <- expect_error(act_fit(y ~ t_fused(b), poisson(), data = d, lambda = 1),
+                      class = "zuactglm_error_data")
+  expect_match(conditionMessage(err), "t_fused(b)", fixed = TRUE)
+  # A factor declares the order, and its chain is that order.
+  d$b <- factor(d$b, levels = bands)
+  fit <- act_fit(y ~ t_fused(b), poisson(), data = d, lambda = 1)
+  expect_identical(act_groups(fit)[[1]]$level, bands)
+  # predict() scores a character column against the fit's declared levels.
+  nd <- data.frame(b = bands, stringsAsFactors = FALSE)
+  expect_identical(predict(fit, nd), predict(fit, data.frame(b = factor(bands, levels = bands))))
+  # t_nominal() has no chain, so a character vector stays accepted there.
+  expect_s3_class(act_fit(y ~ t_nominal(b), poisson(),
+                          data = transform(d, b = as.character(b))), "act_fit")
+})
