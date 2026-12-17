@@ -68,7 +68,10 @@ in \code{\link[stats:glm]{stats::glm()}}, so a row with no trials is dropped too
 \item{max_coef}{maximum number of coefficients, a whole number >= 1,
 counted after empty levels are removed; a larger model is refused with
 \code{zuactglm_error_size} once its terms' columns are counted, before any
-spline basis, Hessian or workspace of that size is allocated.}
+spline basis, Hessian or workspace of that size is allocated. The error
+names the three terms with the most coefficients, and its condition
+carries \code{coefficients}, \code{max_coef} and \code{terms}, every term's count,
+largest first.}
 
 \item{lambda}{penalty level, one finite number >= 0; 0 (default) is the
 unpenalised fit, \code{"path"} fits the whole \eqn{\lambda}{lambda} path, \code{"cv"} selects \eqn{\lambda}{lambda} by

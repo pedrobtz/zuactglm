@@ -281,3 +281,29 @@ test_that("max_coef is checked before any spline basis is built (#114)", {
   expect_length(fit$coefficients, 8L)
   expect_gt(count$n, 0L)
 })
+
+test_that("the max_coef refusal names the largest terms by coefficient count (§4.5, #131)", {
+  withr::local_seed(131)
+  n <- 400L
+  d <- data.frame(x = runif(n), z = runif(n), w = runif(n),
+                  f = factor(sample(letters[1:3], n, TRUE)),
+                  g = factor(sample(LETTERS[1:4], n, TRUE)))
+  d$y <- rpois(n, 1)
+  # 1 + 2 + 19 + 7 + 6 + 1 = 36 coefficients: the spline of x has 19, the
+  # spline of z 7, the interaction of f and g its 6 cells.
+  err <- expect_error(
+    act_fit(y ~ t_nominal(f) + t_spline(x, df = 20) + t_spline(z, df = 8) + t_inter(f, g) +
+              t_linear(w), poisson(), data = d, max_coef = 30),
+    class = "zuactglm_error_size")
+  expect_identical(err$coefficients, 36L)
+  expect_identical(err$max_coef, 30L)
+  expect_identical(err$terms, c(`t_spline(x)` = 19L, `t_spline(z)` = 7L, `t_inter(f, g)` = 6L,
+                                `t_nominal(f)` = 2L, `t_linear(w)` = 1L))
+  expect_snapshot(act_fit(y ~ t_nominal(f) + t_spline(x, df = 20) + t_spline(z, df = 8) +
+                            t_inter(f, g) + t_linear(w), poisson(), data = d, max_coef = 30),
+                  error = TRUE)
+  # One term: the message names it alone.
+  err <- expect_error(act_fit(y ~ t_spline(x, df = 20), poisson(), data = d, max_coef = 5),
+                      class = "zuactglm_error_size")
+  expect_identical(err$terms, c(`t_spline(x)` = 19L))
+})

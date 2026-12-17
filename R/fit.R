@@ -5,6 +5,13 @@
 # expression, so a term never splits into several names (#76).
 act_term_label <- function(expr) deparse1(expr, collapse = " ")
 
+# A term as its constructor and variables, t_spline(x) or t_inter(f, g), for
+# messages that name a term among the formula's (#131).
+act_term_call_label <- function(tm) {
+  vars <- if (tm$kind == "inter") c(tm$f, tm$g) else if (is.null(tm$f)) list(tm$x) else list(tm$f)
+  sprintf("t_%s(%s)", tm$kind, paste(vapply(vars, act_term_label, character(1)), collapse = ", "))
+}
+
 # Evaluates an expression of the model (a term's variable, the response, an
 # offset) in data, then env. A base-R error, a missing column above all, is a
 # data error that names the expression (#84); the package's own pass.
@@ -400,7 +407,11 @@ act_encode <- function(terms, structure, data, env, offset, weights, max_coef = 
                      bound = "none"))
   struct <- vector("list", length(terms))
   fixed_offset <- rep(0, sum(keep))
+  # The formula term each spec comes from, 0 for the intercept, so the
+  # max_coef refusal can name the largest terms (§4.5, #131).
+  spec_term <- 0L
   for (i in seq_along(terms)) {
+    spec_term <- c(spec_term, rep(i - 1L, length(specs) - length(spec_term)))
     tm <- terms[[i]]
     # A fixed term has no penalty: it is estimated by no one (#43).
     if (tm$kind != "fixed" && !tm$penalty %in% c("none", "lasso", "ridge"))
@@ -582,6 +593,7 @@ act_encode <- function(terms, structure, data, env, offset, weights, max_coef = 
     }
   }
 
+  spec_term <- c(spec_term, rep(length(terms), length(specs) - length(spec_term)))
   widths <- integer(0); strides <- integer(0); offsets <- integer(0)
   k <- 0L
   for (s in specs) {
@@ -597,8 +609,22 @@ act_encode <- function(terms, structure, data, env, offset, weights, max_coef = 
   }
   # A model too large for max_coef is refused before its spline bases, n
   # rows by df columns each, are built (§4.5, #114).
-  if (k > max_coef)
-    abort_size(sprintf("%d coefficients exceed max_coef = %d", k, max_coef))
+  if (k > max_coef) {
+    # The terms by their coefficient count, largest first, ties in formula
+    # order; the condition carries them all, the message the three largest.
+    per <- vapply(seq_along(terms), function(i) sum(widths[spec_term == i]), integer(1))
+    names(per) <- vapply(terms, act_term_call_label, character(1))
+    per <- per[per > 0L]
+    per <- per[order(-per, seq_along(per))]
+    top <- utils::head(per, 3L)
+    each <- sprintf("%s (%d)", names(top), top)
+    each[1L] <- sprintf("%s (%d coefficients)", names(top)[1L], top[[1L]])
+    listed <- if (length(each) > 1L)
+      paste(paste(each[-length(each)], collapse = ", "), "and", each[length(each)]) else each
+    abort_size(sprintf("%d coefficients exceed max_coef = %d; the largest %s %s", k, max_coef,
+                       if (length(top) > 1L) "terms are" else "term is", listed),
+               coefficients = k, max_coef = max_coef, terms = per)
+  }
   for (j in seq_along(specs)) {
     s <- specs[[j]]
     if (s$kind != "spline") next
@@ -991,7 +1017,10 @@ act_term_groups <- function(tm, st, coef) {
 #' @param max_coef maximum number of coefficients, a whole number >= 1,
 #'   counted after empty levels are removed; a larger model is refused with
 #'   `zuactglm_error_size` once its terms' columns are counted, before any
-#'   spline basis, Hessian or workspace of that size is allocated.
+#'   spline basis, Hessian or workspace of that size is allocated. The error
+#'   names the three terms with the most coefficients, and its condition
+#'   carries `coefficients`, `max_coef` and `terms`, every term's count,
+#'   largest first.
 #' @param lambda penalty level, one finite number >= 0; 0 (default) is the
 #'   unpenalised fit, `"path"` fits the whole \eqn{\lambda}{lambda} path, `"cv"` selects \eqn{\lambda}{lambda} by
 #'   grouped cross-validation (needs `group`). The path starts at \eqn{\lambda_{max}}{lambda_max}, the
