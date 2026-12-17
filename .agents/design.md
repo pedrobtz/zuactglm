@@ -1315,6 +1315,20 @@ Marked **(M)** when the maintainer decided it in the conversation and
   the fit without its rows, and fails at `maxit` without the skipped
   column; tools/compare/glm.R against `statmod`'s Tweedie the same way.
 
+- **D48 (C, 2026-12-17).** What `act_compare()` compares (#112, amends
+  D22). The relativities are the published ones, each fit's refit (D5),
+  one refit per fit (#101); the new fit's are divided by its relativity at
+  the old fit's base level when its table has that level, so `new` is on
+  the old base. The Ginis are of the fits as given, as `act_gini()` scores
+  them, both at one exposure: the caller's `exposure =`, else the old fit's
+  default (D22). Reason: two fits that price alike on different bases were
+  reported `"moved"` at every level by one constant ratio, and each Gini on
+  its own fit's default exposure (0.0447 against 0.0603, 0.0569 on a shared
+  one) ranked the exposures as much as the models. The refit's Gini was the
+  alternative; the fits' own keep `act_compare()`'s pair equal to
+  `act_gini()` of the same fits, and the refit is what the tables already
+  show.
+
 ## 14. Later versions, in the order they are expected
 
 - **Penalty mixes** (an elastic net on one term), deferred by D43:

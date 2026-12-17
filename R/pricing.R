@@ -304,16 +304,26 @@ act_gini_of <- function(h) {
 #' Compare two model versions
 #'
 #' Per level of every factor term the two fits share, the relativity under
-#' each model (from [act_relativities()]) and a status: `"unchanged"` when
-#' they agree, `"moved"` otherwise. Identical models report no change. A
-#' shared term whose two tables have no level in common has no rows.
+#' each model and a status: `"unchanged"` when they agree, `"moved"`
+#' otherwise. Identical models report no change. A shared term whose two
+#' tables have no level in common has no rows.
+#'
+#' The relativities are the published ones, from each fit's unpenalised
+#' refit ([act_relativities()]). The new fit's are put on the old fit's base:
+#' divided by the new relativity of the old base level, when the new table
+#' has that level, so two fits that price alike on different bases report
+#' no change. The Ginis are those of the fits as given, scored by [predict()]
+#' as [act_gini()] scores them, both on one exposure: `exposure` when given,
+#' else the old fit's default (see [act_lift()]), so the pair differs only
+#' by the fits' rankings.
 #'
 #' @param old,new [act_fit()] objects.
 #' @param data data frame both are scored on for the Gini comparison.
-#' @param exposure optional exposure per row, as in [act_lift()].
+#' @param exposure optional exposure per row, as in [act_lift()], used for
+#'   both Ginis.
 #' @return A list: `changes`, a data frame with `variable`, `level`, `old`,
-#'   `new`, `ratio` and `status`; and `gini`, the named pair of [act_gini()]
-#'   values on `data`.
+#'   `new` (on the old base), `ratio` and `status`; and `gini`, the named
+#'   pair of [act_gini()] values on `data` at the one exposure.
 #' @examples
 #' old <- act_fit(claims ~ t_nominal(region), family = poisson(),
 #'   offset = log(exposure), data = policies)
@@ -341,7 +351,11 @@ act_compare <- function(old, new, data, exposure = NULL) {
     lv <- intersect(r1$level, r2$level)
     if (!length(lv)) next # no level in common: the term has no rows (#84)
     o <- r1$relativity[match(lv, r1$level)]
-    nw <- r2$relativity[match(lv, r2$level)]
+    # The new table on the old fit's base, so two fits that price alike on
+    # other bases agree level by level (#112).
+    b_old <- r1$level[r1$base]
+    rebase <- if (b_old %in% r2$level) r2$relativity[r2$level == b_old] else 1
+    nw <- (r2$relativity / rebase)[match(lv, r2$level)]
     status <- ifelse(abs(nw - o) <= 1e-8 * pmax(1, abs(o)), "unchanged", "moved")
     rows[[v]] <- data.frame(variable = v, level = lv, old = o, new = nw,
                             ratio = nw / o, status = status,
@@ -350,9 +364,11 @@ act_compare <- function(old, new, data, exposure = NULL) {
   changes <- if (length(rows)) do.call(rbind, rows) else
     data.frame(variable = character(0), level = character(0), old = numeric(0),
                new = numeric(0), ratio = numeric(0), status = character(0))
-  list(changes = changes,
-       gini = c(old = act_gini_of(act_holdout(old, data, e)),
-                new = act_gini_of(act_holdout(new, data, e))))
+  # One exposure for both Ginis: the caller's, else the old fit's default,
+  # so the pair differs only by the models' rankings (#112).
+  h_old <- act_holdout(old, data, e)
+  h_new <- act_holdout(new, data, if (is.null(e)) h_old$exposure else e)
+  list(changes = changes, gini = c(old = act_gini_of(h_old), new = act_gini_of(h_new)))
 }
 
 # FNV-1a-64 of a raw vector, exact in doubles: the state is four 16-bit

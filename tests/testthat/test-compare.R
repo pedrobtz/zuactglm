@@ -83,3 +83,35 @@ test_that("a shared term with no common level is reported with no rows (#84)", {
   expect_identical(unique(cmp$changes$variable), "b")
   expect_identical(cmp$changes$level, c("u", "v"))
 })
+
+test_that("act_compare() rebases the new relativities to the old fit's base (#112)", {
+  d <- pricing_fixture()
+  old <- act_fit(pricing_form, family = poisson(), offset = log(exposure), data = d)
+  # The same model on another base prices every row the same.
+  new <- act_fit(y ~ t_nominal(a, penalty = "lasso", base = "c") + t_nominal(b),
+                 family = poisson(), offset = log(exposure), data = d)
+  expect_equal(predict(new, d, type = "response"), predict(old, d, type = "response"),
+               tolerance = 1e-10)
+  r_old <- act_relativities(old, "a")
+  r_new <- act_relativities(new, "a")
+  expect_false(r_old$level[r_old$base] == "c")
+  cmp <- act_compare(old, new, d)
+  ch <- cmp$changes[cmp$changes$variable == "a", ]
+  expect_identical(ch$status, rep("unchanged", nrow(ch)))
+  # Oracle: the new table divided by its relativity at the old base.
+  b_old <- r_old$level[r_old$base]
+  expect_identical(ch$new, r_new$relativity / r_new$relativity[r_new$level == b_old])
+  expect_equal(ch$new, ch$old, tolerance = 1e-8)
+  expect_identical(ch$new[ch$level == b_old], 1)
+})
+
+test_that("act_compare() takes both Ginis on one exposure, the old fit's by default (#112)", {
+  d <- pricing_fixture(n = 300L, seed = 112L)
+  old <- act_fit(pricing_form, family = poisson(), offset = log(exposure), data = d)
+  # Without an offset the new fit's own default exposure is 1 per row.
+  new <- act_fit(pricing_form, family = poisson(), data = d)
+  cmp <- act_compare(old, new, d)
+  expect_identical(cmp$gini[["old"]], act_gini(old, d))
+  expect_identical(cmp$gini[["new"]], act_gini(new, d, exposure = exposure))
+  expect_false(identical(cmp$gini[["new"]], act_gini(new, d)))
+})

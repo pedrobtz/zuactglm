@@ -58,7 +58,8 @@ Initial release.
   intervals), `predict()` on the link, response or relativity scale,
   `act_lift()` (rows tied on the predicted rate stay in one group, as they
   form one block in `act_gini()`, so neither depends on the row order),
-  `act_gini()` and `act_compare()`, which evaluate the fit's
+  `act_gini()` and `act_compare()` (the new fit's refit relativities on
+  the old fit's base, both Ginis at one exposure), which evaluate the fit's
   offset on the data they score and refuse one of the wrong length, as
   `act_refit(data =)` refuses an offset or weights of the wrong length. `act_tariff()` exports one
   CSV table per factor term, `tariff_<k>_<label>.csv` from the term's
