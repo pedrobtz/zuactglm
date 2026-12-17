@@ -517,7 +517,10 @@ act_tariff_replace <- function(path, write) {
 #' (`t_nominal(relevel(region, "west"))` as the fourth term writes
 #' `tariff_4_relevel_region___west__.csv`); `tariff.json` maps each term to
 #' its file in `files` and states the rule in `file_naming`. It also records
-#' the package version, family, formula, \eqn{\lambda}{lambda},
+#' the package version, family, its `link`, the Tweedie variance `power`
+#' (`null` for other families) and, when [act_tweedie()] chose it, the
+#' profile it was chosen by (`tweedie`: `power`, `grid`, `loglik`, else
+#' `null`), formula, \eqn{\lambda}{lambda},
 #' whether the penalty was scaled (`scale`, see [act_fit()]), the kept
 #' training rows' count and total exposure (the sum of
 #' `exp(offset)` over them, so the row count when there is no offset), the
@@ -606,6 +609,13 @@ act_tariff <- function(fit, path) {
     package = "zuactglm",
     version = as.character(utils::packageVersion("zuactglm")),
     family = fit$family$family,
+    # The link and the variance power say which model the tables price: a
+    # Tweedie family is one per power, and act_tweedie(NULL) records the
+    # profile it chose the power by (#109).
+    link = fit$family$link,
+    power = if (identical(fit$family$family, "Tweedie")) fit$family$power else NULL,
+    tweedie = if (is.null(fit$tweedie)) NULL else
+      list(power = fit$tweedie$power, grid = fit$tweedie$grid, loglik = fit$tweedie$loglik),
     formula = paste(deparse(fit$formula), collapse = " "),
     lambda = fit$lambda,
     scale = !isFALSE(fit$scale), # a fit saved before fit$scale was scaled

@@ -65,7 +65,8 @@ Initial release.
   position and its expression reduced to portable characters, so the names
   differ on a case-insensitive filesystem and are valid on Windows,
   `base_rate.csv` and a `tariff.json` with each term's file, the
-  package version, family, formula, λ, whether the penalty was scaled, row
+  package version, family, link, Tweedie power (with the profile that
+  chose it), formula, λ, whether the penalty was scaled, row
   count, exposure and a coefficient hash; its `tables` and `empty_levels`
   are objects keyed by variable, `{}` when no factor term is left. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
   or `t_fixed()` term are refused by `act_tariff()`, as the tables price as

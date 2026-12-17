@@ -517,3 +517,37 @@ test_that("tables and empty_levels are JSON objects even when the tariff has non
   expect_identical(zuactglm:::act_json_serialize(stats::setNames(list(), character(0))), "{}")
   expect_identical(zuactglm:::act_json_serialize(list()), "[]")
 })
+
+test_that("tariff.json records the link, the Tweedie power and how it was chosen (#109)", {
+  skip_if_not_installed("zujson")
+  withr::local_seed(109)
+  n <- 600
+  d <- data.frame(a = factor(sample(letters[1:3], n, TRUE)), exposure = runif(n, 0.5, 1))
+  # Compound Poisson-gamma amounts: a Tweedie response with power in (1, 2).
+  claims <- rpois(n, 0.8 * d$exposure * exp(0.3 * (d$a == "b")))
+  d$y <- vapply(claims, function(m) sum(rgamma(m, shape = 2, rate = 2)), 0)
+  chosen <- act_fit(y ~ t_nominal(a), act_tweedie(NULL), offset = log(exposure), data = d)
+  dir <- tempfile("tariff")
+  act_tariff(chosen, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  expect_identical(doc$family, "Tweedie")
+  expect_identical(doc$link, "log")
+  expect_identical(doc$power, chosen$tweedie$power)
+  expect_identical(doc$power, chosen$family$power)
+  expect_identical(as.numeric(unlist(doc$tweedie$grid)), chosen$tweedie$grid)
+  expect_identical(as.numeric(unlist(doc$tweedie$loglik)), chosen$tweedie$loglik)
+  # A power given to act_tweedie() was not chosen: no profile.
+  given <- act_fit(y ~ t_nominal(a), act_tweedie(1.5), offset = log(exposure), data = d)
+  dir2 <- tempfile("tariff")
+  act_tariff(given, dir2)
+  json <- readLines(file.path(dir2, "tariff.json"), warn = FALSE)
+  expect_match(json, "\"power\":1.5,", fixed = TRUE)
+  expect_match(json, "\"tweedie\":null", fixed = TRUE)
+  # A family without a power writes null for it, so the fields are always there.
+  pois <- tariff_fixture_fit()$fit
+  dir3 <- tempfile("tariff")
+  act_tariff(pois, dir3)
+  json3 <- readLines(file.path(dir3, "tariff.json"), warn = FALSE)
+  expect_match(json3, "\"family\":\"poisson\",\"link\":\"log\",\"power\":null,\"tweedie\":null",
+               fixed = TRUE)
+})

@@ -474,7 +474,8 @@ has missing values by design, and dropping rows changes the exposure base.
 
 `act_tariff()` writes one table per term (variable, level, merged group,
 relativity) and the base rate, as CSV, or as one JSON document that also
-records the package version, family, formula, λ, whether the penalty
+records the package version, family, link, Tweedie power and the
+profile that chose it (2026-12-17, #109), formula, λ, whether the penalty
 was scaled (§6.4), the data's row count and exposure, a hash of the
 coefficient vector, and which file holds each term's table (D45). The
 export is written beside its directory and renamed into place, replacing
