@@ -129,15 +129,15 @@ are bit-identical at any thread count.}
 \code{zuactglm_error_data}. With \code{TRUE} a penalty acts on the standardised
 coefficient \eqn{u \beta}{u beta}, so that one \eqn{\lambda}{lambda} means the same on every term: the lasso
 multiplier is \code{lambda * weight * u} and a ridge's \code{lambda * weight * u^2}.
-u is a linear column's sd under the intercept-only fit's IRLS weights;
+\code{u} is a linear column's standard deviation under the intercept-only fit's IRLS weights;
 \code{sqrt(p * (1 - p))} for a nominal level or interaction cell holding the
 share p of those weights; \code{sqrt(p1 + p2)} for a fused step between
 levels with shares p1 and p2; and, for a spline, one scale for the term,
 the root mean of its basis columns' variances, its ridge being
 \code{lambda * weight * u^2} times the squared second differences of its
-coefficients. \code{FALSE} sets every u to 1, the multipliers then being
+coefficients. \code{FALSE} sets every \code{u} to 1, the multipliers then being
 \code{lambda * weight}, as \code{glmnet}'s \code{standardize = FALSE}. Either way the
-u are computed once on the whole data, held fixed across
+\code{u} are computed once on the whole data, held fixed across
 cross-validation folds, and stored in \code{scale_weights}.}
 }
 \value{

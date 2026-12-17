@@ -502,7 +502,7 @@ act_tariff_replace <- function(path, write) {
 #' Writes one CSV table per factor term of the fit (variable, level, merged
 #' group, relativity, s.e. and refit interval — exactly what
 #' [act_relativities()] returns), a `base_rate.csv`, and one JSON document
-#' `tariff.json`. The table of the k-th term of the formula is
+#' `tariff.json`. The table of term k of the formula is
 #' `tariff_<k>_<label>.csv`, its label the term's expression with every byte
 #' outside `A-Za-z0-9_.-` replaced by `_` and cut to 32 bytes, so the names
 #' are distinct on a case-insensitive filesystem and valid on every one
