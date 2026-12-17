@@ -470,3 +470,22 @@ test_that("the λ_max search never fits a ridge term unpenalised (#122)", {
   expect_true(all(abs(pc[startsWith(rownames(pc), "f ") | rownames(pc) == "x", 1]) <= 1e-10))
   expect_kkt(p)
 })
+
+test_that("a ridge-only path is refused with the reason: λ_max is the lasso's (#106)", {
+  withr::local_seed(106)
+  d <- data.frame(x = rnorm(200), f = factor(sample(letters[1:4], 200, TRUE)))
+  d$y <- rpois(200, exp(0.2 * d$x))
+  # Ridge terms are penalised, but λ_max is where every lasso coordinate is
+  # zero, which a model without one does not have: the error says so and
+  # points to a numeric lambda.
+  for (form in list(y ~ t_nominal(f, penalty = "ridge") + t_linear(x, penalty = "ridge"),
+                    y ~ t_spline(x))) {
+    err <- expect_error(act_fit(form, poisson(), data = d, lambda = "path", nlambda = 3L),
+                        class = "zuactglm_error_data")
+    expect_match(conditionMessage(err), "ridge", fixed = TRUE)
+    expect_match(conditionMessage(err), "numeric lambda", fixed = TRUE)
+  }
+  # A numeric lambda fits the same ridge-only model.
+  expect_s3_class(act_fit(y ~ t_nominal(f, penalty = "ridge"), poisson(), data = d,
+                          lambda = 1), "act_fit")
+})

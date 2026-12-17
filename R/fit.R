@@ -938,6 +938,10 @@ act_term_groups <- function(tm, st, coef) {
 #'   `glmnet` fits its `penalty.factor = 0` columns, and a ridge term (a
 #'   [t_spline()] by default) under its ridge at \eqn{\lambda_{max}}{lambda_max} itself, which a short
 #'   search finds. A search that does not end is `zuactglm_error_converge`.
+#'   A ridge never sets a coefficient to zero, so a model without a lasso term
+#'   of positive weight (ridge terms only, a [t_spline()] included) has no
+#'   \eqn{\lambda_{max}}{lambda_max}: its `"path"` or `"cv"` is refused with
+#'   `zuactglm_error_data`, and it is fitted at a numeric `lambda`.
 #' @param maxit maximum IRLS iterations, a whole number >= 1;
 #'   non-convergence is `zuactglm_error_converge`.
 #' @param tol convergence tolerance, a number > 0. IRLS has converged when

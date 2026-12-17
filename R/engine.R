@@ -518,7 +518,12 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # the intercept-only fit.
   lambda_max <- function() {
     pen <- lasso_mask & lasso_unit > 0
-    if (!any(pen)) abort_data("the lambda path needs at least one lasso term with a positive weight")
+    # A ridge term is penalised, but it is never zero at any λ, so a model
+    # whose penalties are all ridges has no λ_max to start a path from (#106).
+    if (!any(pen)) abort_data(paste(
+      "the lambda path needs at least one lasso term with a positive weight: it starts at",
+      "lambda_max, the smallest lambda at which every lasso coefficient is zero, and a",
+      "ridge penalty sets no coefficient to zero; fit a ridge-only model at a numeric lambda"))
     y0 <- yk; w0 <- wk
     if (!is.null(fam_code)) { y0 <- as.double(y0); w0 <- as.double(w0) }
     base0 <- as.double(ok + enc$fixed_offset)
