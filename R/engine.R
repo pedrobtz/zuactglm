@@ -1,6 +1,11 @@
 # The fitting engine behind act_fit(): encoding, §6.4 scaling, split-coding
 # map, one IRLS fit, the λ path with warm starts, and grouped CV selection.
 
+# Whether this process is a fork of the one that loaded the package, by its
+# process id against the one recorded at load, in C (#108, D14). parallel's
+# isChild() is not exported.
+act_forked <- function() .Call(C_zag_forked)
+
 # Resolve the thread count: threads = argument, else the option, else the
 # OpenMP maximum, capped by OMP_THREAD_LIMIT, by _R_CHECK_LIMIT_CORES_ (2) and
 # to 1 in a forked child (D14, §4.4).
@@ -10,11 +15,7 @@ act_resolve_threads <- function(threads) {
   lim <- suppressWarnings(as.integer(Sys.getenv("OMP_THREAD_LIMIT", "")))
   if (!is.na(lim) && lim >= 1L) cap <- min(cap, lim)
   if (nzchar(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))) cap <- min(cap, 2L)
-  forked <- tryCatch({
-    is_child <- get("isChild", envir = asNamespace("parallel"), inherits = FALSE)
-    isTRUE(is_child())
-  }, error = function(e) FALSE)
-  if (forked) cap <- 1L
+  if (act_forked()) cap <- 1L
   if (is.null(threads)) threads <- getOption("zuactglm.threads")
   if (is.null(threads)) return(max(1L, cap))
   if (!is.numeric(threads) || length(threads) != 1 || !is.finite(threads) ||

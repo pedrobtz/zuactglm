@@ -1355,6 +1355,19 @@ Marked **(M)** when the maintainer decided it in the conversation and
   no place for a note; a refusal says what to change, as D40 refuses other
   columns with nothing to estimate them from.
 
+- **D51 (C, 2026-12-17).** How a forked child is detected (#108, amends
+  D14). `R_init_zuactglm()` records the process id, and `zag_forked()`
+  compares `getpid()` with it, so a fork of the process that loaded the
+  package resolves to one thread; on Windows, which has no fork, it is
+  always `FALSE`. Reason: `parallel`'s `isChild()` is unexported, and
+  reaching it through `get()` evades the `:::` check without making it an
+  interface; it may change without notice. Documenting the dependency was
+  the alternative. The process id cannot see a fork made before the
+  package was loaded that then loads it itself, which `isChild()` saw for
+  `parallel`'s own forks: that limit is accepted, as the parent then never
+  ran this package's threads, though another package's OpenMP use in the
+  parent could still leave the runtime unusable in the child.
+
 ## 14. Later versions, in the order they are expected
 
 - **Penalty mixes** (an elastic net on one term), deferred by D43:

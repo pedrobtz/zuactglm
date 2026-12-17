@@ -2,10 +2,31 @@
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>
 #include <R_ext/Visibility.h>
+#ifndef _WIN32
+#include <sys/types.h>
+#include <unistd.h>
+#endif
 
 static SEXP zag_build_flags(void)
 {
     return Rf_mkString(ZAG_BUILD_FLAGS);
+}
+
+/* Whether this process is a fork of the one that loaded the package: its
+ * process id differs from the one recorded at load (#108, D14). A forked
+ * child runs one thread, since an OpenMP runtime's state does not survive
+ * a fork. Windows has no fork, so no process is ever a forked child. */
+#ifndef _WIN32
+static pid_t zag_load_pid = 0;
+#endif
+
+static SEXP zag_forked(void)
+{
+#ifdef _WIN32
+    return Rf_ScalarLogical(FALSE);
+#else
+    return Rf_ScalarLogical(getpid() != zag_load_pid);
+#endif
 }
 
 SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP threads);
@@ -26,6 +47,7 @@ SEXP zag_key_folds(SEXP keys, SEXP k);
 
 static const R_CallMethodDef call_methods[] = {
     {"zag_build_flags", (DL_FUNC) &zag_build_flags, 0},
+    {"zag_forked", (DL_FUNC) &zag_forked, 0},
     {"zag_accumulate", (DL_FUNC) &zag_accumulate, 5},
     {"zag_accumulate_rows", (DL_FUNC) &zag_accumulate_rows, 8},
     {"zag_eta_rows", (DL_FUNC) &zag_eta_rows, 6},
@@ -44,6 +66,9 @@ static const R_CallMethodDef call_methods[] = {
 
 void attribute_visible R_init_zuactglm(DllInfo *dll)
 {
+#ifndef _WIN32
+    zag_load_pid = getpid();
+#endif
     R_registerRoutines(dll, NULL, call_methods, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
     R_forceSymbols(dll, TRUE);
