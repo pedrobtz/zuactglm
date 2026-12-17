@@ -35,6 +35,10 @@ jobs:
       profile: auto
       nosuggests: true
       nold: true
+      # Each file's tests in random order on every leg, the seed printed
+      # by tests/testthat.R (#117).
+      env: |
+        ZUACTGLM_TEST_SHUFFLE=true
       runners: >-
         [{"os": "macos-latest", "r": "release"},
          {"os": "windows-latest", "r": "release"},
