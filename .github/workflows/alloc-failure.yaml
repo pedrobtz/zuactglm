@@ -20,10 +20,13 @@ jobs:
       # Every
       # allocation it makes is a workspace the core asked for, and each one
       # failed must come back as ZAG_MEMORY with no workspace: 26 positions
-      # on 2026-12-16, every one a target hit.
+      # on 2026-12-16, every one a target hit, so the floor is all 26 (#116).
+      # R's allocations are not swept: R_alloc() longjmps rather than
+      # returning NULL, and the package takes its workspace from R_alloc(),
+      # so the core's ZAG_MEMORY path is reachable from the driver alone.
       run: ./ctest/zag_ctest
       baseline-run: make -C ctest --no-print-directory zag_ctest >/dev/null && ./ctest/zag_ctest --baseline
       expect-pattern: "check failed|ZAG_MEMORY"
       target-pattern: "ZAG_MEMORY"
-      min-target-hits: 20
+      min-target-hits: 26
       max-allocations: 300
