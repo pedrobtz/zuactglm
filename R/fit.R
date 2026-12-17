@@ -982,9 +982,9 @@ act_term_groups <- function(tm, st, coef) {
 #'   `glm.fit()` tests its `epsilon`. Under a non-canonical link (Gamma,
 #'   inverse Gaussian or [act_tweedie()] with the log link, for example),
 #'   where IRLS converges linearly, the step must also move no coefficient
-#'   by more than `1e-4 * sqrt(tol)` times its size plus the smaller of 1
-#'   and the coefficient that moves the linear predictor by one (in
-#'   IRLS-weighted root mean square), plus `inner_tol`: the deviance test
+#'   by more than `1e-4 * sqrt(tol) + inner_tol` times the sum of its size
+#'   and the smaller of 1 and the coefficient that moves the linear predictor
+#'   by one (in IRLS-weighted root mean square): the deviance test
 #'   alone stops such a fit about 1e-7 from the optimum. Under a canonical link IRLS is Newton's method and the
 #'   deviance test is enough. The default puts unpenalised coefficients
 #'   within 1e-8 relative of the maximum-likelihood ones for every family,
@@ -995,9 +995,15 @@ act_term_groups <- function(tm, st, coef) {
 #'   The limit guards against a stalled solve rather than setting the
 #'   precision: correlated fused steps and spline columns need thousands of
 #'   sweeps, each costing O(K^2) for K coefficients.
-#' @param inner_tol coordinate-descent step tolerance, a number > 0: an inner
-#'   step has converged when no coefficient moves by more than this in a
-#'   sweep.
+#' @param inner_tol coordinate-descent step tolerance, a number > 0,
+#'   relative: an inner step has converged when no coefficient moves in a
+#'   sweep by more than `inner_tol` times the sum of its size and the smaller
+#'   of 1 and the coefficient that moves the linear predictor by one, measured
+#'   against the intercept (\eqn{\sqrt{H_{11} / H_{jj}}}{sqrt(H_11 / H_jj)}
+#'   in the inner system's curvature). A coefficient of a covariate on a
+#'   wide or narrow scale is so held to the same precision whatever its
+#'   units, and the intercept, factor levels, fused steps and spline
+#'   columns to `inner_tol` times their size plus 1 (D26).
 #' @param nlambda number of \eqn{\lambda}{lambda} values on the path, a whole number >= 1.
 #' @param lambda.min.ratio smallest \eqn{\lambda}{lambda} as a fraction of \eqn{\lambda_{max}}{lambda_max} on the path, in
 #'   (0, 1).

@@ -168,7 +168,8 @@ problem, the structure glum and `glmnet` both use:
 2. **Inner step** (no data). Minimise the quadratic approximation plus
    the penalty, under the box constraints, by coordinate descent on the
    K coefficients, starting from the current ones. A step that has not
-   met `inner_tol` within `inner_maxit` sweeps is
+   met `inner_tol`, relative to each coefficient (D26), within
+   `inner_maxit` sweeps is
    `zuactglm_error_converge` (D12, D26).
 3. Line search on the true penalised deviance; stop when its relative
    change falls below `tol` and, under a non-canonical link, the step
@@ -823,6 +824,21 @@ Marked **(M)** when the maintainer decided it in the conversation and
   the limit only guards against a stalled solve, and at O(K²) per sweep
   100 000 sweeps take about a second for the case study's 124
   coefficients.
+  Amended 2026-12-17 (#103): the inner step has converged when no
+  coordinate update in a sweep moves β_j by more than `inner_tol` ·
+  (|β_j| + s_j), s_j = min(1, sqrt(H_11 / H_jj)) as in D47 (1 where
+  H_jj ≤ H_11), H the inner system's H + Q, computed once per solve, in
+  the solver's coordinates. The absolute rule tested a linear coefficient
+  in its covariate's units: correlated lasso covariates multiplied by
+  1e-7 did not converge in 100 000 sweeps, because one ulp of a
+  coefficient of 1e6 exceeds 1e-12, and multiplied by 1e2 to 1e4 they
+  stopped 2.4e-7 to 3e-6 from the optimum, short of §9's 1e-8, while the
+  relative KKT check passed (1e-9). The rule is Dennis and Schnabel's
+  relative step test. The cap at 1 keeps intercept, indicator, δ and
+  spline coordinates no looser than before, at most (1 + |β_j|) times, so
+  thin levels keep their precision, which glmnet's H_jj·Δβ² < thresh·dev0
+  would relax. D47's `+ inner_tol` becomes `+ inner_tol · (|c_j| + s_j)`.
+  The test reads only the inner system, so D7 holds.
 - **D27 (C, 2026-12-16).** Performance (#39). Profiled on one thread, the
   50-λ case study path took 274.6 s: 43 % building the linear predictor
   in R, 32 % accumulating, 11 % copying batches out of the data frame,
@@ -1277,7 +1293,10 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `epsilon`, and, when the link is not canonical, the whole step (the
   inner solution minus the current coefficients, in the solver's
   coordinates) moves no coefficient c_j by more than
-  1e-4 · sqrt(`tol`) · (|c_j| + s_j) + `inner_tol`. s_j =
+  1e-4 · sqrt(`tol`) · (|c_j| + s_j) + `inner_tol` · (|c_j| + s_j)
+  (amended 2026-12-17, #103: the inner solver's resolution is relative
+  too, D26, and an absolute `+ inner_tol` held a coefficient in a
+  covariate's units to below its ulp). s_j =
   min(1, sqrt(H_11 / H_jj)), H the IRLS Hessian and H_11 the intercept's,
   is the coefficient that moves the linear predictor by one in
   IRLS-weighted root mean square, so a covariate on a wide scale is held

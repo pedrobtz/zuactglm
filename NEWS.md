@@ -27,7 +27,9 @@ Initial release.
   optionally monotone, held constant beyond its boundary knots (default
   quantile knots that repeat, on tied values, are refused). Each term takes a lasso, ridge or no penalty, with
   weights and sign bounds, and all are solved by one bounded coordinate
-  descent engine in C. The lasso and the ridge both act on standardised
+  descent engine in C, whose stop test is relative to each coefficient, so
+  a covariate's units change neither whether nor how closely a fit
+  converges. The lasso and the ridge both act on standardised
   coefficients, as `glmnet`'s `standardize = TRUE` does, so rescaling a
   variable changes nothing and a thin level is not shrunk harder for being
   thin; `act_fit(scale = FALSE)` penalises the coefficients as they are,

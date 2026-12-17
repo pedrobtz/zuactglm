@@ -607,6 +607,7 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
     }
     SEXP beta = PROTECT(Rf_allocVector(REALSXP, k));
     SEXP r = PROTECT(Rf_allocVector(REALSXP, k));
+    double *scale = (double *)R_alloc((size_t)k, sizeof(double));
     if (st)
         memcpy(REAL(beta), st, (size_t)k * sizeof(double));
     else
@@ -614,7 +615,7 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
     size_t sweeps = 0;
     int converged = 0;
     double kkt = zag_cd((size_t)k, h, REAL(rhs), la, ri, lob, hib,
-                       REAL(beta), REAL(r), (size_t)INTEGER(maxit)[0], REAL(tol)[0],
+                       REAL(beta), REAL(r), scale, (size_t)INTEGER(maxit)[0], REAL(tol)[0],
                        &sweeps, &converged);
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 4));
     SET_VECTOR_ELT(out, 0, beta);
