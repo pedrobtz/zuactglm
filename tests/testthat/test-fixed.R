@@ -6,7 +6,7 @@ test_that("the reproduction in #43 fits, equal to glm() with the offset (#43)", 
   d <- data.frame(y = rpois(50, 1), x = rnorm(50), f = factor(sample(c("u", "w"), 50, TRUE)))
   rel <- c(u = 1, w = 1.5)
   fit <- act_fit(y ~ t_linear(x) + t_fixed(f, c(u = 1, w = 1.5)), poisson(), data = d)
-  g <- glm(y ~ x, family = poisson(), offset = log(rel[as.character(f)]), data = d)
+  g <- glm_tight(y ~ x, family = poisson(), offset = log(rel[as.character(f)]), data = d)
   expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   expect_length(coef(fit), 2L) # a fixed term has no estimated column
@@ -26,7 +26,7 @@ test_that("a fixed term with an offset and other terms equals glm(), in memory a
   form <- y ~ t_nominal(a) + t_linear(x) + t_fixed(ncd, rel)
   fit <- act_fit(form, poisson(), offset = log(exposure), data = d)
   d$a2 <- relevel(d$a, ref = fit$structure[[1]]$base)
-  g <- glm(y ~ a2 + x, family = poisson(), offset = log(exposure) + log(rel[key]), data = d)
+  g <- glm_tight(y ~ a2 + x, family = poisson(), offset = log(exposure) + log(rel[key]), data = d)
   expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
   expect_equal(fit$deviance, g$deviance, tolerance = 1e-8)
   f_str <- act_fit(form, poisson(), offset = log(exposure), data = stream_of(d))
@@ -36,12 +36,11 @@ test_that("a fixed term with an offset and other terms equals glm(), in memory a
   # gaussian one whose are not.
   d$sev <- rgamma(n, shape = 2, rate = 2 / (100 * rel[key] * exp(0.2 * d$x)))
   fg <- act_fit(sev ~ t_linear(x) + t_fixed(ncd, rel), Gamma(link = "log"), data = d)
-  gg <- glm(sev ~ x, family = Gamma(link = "log"), offset = log(rel[key]), data = d,
-            control = glm.control(epsilon = 1e-14, maxit = 100))
+  gg <- glm_tight(sev ~ x, family = Gamma(link = "log"), offset = log(rel[key]), data = d)
   expect_equal(unname(coef(fg)), unname(coef(gg)), tolerance = 1e-8)
   d$z <- 1 + d$x + log(rel[key]) + rnorm(n)
   fz <- act_fit(z ~ t_linear(x) + t_fixed(ncd, rel), gaussian(), data = d)
-  gz <- glm(z ~ x, family = gaussian(), offset = log(rel[key]), data = d)
+  gz <- glm_tight(z ~ x, family = gaussian(), offset = log(rel[key]), data = d)
   expect_equal(unname(coef(fz)), unname(coef(gz)), tolerance = 1e-8)
 })
 
@@ -118,7 +117,7 @@ test_that("a fixed term's relativities are named by every level, positive and fi
   fit <- act_fit(y ~ t_fixed(f, c(u = 1, w = 2, "(missing)" = 3)), poisson(), data = d)
   rel <- c(u = 1, w = 2, "(missing)" = 3)
   key <- ifelse(is.na(d$f), "(missing)", as.character(d$f))
-  g <- glm(y ~ 1, family = poisson(), offset = log(rel[key]), data = d)
+  g <- glm_tight(y ~ 1, family = poisson(), offset = log(rel[key]), data = d)
   expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
 })
 
@@ -162,8 +161,8 @@ test_that("predict() includes the fixed relativities, rates per unit exposure (#
   form <- y ~ t_nominal(a) + t_linear(x) + t_fixed(f, rel)
   fit <- act_fit(form, poisson(), offset = log(exposure), data = d)
   d$a2 <- relevel(d$a, ref = fit$structure[[1]]$base)
-  g <- glm(y ~ a2 + x, family = poisson(),
-           offset = log(exposure) + log(rel[as.character(d$f)]), data = d)
+  g <- glm_tight(y ~ a2 + x, family = poisson(),
+                 offset = log(exposure) + log(rel[as.character(d$f)]), data = d)
   eta_g <- unname(predict(g, type = "link")) - log(d$exposure)
   expect_equal(predict(fit, d, type = "link"), eta_g, tolerance = 1e-8)
   expect_equal(predict(fit, d, type = "response"), exp(eta_g), tolerance = 1e-8)

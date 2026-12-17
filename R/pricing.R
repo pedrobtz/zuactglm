@@ -8,7 +8,7 @@ act_call_env <- function(fit) if (is.null(fit$call_env)) globalenv() else fit$ca
 # Variable name of term i of a fit.
 act_term_var <- function(fit, i) {
   tm <- fit$terms[[i]]
-  deparse(if (tm$kind %in% c("nominal", "fused", "inter", "fixed")) tm$f else tm$x)
+  act_term_label(if (tm$kind %in% c("nominal", "fused", "inter", "fixed")) tm$f else tm$x)
 }
 
 #' Relativities per level of a factor term
@@ -24,9 +24,15 @@ act_term_var <- function(fit, i) {
 #' and the relativity of the level it joined (see [act_fit()]): an empty
 #' nominal level is merged with the base.
 #'
+#' The `fit` of an [act_refit()] estimates its collapsed terms on groups;
+#' its table still has a row per raw level, with the fit's base and empty
+#' levels, so it is the table of the fit it was refitted from.
+#'
 #' @param fit an [act_fit()] object.
-#' @param term name (as deparsed in the formula) or index of a [t_nominal()]
-#'   or [t_fused()] term of the fit.
+#' @param term name or index of a [t_nominal()] or [t_fused()] term of the
+#'   fit. The name is the term's expression as one line of text (as in the
+#'   coefficient names), matched among the fit's nominal and fused terms
+#'   only, so an interaction of the same variable does not hide it.
 #' @param interval `"refit"` only, in v0.1.0 (D15).
 #' @return A data frame with one row per level: `variable`, `level`,
 #'   `relativity`, `se`, `lower`, `upper`, `group`, `base`,
@@ -38,8 +44,15 @@ act_relativities <- function(fit, term, interval = "refit") {
   if (!inherits(fit, "act_fit")) abort_data("act_relativities() needs an act_fit object")
   vars <- vapply(seq_along(fit$terms), function(i) act_term_var(fit, i), character(1))
   if (is.character(term) && length(term) == 1L) {
-    i <- match(term, vars)
-    if (is.na(i)) abort_data(sprintf("the fit has no term named \"%s\"", term))
+    # A name is matched among the factor terms only, so an interaction of
+    # the same variable ahead of it does not hide it (#76).
+    levelled <- which(vapply(fit$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
+    i <- levelled[match(term, vars[levelled])]
+    if (is.na(i)) {
+      if (term %in% vars)
+        abort_data("act_relativities() is per level of a t_nominal() or t_fused() term")
+      abort_data(sprintf("the fit has no term named \"%s\"", term))
+    }
   } else if (is.numeric(term) && length(term) == 1L && term == trunc(term) &&
              term >= 1 && term <= length(fit$terms)) {
     i <- as.integer(term)
@@ -52,30 +65,38 @@ act_relativities <- function(fit, term, interval = "refit") {
   st <- fit$structure[[i]]
   var <- act_term_var(fit, i)
   join <- act_join(st)
-  empty <- st$levels[unname(join) != st$levels] # priced as the level they joined (#36)
+  own_empty <- st$levels[unname(join) != st$levels] # priced as the level they joined (#36)
+  # A refit's term is estimated on groups, and its map takes each raw level
+  # to one: the table has a row per raw level, with the raw base and the raw
+  # levels that had no rows, as the fit's own table (#79). at is each row's
+  # level in the term's structure.
+  map <- if (is.null(tm$map)) stats::setNames(st$levels, st$levels) else tm$map
+  levels <- names(map)
+  base <- if (is.null(tm$map)) st$base else tm$raw_base
+  empty <- if (is.null(tm$map)) own_empty else tm$raw_empty
+  at <- match(unname(map), st$levels)
   rf <- act_refit(fit)
   b0 <- rf$coefficients[["(Intercept)"]]
   base_rate <- fit$family$linkinv(b0)
-  levels <- st$levels
-  base <- st$base
-  # The merged group of each level, aligned with `levels` by name (#25).
+  # The merged group of each level, aligned with `levels` by name (#25), and
+  # the label the refit names its coefficient by: a fused term's group
+  # label, a nominal level's own name or the base's.
   if (tm$kind == "fused") {
-    g <- NULL
-    for (gg in act_groups(fit)) if (length(gg) && all(gg$term == var)) g <- gg
-    grp <- g$group[match(levels, g$level)]
+    g <- act_term_groups(tm, st, fit$coefficients)
+    grp <- g$group[at]
+    rf_lab <- act_fused_group_labels(g)[at]
   } else {
     # A level the lasso set to zero is merged with the base, as in act_refit(),
     # and so is an empty level.
     pen <- !identical(tm$penalty, "none")
-    nz <- vapply(levels, function(lv) lv == base || (!lv %in% empty && (!pen ||
+    nz <- vapply(st$levels, function(lv) lv == st$base || (!lv %in% own_empty && (!pen ||
                    abs(fit$coefficients[[paste0(var, " ", lv)]]) > 1e-8)), TRUE)
-    if (!any(nz[levels != base])) nz[] <- FALSE # whole term dropped
-    rep_lv <- ifelse(nz, levels, base)
-    grp <- match(rep_lv, unique(rep_lv))
+    if (!any(nz[st$levels != st$base])) nz[] <- FALSE # whole term dropped
+    rf_lab <- ifelse(nz, st$levels, st$base)[at]
+    grp <- match(rf_lab, unique(rf_lab))
   }
   base_grp <- grp[levels == base]
-  # The refit names a fused coefficient by its group, a nominal one by level.
-  rf_name <- if (tm$kind == "fused") paste0(var, " ", grp) else paste0(var, " ", levels)
+  rf_name <- paste0(var, " ", rf_lab)
   merged <- grp == base_grp
   if (any(!merged & !rf_name %in% names(rf$coefficients)))
     abort_data(sprintf("the refit has no coefficient for a level of %s", var))
@@ -101,16 +122,21 @@ act_relativities <- function(fit, term, interval = "refit") {
 # exposure (predict(type = "response"), the offset left out), the expected
 # count with the fit's offset evaluated on data, the observed response and
 # the exposure. Exposure is the caller's, or exp(offset) for a log link with
-# an offset, or 1 per row; the fit's weights are never exposure.
+# an offset, or 1 per row; the fit's weights are never exposure. A row's
+# observed response is its total, the successes of a cbind() response,
+# whose expected total is the trials times the expected proportion (#59).
 act_holdout <- function(fit, data, exposure) {
   n <- nrow(data)
   env <- act_call_env(fit)
   eta <- stats::predict(fit, data, type = "link")
-  off <- if (is.null(fit$call$offset)) rep(0, n) else
-    rep_len(as.numeric(eval(fit$call$offset, data, env)), n)
-  y <- as.numeric(eval(fit$formula[[2]], data, env))
-  if (length(y) != n || any(!is.finite(y)))
-    abort_data("the response must be finite, one value per row of data")
+  off <- act_offset(fit$call$offset, data, env, n) # never recycled (#73)
+  # The response is finite, but a holdout is scored, not fitted, so the
+  # family's domain is not checked (#83).
+  resp <- act_response(act_eval(fit$formula[[2]], data, act_formula_env(fit$formula, env),
+                                "the response"),
+                       rep(1, n), fit$family,
+                       domain = FALSE)
+  y <- as.numeric(resp$total)
   if (is.null(exposure)) {
     exposure <- if (identical(fit$family$link, "log") && !is.null(fit$call$offset))
       exp(off) else rep(1, n)
@@ -118,20 +144,26 @@ act_holdout <- function(fit, data, exposure) {
   if (!is.numeric(exposure) || length(exposure) != n || any(!is.finite(exposure)) ||
       any(exposure < 0) || !(sum(exposure) > 0))
     abort_data("exposure must be finite, non-negative, one value per row, with a positive total")
-  list(rate = fit$family$linkinv(eta), expected = fit$family$linkinv(eta + off),
+  list(rate = fit$family$linkinv(eta), expected = resp$trials * fit$family$linkinv(eta + off),
        y = y, exposure = as.numeric(exposure))
 }
 
 # Evaluates a caller's exposure argument in data, then the caller's frame.
 act_exposure_arg <- function(expr, data, env) {
-  if (is.null(expr)) NULL else eval(expr, data, env)
+  if (is.null(expr)) NULL else act_eval(expr, data, env, "the exposure")
 }
 
 #' Lift and double-lift tables
 #'
 #' Rows of `data` are sorted by predicted rate (`predict(type =
 #' "response")`, per unit of exposure), largest first, and split into `g`
-#' near-equal groups. The lift of a group is its observed claim rate,
+#' groups of near-equal row counts: row i of n falls in group
+#' `ceiling(i * g / n)`. Rows with the same predicted rate are never split,
+#' as in [act_gini()]: a block of tied rows goes wholly to the group of its
+#' middle row, so the table does not depend on the order of the rows. Ties
+#' make the groups unequal, and a group with no rows (more groups than a
+#' factor-only model has distinct rates, say) has zero counts and an `NA`
+#' lift. The lift of a group is its observed claim rate,
 #' observed response over exposure, divided by the overall rate. The double
 #' lift crosses those groups with the levels of the first factor term of the
 #' fit.
@@ -140,11 +172,15 @@ act_exposure_arg <- function(expr, data, env) {
 #' log-link fit with an offset (the usual `offset = log(exposure)`), and 1
 #' per row for any other fit. The fit's weights are not exposure. The
 #' response is taken as each row's total (a claim count or amount), and
-#' `predicted` is the expected total, offset included.
+#' `predicted` is the expected total, offset included. For a binomial
+#' response `cbind(successes, failures)` that total is the successes and
+#' `predicted` the trials times the predicted probability; pass
+#' `exposure = successes + failures` for rates per trial.
 #'
 #' @param fit an [act_fit()] object.
 #' @param data data frame scored with [predict.act_fit()]; the response and
-#'   offset are taken from the fit's call.
+#'   offset are taken from the fit's call and evaluated in `data`, and an
+#'   offset that does not give one number per row is refused, never recycled.
 #' @param g number of groups (>= 2, <= nrow(data)).
 #' @param exposure optional exposure per row, evaluated in `data` like
 #'   [act_fit()]'s `offset`: finite, non-negative, with a positive total.
@@ -160,16 +196,29 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
       g < 2 || g > n) abort_data("g must be one integer in 2..nrow(data)")
   g <- as.integer(g)
   h <- act_holdout(fit, data, act_exposure_arg(substitute(exposure), data, parent.frame()))
-  y <- h$y; e <- h$exposure
-  o <- order(h$rate, decreasing = TRUE)
-  grp <- integer(n)
-  grp[o] <- ceiling(seq_len(n) * g / n)
+  # Rows ranked by rate, largest first; ties are broken by the summed values,
+  # so rows still tied are interchangeable and no sum below depends on the
+  # data's row order (§9, #81).
+  o <- order(h$rate, h$exposure, h$y, h$expected, decreasing = TRUE)
+  rate <- h$rate[o]; y <- h$y[o]; e <- h$exposure[o]; expected <- h$expected[o]
+  # Row i of n falls in group ceiling(i g / n), and a block of tied rates goes
+  # wholly to the group of its middle row, so a group can be empty (#81).
+  start <- which(c(TRUE, rate[-1L] != rate[-n]))
+  end <- c(start[-1L] - 1L, n)
+  mid <- ceiling((start + end) / 2)
+  grp <- rep(ceiling(mid * g / n), end - start + 1L)
+  by_group <- function(v) {
+    s <- numeric(g)
+    r <- rowsum(v, grp)
+    s[as.integer(rownames(r))] <- r[, 1L]
+    s
+  }
   overall <- sum(y) / sum(e)
   lift <- data.frame(group = seq_len(g),
                      n = as.integer(tabulate(grp, nbins = g)),
-                     exposure = as.numeric(rowsum(e, grp)),
-                     observed = as.numeric(rowsum(y, grp)),
-                     predicted = as.numeric(rowsum(h$expected, grp)))
+                     exposure = by_group(e),
+                     observed = by_group(y),
+                     predicted = by_group(expected))
   lift$lift <- ifelse(lift$exposure > 0, (lift$observed / lift$exposure) / overall,
                       NA_real_)
   # double lift: group x level of the first factor term
@@ -179,7 +228,8 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
   }
   double_lift <- NULL
   if (!is.null(fterm)) {
-    f <- act_term_factor(fit$terms[[fterm]], data, act_call_env(fit), "a factor term")
+    f <- act_term_factor(fit$terms[[fterm]], data,
+                         act_formula_env(fit$formula, act_call_env(fit)), "a factor term")[o]
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))
@@ -218,11 +268,12 @@ act_gini <- function(fit, data, exposure = NULL) {
 # block ends' (exposure share, loss share) points.
 act_gini_of <- function(h) {
   if (!(sum(h$y) > 0)) abort_data("the observed losses must have a positive total")
-  o <- order(h$rate)
-  rate <- h$rate[o]
+  # Ties broken by the summed values, so no sum depends on the row order (#81).
+  o <- order(h$rate, h$exposure, h$y)
+  rate <- h$rate[o]; e <- h$exposure[o]; y <- h$y[o]
   blk <- cumsum(c(TRUE, diff(rate) != 0))
-  x <- c(0, cumsum(as.numeric(rowsum(h$exposure[o], blk)))) / sum(h$exposure)
-  l <- c(0, cumsum(as.numeric(rowsum(h$y[o], blk)))) / sum(h$y)
+  x <- c(0, cumsum(as.numeric(rowsum(e, blk)))) / sum(e)
+  l <- c(0, cumsum(as.numeric(rowsum(y, blk)))) / sum(y)
   m <- length(x)
   1 - sum((x[-1] - x[-m]) * (l[-1] + l[-m]))
 }
@@ -231,7 +282,8 @@ act_gini_of <- function(h) {
 #'
 #' Per level of every factor term the two fits share, the relativity under
 #' each model (from [act_relativities()]) and a status: `"unchanged"` when
-#' they agree, `"moved"` otherwise. Identical models report no change.
+#' they agree, `"moved"` otherwise. Identical models report no change. A
+#' shared term whose two tables have no level in common has no rows.
 #'
 #' @param old,new [act_fit()] objects.
 #' @param data data frame both are scored on for the Gini comparison.
@@ -255,6 +307,7 @@ act_compare <- function(old, new, data, exposure = NULL) {
     r1 <- act_relativities(old, v)
     r2 <- act_relativities(new, v)
     lv <- intersect(r1$level, r2$level)
+    if (!length(lv)) next # no level in common: the term has no rows (#84)
     o <- r1$relativity[match(lv, r1$level)]
     nw <- r2$relativity[match(lv, r2$level)]
     status <- ifelse(abs(nw - o) <= 1e-8 * pmax(1, abs(o)), "unchanged", "moved")
@@ -353,24 +406,104 @@ act_write_csv <- function(df, file) {
                         do.call(paste, c(cols, sep = ",")))), file, useBytes = TRUE)
 }
 
+# The file name of the table of term k, labelled label (#62, D45):
+# tariff_<k>_<label>.csv, with every byte of the label outside [A-Za-z0-9_.-]
+# replaced by "_" and the label cut to 32 bytes. k is unique per term and
+# ends at the first "_", so the names are unique even ignoring case, and
+# the bytes are taken as R holds them, so the name is the same in any
+# locale. The "tariff_" prefix keeps every stem off Windows' device names.
+act_tariff_file_rule <- paste(
+  "tariff_<k>_<label>.csv: k the term's position in the formula, label the term's",
+  "expression with every byte outside A-Za-z0-9_.- replaced by _ and cut to 32 bytes")
+act_tariff_file <- function(k, label) {
+  b <- charToRaw(label)
+  b[!b %in% charToRaw(paste0(paste(LETTERS, collapse = ""), paste(letters, collapse = ""),
+                             "0123456789_.-"))] <- charToRaw("_")
+  paste0("tariff_", sprintf("%d", as.integer(k)), "_",
+         rawToChar(b[seq_len(min(length(b), 32L))]), ".csv")
+}
+
+# What is at a tariff's path (#80, D46): "absent", "empty" (a directory with
+# no entries) or "tariff" (a previous export: a tariff.json that zuactglm
+# wrote, a base_rate.csv and tables named by D45's rule, nothing else, every
+# one a file). Anything else is refused.
+act_tariff_target <- function(path) {
+  if (!file.exists(path)) return("absent")
+  if (!dir.exists(path)) abort_data(sprintf("path %s exists and is not a directory", path))
+  entries <- list.files(path, all.files = TRUE, no.. = TRUE)
+  if (!length(entries)) return("empty")
+  json <- file.path(path, "tariff.json")
+  head <- charToRaw("{\"package\":\"zuactglm\"")
+  is_tariff <- all(c("tariff.json", "base_rate.csv") %in% entries) &&
+    all(entries %in% c("tariff.json", "base_rate.csv") |
+          grepl("^tariff_[0-9]+_[A-Za-z0-9_.-]+[.]csv$", entries)) &&
+    !any(dir.exists(file.path(path, entries))) &&
+    identical(readBin(json, "raw", length(head)), head)
+  if (!is_tariff)
+    abort_data(sprintf(paste("directory %s is not empty and not a tariff; act_tariff() replaces",
+                             "only a previous tariff, so give a new or empty directory"), path))
+  "tariff"
+}
+
+# Writes a tariff by write(dir) into a new directory beside path, then
+# renames it to path: a previous tariff or an empty directory there is moved
+# aside first and removed once the new one is in place, or put back if the
+# rename fails. A failure leaves path as it was and nothing beside it.
+act_tariff_replace <- function(path, write) {
+  target <- act_tariff_target(path)
+  full <- normalizePath(path, mustWork = FALSE)
+  parent <- dirname(full)
+  if (!dir.exists(parent) && !suppressWarnings(dir.create(parent, recursive = TRUE)))
+    abort_data(sprintf("cannot create directory %s", parent))
+  tmp <- tempfile(paste0(".", basename(full), ".new"), tmpdir = parent)
+  if (!suppressWarnings(dir.create(tmp)))
+    abort_data(sprintf("cannot create a directory in %s", parent))
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  tryCatch(write(tmp), error = function(e)
+    abort_data(sprintf("cannot write the tariff: %s", conditionMessage(e))))
+  old <- NULL
+  if (target != "absent") {
+    old <- tempfile(paste0(".", basename(full), ".old"), tmpdir = parent)
+    if (!suppressWarnings(file.rename(full, old)))
+      abort_data(sprintf("cannot replace %s", path))
+  }
+  if (!suppressWarnings(file.rename(tmp, full))) {
+    if (!is.null(old)) file.rename(old, full)
+    abort_data(sprintf("cannot move the tariff into %s", path))
+  }
+  if (!is.null(old)) unlink(old, recursive = TRUE)
+  invisible(target)
+}
+
 #' Export a tariff
 #'
 #' Writes one CSV table per factor term of the fit (variable, level, merged
 #' group, relativity, s.e. and refit interval — exactly what
 #' [act_relativities()] returns), a `base_rate.csv`, and one JSON document
-#' `tariff.json` that also records the package version, family, formula, λ,
-#' the kept training rows' count and total exposure (the sum of
+#' `tariff.json`. The table of the k-th term of the formula is
+#' `tariff_<k>_<label>.csv`, its label the term's expression with every byte
+#' outside `A-Za-z0-9_.-` replaced by `_` and cut to 32 bytes, so the names
+#' are distinct on a case-insensitive filesystem and valid on every one
+#' (`t_nominal(relevel(region, "west"))` as the fourth term writes
+#' `tariff_4_relevel_region___west__.csv`); `tariff.json` maps each term to
+#' its file in `files` and states the rule in `file_naming`. It also records
+#' the package version, family, formula, \eqn{\lambda}{lambda},
+#' whether the penalty was scaled (`scale`, see [act_fit()]), the kept
+#' training rows' count and total exposure (the sum of
 #' `exp(offset)` over them, so the row count when there is no offset), the
 #' base rate, the exported coefficients and a hash of the
 #' coefficient vector, and per term the levels that had no rows in the fit
 #' (`empty_levels`). Each table has a row for every level of the factor, an
 #' empty one priced as the level it joined (see [act_fit()]) and flagged in
-#' its `empty` column. The tables and base rate come from the unpenalised
+#' its `empty` column, also for the `fit` of an [act_refit()], whose
+#' collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
 #' refit on the selected structure (D5), so a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
 #' relativities. That holds for a log link and factor terms only: a fit with
 #' another link, or with a surviving [t_linear()], [t_spline()], [t_inter()]
-#' or [t_fixed()] term, is refused. Files are UTF-8 whatever the session's locale; a level name
+#' or [t_fixed()] term, is refused, and so is one whose numeric term has a
+#' missing-value indicator (`na = "level"`), even when the term's own
+#' coefficients are zero. Files are UTF-8 whatever the session's locale; a level name
 #' with a control character is refused, as no CSV reader keeps it intact.
 #' Numbers are written with 17 significant digits, which any correctly
 #' rounded reader turns back into the same doubles; R's own
@@ -378,8 +511,19 @@ act_write_csv <- function(df, file) {
 #' mantissa, and can be one unit in the last place off elsewhere (arm64
 #' macOS, builds without long double).
 #'
+#' The files are written into a new directory beside `path` and renamed into
+#' place, so `path` never holds a partial export or a mix of two: a write
+#' that fails is `zuactglm_error_data` and leaves `path` as it was. A
+#' previous tariff at `path` is moved aside, then removed once the new one
+#' is in place, so for that moment `path` does not exist.
+#'
 #' @param fit an [act_fit()] object.
-#' @param path directory to write into; created if missing.
+#' @param path directory to write the tariff to: one that does not exist
+#'   (it is created, with its parents), an empty one, or a previous tariff,
+#'   which is replaced whole. A directory holding anything else (a file that
+#'   is not one of a tariff's: a `tariff.json` that zuactglm wrote, a
+#'   `base_rate.csv` and tables named by the rule above) is refused with
+#'   `zuactglm_error_data` and left as it is.
 #' @return Invisibly, a list with the written `files` and the JSON `document`.
 #' @export
 act_tariff <- function(fit, path) {
@@ -394,10 +538,16 @@ act_tariff <- function(fit, path) {
   for (i in seq_along(fit$terms)) {
     tm <- fit$terms[[i]]
     if (tm$kind %in% c("nominal", "fused")) next
-    nms <- act_term_coef_names(fit, i)
+    st <- fit$structure[[i]]
+    nms <- act_term_names(tm, st)
     if (tm$kind != "fixed" && length(nms) && all(abs(fit$coefficients[nms]) <= 1e-8)) next
-    abort_data(sprintf("a tariff has level tables only; the %s term %s has none",
-                       tm$kind, act_term_var(fit, i)))
+    # A numeric term whose own coefficients are zero still prices its
+    # missing values through its indicator, which has no table (#58).
+    what <- if (tm$kind %in% c("linear", "spline") && identical(st$na, "level") &&
+                all(abs(fit$coefficients[nms[-1L]]) <= 1e-8))
+      sprintf("the missing-value indicator of %s", act_term_var(fit, i))
+    else sprintf("the %s term %s", tm$kind, act_term_var(fit, i))
+    abort_data(sprintf("a tariff has level tables only; %s has none", what))
   }
   rf <- act_refit(fit)
   base_rate <- fit$family$linkinv(rf$coefficients[["(Intercept)"]])
@@ -408,23 +558,16 @@ act_tariff <- function(fit, path) {
   for (v in names(tables))
     if (any(grepl("[\001-\037\177]", tables[[v]]$level, useBytes = TRUE)))
       abort_data(sprintf("a level of %s contains a control character", v))
-  if (!dir.exists(path) && !dir.create(path, recursive = TRUE))
-    abort_data(sprintf("cannot create directory %s", path))
-  files <- character(0)
-  for (v in names(tables)) {
-    f <- file.path(path, paste0("tariff_", v, ".csv"))
-    act_write_csv(tables[[v]], f)
-    files <- c(files, f)
-  }
-  fb <- file.path(path, "base_rate.csv")
-  act_write_csv(data.frame(base_rate = base_rate), fb)
-  files <- c(files, fb)
+  # File names from the term's position and its label made portable, not
+  # the label itself (#62, D45).
+  table_files <- vapply(factor_idx, function(i) act_tariff_file(i, act_term_var(fit, i)), "")
   doc <- list(
     package = "zuactglm",
     version = as.character(utils::packageVersion("zuactglm")),
     family = fit$family$family,
     formula = paste(deparse(fit$formula), collapse = " "),
     lambda = fit$lambda,
+    scale = !isFALSE(fit$scale), # a fit saved before fit$scale was scaled
     nrow = fit$nobs,
     exposure = fit$exposure_sum,
     base_rate = base_rate,
@@ -432,10 +575,22 @@ act_tariff <- function(fit, path) {
     coefficient_hash_algorithm = "FNV-1a-64 over the little-endian IEEE-754 doubles of the coefficients, in order",
     coefficients = as.list(rf$coefficients),
     empty_levels = lapply(tables, function(t) as.list(t$level[t$empty])),
+    file_naming = act_tariff_file_rule,
+    files = lapply(seq_along(factor_idx), function(j)
+      list(term = factor_idx[j], variable = names(tables)[j], file = table_files[j])),
     tables = tables
   )
-  fj <- file.path(path, "tariff.json")
-  writeLines(act_json_serialize(doc), fj, useBytes = TRUE) # UTF-8 bytes
-  files <- c(files, fj)
+  # The whole tariff is written into a new directory beside path and renamed
+  # into place, so path never holds a mix of two exports or a partial one;
+  # a previous tariff there is replaced whole, anything else refused (#80,
+  # D46).
+  names_out <- c(table_files, "base_rate.csv", "tariff.json")
+  act_tariff_replace(path, function(dir) {
+    for (j in seq_along(tables)) act_write_csv(tables[[j]], file.path(dir, table_files[j]))
+    act_write_csv(data.frame(base_rate = base_rate), file.path(dir, "base_rate.csv"))
+    writeLines(act_json_serialize(doc), file.path(dir, "tariff.json"),
+               useBytes = TRUE) # UTF-8 bytes
+  })
+  files <- file.path(path, names_out)
   invisible(list(files = files, document = doc))
 }

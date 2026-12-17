@@ -59,7 +59,7 @@ test_that("fused groups and flags are aligned by level with a mid-order base (#2
   # free groups: exp() of glm() on the collapsed factor, with genuine intervals
   d$grp <- factor(g$group[match(as.character(d$f), g$level)])
   d$grp <- stats::relevel(d$grp, ref = "2")
-  ref <- glm(y ~ grp, family = poisson(), offset = log(exposure), data = d)
+  ref <- glm_tight(y ~ grp, family = poisson(), offset = log(exposure), data = d)
   for (lv in c("a", "d", "e")) {
     k <- g$group[g$level == lv]
     expect_equal(rel$relativity[rel$level == lv],
@@ -86,7 +86,7 @@ test_that("a nominal level the lasso sets to zero is merged with the base (#25)"
   d$a2 <- d$a
   d$a2[d$a2 == "d"] <- "a"
   d$a2 <- droplevels(d$a2)
-  ref <- glm(y ~ a2, family = poisson(), offset = log(exposure), data = d)
+  ref <- glm_tight(y ~ a2, family = poisson(), offset = log(exposure), data = d)
   for (lv in c("b", "c"))
     expect_equal(rel$relativity[rel$level == lv],
                  exp(unname(coef(ref)[paste0("a2", lv)])), tolerance = 1e-8)
@@ -112,6 +112,7 @@ test_that("only interval = \"refit\" is accepted in v0.1.0 (D15)", {
 })
 
 test_that("non-factor terms and unknown terms are refused", {
+  withr::local_seed(114)
   d <- pricing_fixture()
   d$x <- rnorm(nrow(d))
   fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
@@ -134,4 +135,52 @@ test_that("predict(type = \"relativity\") is the response over the base rate", {
   prod_rel <- rel_a$relativity[match(as.character(d$a), rel_a$level)] *
     rel_b$relativity[match(as.character(d$b), rel_b$level)]
   expect_equal(predict(fit, d, type = "relativity"), prod_rel, tolerance = 1e-12)
+})
+
+test_that("a term longer than one deparse line is named whole everywhere (#76)", {
+  withr::local_seed(26)
+  n <- 2000L
+  d <- data.frame(age = runif(n, 18, 90), a = factor(sample(c("p", "q"), n, TRUE)))
+  d$y <- rpois(n, exp(-1 + 0.01 * d$age + 0.3 * (d$a == "q")))
+  form <- y ~ t_fused(cut(age, breaks = c(17, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90))) +
+    t_nominal(a)
+  label <- "cut(age, breaks = c(17, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90))"
+  expect_gt(length(deparse(form[[3]][[2]][[2]])), 1L) # longer than one deparse line
+  fit <- act_fit(form, family = poisson(), data = d, lambda = 2)
+  expect_true(all(startsWith(names(coef(fit))[2:11], paste0(label, " "))))
+  expect_length(predict(fit, d), n)
+  g <- act_groups(fit)[[1]]
+  expect_identical(unique(g$term), label)
+  expect_gt(length(unique(g$group)), 1L)
+  rf <- act_refit(fit)
+  d$band <- factor(g$group[match(as.character(cut(d$age, c(17, 25, 30, 35, 40, 45, 50, 55, 60,
+                                                         70, 80, 90))), g$level)])
+  gm <- glm_tight(y ~ band + a, family = poisson(), data = d)
+  expect_equal(unname(predict(rf$fit, d)), unname(gm$linear.predictors), tolerance = 1e-8)
+  rel <- act_relativities(fit, label)
+  expect_identical(unique(rel$variable), label)
+  expect_equal(rel$relativity, unname(exp(predict(rf$fit, data.frame(
+    age = c(20, 27, 32, 37, 42, 47, 52, 57, 65, 75, 85), a = "p")) -
+      rf$coefficients[["(Intercept)"]])), tolerance = 1e-12)
+  out <- withr::local_tempdir()
+  act_tariff(fit, out)
+  # The table is named by the term's position and its label made portable
+  # and cut to 32 bytes (#62, D45).
+  expect_true(file.exists(file.path(out, "tariff_1_cut_age__breaks___c_17__25__30__.csv")))
+})
+
+test_that("act_relativities() reaches a factor term behind an interaction of its variable (#76)", {
+  withr::local_seed(26)
+  n <- 2000L
+  d <- data.frame(a = factor(sample(c("p", "q"), n, TRUE)),
+                  b = factor(sample(c("r", "s"), n, TRUE)))
+  d$y <- rpois(n, exp(-1 + 0.4 * (d$a == "q") + 0.2 * (d$b == "s")))
+  fit <- act_fit(y ~ t_inter(a, b) + t_nominal(a, penalty = "lasso") + t_nominal(b),
+                 family = poisson(), data = d, lambda = 1e-3)
+  rel <- act_relativities(fit, "a")
+  expect_identical(rel, act_relativities(fit, 2L))
+  expect_identical(rel$level, c("p", "q"))
+  cmp <- act_compare(fit, fit, d)
+  expect_setequal(unique(cmp$changes$variable), c("a", "b"))
+  expect_true(all(cmp$changes$status == "unchanged"))
 })

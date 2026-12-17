@@ -9,8 +9,10 @@ act_relativities(fit, term, interval = "refit")
 \arguments{
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
-\item{term}{name (as deparsed in the formula) or index of a \code{\link[=t_nominal]{t_nominal()}}
-or \code{\link[=t_fused]{t_fused()}} term of the fit.}
+\item{term}{name or index of a \code{\link[=t_nominal]{t_nominal()}} or \code{\link[=t_fused]{t_fused()}} term of the
+fit. The name is the term's expression as one line of text (as in the
+coefficient names), matched among the fit's nominal and fused terms
+only, so an interaction of the same variable does not hide it.}
 
 \item{interval}{\code{"refit"} only, in v0.1.0 (D15).}
 }
@@ -30,4 +32,9 @@ base carry \code{merged_with_base = TRUE} and \code{NA} intervals — a flag, no
 zero-width interval. A level with no rows in the fit has \code{empty = TRUE}
 and the relativity of the level it joined (see \code{\link[=act_fit]{act_fit()}}): an empty
 nominal level is merged with the base.
+}
+\details{
+The \code{fit} of an \code{\link[=act_refit]{act_refit()}} estimates its collapsed terms on groups;
+its table still has a row per raw level, with the fit's base and empty
+levels, so it is the table of the fit it was refitted from.
 }

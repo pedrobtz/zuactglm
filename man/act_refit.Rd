@@ -10,25 +10,49 @@ act_refit(fit, data = NULL)
 \item{fit}{an \code{act_fit} object with \code{lambda > 0}.}
 
 \item{data}{optional data frame; defaults to the fit's training data (the
-data frame, or the batch source, the fit was called with).}
+data frame, or the batch source, the fit was called with). The fit's
+offset and weights are evaluated in it and must give one number per
+row, as in \code{\link[=act_fit]{act_fit()}}.}
 }
 \value{
-An \code{act_refit} object: \code{coefficients}, \code{se}, \code{vcov}, the underlying
-\code{fit}, and the \code{groups} the structure was fixed from.
+An \code{act_refit} object: \code{coefficients}, \code{se}, \code{vcov} (named by the
+coefficients), the \code{dispersion}, \code{at_bound} (one flag per coefficient),
+the underlying \code{fit}, and the \code{groups} the structure was fixed from.
 }
 \description{
 Fixes the structure of a penalised fit — levels merged by the lasso or
 tied by a constraint are collapsed, nominal levels the lasso set to zero
 are merged with the base, terms whose coefficients are all zero are
-dropped — and refits without penalty, so the published relativities are
+dropped, and a numeric term whose own coefficients are zero but whose
+missing-value indicator (\code{na = "level"}) is not keeps the indicator alone
+— and refits without penalty, so the published relativities are
 unshrunk maximum-likelihood estimates on the chosen grouping (D5).
-Standard errors are Wald from the refit's Hessian (Pearson dispersion for
-gaussian, gamma and Tweedie).
 }
 \details{
+Standard errors are Wald, from the refit's Hessian, as
+\code{\link[stats:summary.glm]{stats::summary.glm()}} gives them: the dispersion is 1 for \code{\link[=poisson]{poisson()}}
+and \code{\link[=binomial]{binomial()}}, and Pearson's statistic over n - k degrees of freedom
+for every other family (the quasi families, gaussian, gamma, inverse
+Gaussian and Tweedie). A monotone \code{\link[=t_spline]{t_spline()}} keeps its bound in the
+refit, and so does a monotone \code{\link[=t_fused]{t_fused()}} term, refitted as a fused term
+on its groups in level order, so its published relativities keep the
+declared order; a step the bound holds at zero, or a signed \code{\link[=t_linear]{t_linear()}}
+coefficient held at its bound, is a constraint that binds, part of the
+selected structure (§6.5). It is held fixed in the covariance and not
+counted in k, so the standard errors are those of \code{glm()} with the tied
+basis columns merged, and \code{at_bound} flags the coefficient.
+
+The refit runs under the fit's own limits: its \code{max_coef}, iteration
+limits and tolerances, thread count and batch size.
+
 The refit's collapsed terms map each raw level to its group, so
 \code{predict()} on the refit's \code{fit} scores raw data. For a streamed fit the
 batch source is called again and read through the same path as the fit
 (D6); a source that cannot be read again, or that no longer gives the
-fit's kept rows, is refused with \code{zuactglm_error_data}.
+fit's kept rows, is refused with \code{zuactglm_error_data}. The fit keeps a
+fingerprint (a 64-bit hash) of its kept rows' encoded terms, response,
+weights and offset, and the training data re-read must match it: data
+that kept its row count but changed a value the model reads, or a stream
+that yields the same rows in another order, is refused too. Columns the
+model does not read may change.
 }

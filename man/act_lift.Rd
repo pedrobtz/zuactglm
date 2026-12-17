@@ -10,7 +10,8 @@ act_lift(fit, data, g = 10L, exposure = NULL)
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
 \item{data}{data frame scored with \code{\link[=predict.act_fit]{predict.act_fit()}}; the response and
-offset are taken from the fit's call.}
+offset are taken from the fit's call and evaluated in \code{data}, and an
+offset that does not give one number per row is refused, never recycled.}
 
 \item{g}{number of groups (>= 2, <= nrow(data)).}
 
@@ -24,7 +25,13 @@ matrix of cell lifts (\code{NA} where a cell has no exposure).
 }
 \description{
 Rows of \code{data} are sorted by predicted rate (\code{predict(type = "response")}, per unit of exposure), largest first, and split into \code{g}
-near-equal groups. The lift of a group is its observed claim rate,
+groups of near-equal row counts: row i of n falls in group
+\code{ceiling(i * g / n)}. Rows with the same predicted rate are never split,
+as in \code{\link[=act_gini]{act_gini()}}: a block of tied rows goes wholly to the group of its
+middle row, so the table does not depend on the order of the rows. Ties
+make the groups unequal, and a group with no rows (more groups than a
+factor-only model has distinct rates, say) has zero counts and an \code{NA}
+lift. The lift of a group is its observed claim rate,
 observed response over exposure, divided by the overall rate. The double
 lift crosses those groups with the levels of the first factor term of the
 fit.
@@ -34,5 +41,8 @@ Exposure is \code{exposure} when given. Otherwise it is \code{exp(offset)} for a
 log-link fit with an offset (the usual \code{offset = log(exposure)}), and 1
 per row for any other fit. The fit's weights are not exposure. The
 response is taken as each row's total (a claim count or amount), and
-\code{predicted} is the expected total, offset included.
+\code{predicted} is the expected total, offset included. For a binomial
+response \code{cbind(successes, failures)} that total is the successes and
+\code{predicted} the trials times the predicted probability; pass
+\code{exposure = successes + failures} for rates per trial.
 }

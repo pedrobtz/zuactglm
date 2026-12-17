@@ -1,17 +1,6 @@
 # The C kernels for Poisson and Gamma IRLS quantities (#39) against the
 # families' own R functions, to the bit.
 
-family_inputs <- function(n = 2600L) {
-  withr::local_seed(39)
-  eta <- c(-800, -40, 0, 30, rnorm(n - 4L, sd = 2))
-  list(
-    eta = eta,
-    y = c(0, 0, 1, 2, rpois(n - 4L, 1.3) * runif(n - 4L, 0.5, 2)),
-    wt = runif(n, 0.1, 3),
-    ok = rnorm(n, sd = 0.5)
-  )
-}
-
 test_that("C means, deviance and working values equal the R family functions (#39)", {
   x <- family_inputs()
   for (fam in list(poisson(), Gamma(link = "log"))) {

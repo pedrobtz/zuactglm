@@ -4,13 +4,14 @@ test_that("split coding with penalty off matches glm() on the factor", {
   d <- fused_fixture()
   f <- act_fit(y ~ t_fused(f) + t_linear(x), family = poisson(),
                offset = log(exposure), data = d)
-  g <- glm(y ~ f + x, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ f + x, family = poisson(), offset = log(exposure), data = d)
   expect_equal(f$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f, d)),
                unname(g$linear.predictors) - log(d$exposure), tolerance = 1e-8)
 })
 
 test_that("monotone fused: relativities are monotone, KKT holds, ties reported", {
+  withr::local_seed(13)
   d <- fused_fixture()
   # Noise-only factor: with a lasso the monotone fit ties adjacent levels.
   d$y <- rpois(nrow(d), 1.5)
@@ -33,6 +34,7 @@ test_that("monotone fused: relativities are monotone, KKT holds, ties reported",
 })
 
 test_that("lasso merges are shown apart from constraint ties", {
+  withr::local_seed(35)
   d <- fused_fixture()
   d$y <- rpois(nrow(d), 1.5) # no real level effect: large lambda fuses levels
   f <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure),
@@ -45,6 +47,7 @@ test_that("lasso merges are shown apart from constraint ties", {
 })
 
 test_that("decreasing monotone bounds the other way", {
+  withr::local_seed(47)
   d <- fused_fixture()
   d$y <- rpois(nrow(d), 1.5)
   f <- act_fit(y ~ t_fused(f, monotone = "decreasing"), family = poisson(),

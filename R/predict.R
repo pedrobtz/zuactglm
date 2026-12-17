@@ -4,7 +4,11 @@
 #' @param newdata data frame with the same variables as the fit. Factor
 #'   levels unseen in the fit are refused with `zuactglm_error_data`; a
 #'   declared level that had no rows in the fit is predicted as the level it
-#'   joined (see [act_fit()]).
+#'   joined (see [act_fit()]). A numeric term with `na = "level"` keeps the
+#'   fit's missing-value indicator whether or not `newdata` has a missing
+#'   value, and a missing value of a term whose fit had none is refused. A
+#'   column a term reads that `newdata` lacks is refused with
+#'   `zuactglm_error_data` naming the term; zero rows give `numeric(0)`.
 #' @param type `"link"` (default), `"response"` or `"relativity"`. The
 #'   relativity scale is the response prediction divided by the base rate
 #'   `linkinv(intercept)`, so a rate is the base rate times the product of the
@@ -18,12 +22,15 @@
 #' @return Numeric vector of predictions, one per row of `newdata`.
 #' @export
 predict.act_fit <- function(object, newdata, type = c("link", "response", "relativity"), ...) {
-  type <- match.arg(type)
+  type <- act_check_choice(type, c("link", "response", "relativity"), "type")
   if (!is.data.frame(newdata)) abort_data("newdata must be a data frame")
   n <- nrow(newdata)
-  enc <- act_encode(object$terms, object$structure, newdata, parent.frame(),
+  # The terms are evaluated in the formula's environment, as in the fit (#75).
+  enc <- act_encode(object$terms, object$structure, newdata,
+                    act_formula_env(object$formula, parent.frame()),
                     rep(0, n), rep(1, n))
-  if (enc$k != length(object$coefficients))
+  # The columns are the fit's by name, not only by count (#58).
+  if (!identical(act_coef_names(object$terms, enc$structure), names(object$coefficients)))
     abort_data("newdata does not match the fit's terms")
   eta <- act_eta(enc, object$coefficients, rep(0, n), include_fixed = TRUE)
   if (type == "link") return(eta)

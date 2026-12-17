@@ -8,6 +8,18 @@ static double soft_threshold(double x, double lambda)
     return 0;
 }
 
+/* The coordinate's minimiser before its bounds. With no curvature
+ * (denom = H_jj + ridge_j <= 0, an all-zero column of X'WX) the objective is
+ * flat in b_j, since c is then 0 too, and 0 is taken, so that the bounds
+ * give the projection of 0 onto [lo_j, hi_j] (#66). A non-finite c or
+ * denominator gives NaN, which ends the solve unconverged. */
+static double coordinate_min(double c, double lasso, double denom)
+{
+    if (!isfinite(c) || !isfinite(denom)) return NAN;
+    if (denom <= 0) return 0;
+    return soft_threshold(c, lasso) / denom;
+}
+
 /* KKT violation of coordinate j: the smooth gradient s = r_j + ridge_j b_j
  * must satisfy 0 in s + lasso_j * sign(b_j) + normal cone of [lo_j, hi_j]. */
 static double kkt_violation(double s, double lambda, double b, double lo, double hi)
@@ -47,30 +59,39 @@ double zag_cd(size_t k, const double *h, const double *g,
             const double *col = h + k * j;
             double hjj = col[j];
             double c = r[j] + hjj * beta[j]; /* g_j - sum_{i != j} H_ji beta_i */
-            double denom = hjj + ridge[j];
-            double b = soft_threshold(c, lasso[j]) / denom;
+            double b = coordinate_min(c, lasso[j], hjj + ridge[j]);
             if (b < lo[j]) b = lo[j];
             if (b > hi[j]) b = hi[j];
             double d = b - beta[j];
             if (d != 0) {
                 for (size_t i = 0; i < k; ++i) r[i] -= d * col[i];
                 beta[j] = b;
-                if (fabs(d) > delta) delta = fabs(d);
+                /* A NaN step is the largest, not one every test passes. */
+                if (!(fabs(d) <= delta)) delta = fabs(d);
             }
         }
         ++it;
+        /* A non-finite coefficient cannot be swept back: stop (#66). */
+        if (!isfinite(delta)) break;
         if (delta < tol) {
             done = 1;
             break;
         }
     }
+    /* Converged only at finite coefficients (#66). */
+    for (size_t j = 0; j < k; ++j)
+        if (!isfinite(beta[j])) done = 0;
     *sweeps = it;
     *converged = done;
     double kkt = 0;
     for (size_t j = 0; j < k; ++j) {
-        /* Smooth gradient is H beta - g = -r, plus the ridge term. */
-        double v = kkt_violation(-r[j] + ridge[j] * beta[j], lasso[j], beta[j], lo[j], hi[j]);
-        if (v > kkt) kkt = v;
+        /* Smooth gradient is H beta - g = -r, plus the ridge term. fmax()
+         * in kkt_violation() drops a NaN, so one is passed on here, and once
+         * the maximum is NaN it stays NaN (#66). */
+        double s = -r[j] + ridge[j] * beta[j];
+        double v = isnan(s) || isnan(beta[j])
+            ? NAN : kkt_violation(s, lasso[j], beta[j], lo[j], hi[j]);
+        if (isnan(v) || v > kkt) kkt = v;
     }
     return kkt;
 }

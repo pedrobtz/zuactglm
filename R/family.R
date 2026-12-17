@@ -2,7 +2,13 @@
 #'
 #' A Tweedie exponential dispersion model with fixed power `power` in
 #' (1, 2) and log link, as in `statmod::tweedie`. A `power` left `NULL` is
-#' estimated by profile likelihood over a grid on (1, 2) (D9).
+#' estimated by profile likelihood over a grid on (1, 2) (D9): at each
+#' power the log-likelihood of the fit's kept rows under the Tweedie
+#' density, the compound Poisson-gamma distribution with the fitted means,
+#' with the dispersion \eqn{\phi}{phi} estimated by Pearson's statistic (a row of prior
+#' weight w has \eqn{\phi / w}{phi / w}). The fit stores the grid, these log-likelihoods and
+#' the chosen power in `fit$tweedie`; a grid with no finite log-likelihood
+#' is refused with `zuactglm_error_data`.
 #'
 #' @param power Tweedie power p in (1, 2), or `NULL` to estimate it.
 #' @return A family object in `stats::family` shape.
@@ -33,10 +39,25 @@ act_tweedie <- function(power = NULL) {
                      y * mu^(1 - p) / (1 - p) + mu^(2 - p) / (2 - p)))
     },
     initialize = quote({
-      # 1 < p < 2 has a point mass at zero; positive y start at y.
+      # The response is a non-negative amount (#83). 1 < p < 2 has a point
+      # mass at zero; positive y start at y.
+      if (any(y < 0)) stop("negative values not allowed for the 'Tweedie' family")
       mustart <- ifelse(y > 0, y, 0.1)
     })
   ), class = "family")
+}
+
+# Whether the link is canonical, up to an affine map of the natural
+# parameter: then d mu / d eta is proportional to the variance function, the
+# IRLS weights are the observed information and IRLS is Newton's method,
+# which converges quadratically (D47, #123). Tested at three means that every
+# supported family and link accepts.
+act_canonical_link <- function(family) {
+  mu <- c(0.2, 0.5, 0.7)
+  r <- tryCatch(family$mu.eta(family$linkfun(mu)) / family$variance(mu),
+                error = function(e) NA_real_)
+  length(r) == 3L && all(is.finite(r)) && r[1L] != 0 &&
+    all(abs(r - r[1L]) <= 1e-10 * abs(r[1L]))
 }
 
 # Accept a stats family object, requiring a link we implement.

@@ -1,5 +1,5 @@
 test_that("the inner solver equals the brute-force oracle on small problems", {
-  set.seed(2026)
+  withr::local_seed(2026)
   cases <- list(
     # plain lasso
     list(g = c(3, -4, 1, 0.5, -2, 1.5), la = c(1, 1, 0.5, 0.2, 0, 1),
@@ -43,7 +43,7 @@ test_that("penalty = \"none\" and lambda = 0 reproduce the glm() coefficients", 
                 offset = log(exposure), data = d, lambda = 0)
   f1 <- act_fit(y ~ t_nominal(a, penalty = "none") + t_linear(x, penalty = "none"),
                 family = poisson(), offset = log(exposure), data = d, lambda = 3)
-  g <- glm(y ~ a + x, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ a + x, family = poisson(), offset = log(exposure), data = d)
   expect_equal(f0$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(f1$deviance, g$deviance, tolerance = 1e-8)
   expect_equal(unname(predict(f1, d)), unname(g$linear.predictors - log(d$exposure)),

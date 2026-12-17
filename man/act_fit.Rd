@@ -12,7 +12,7 @@ act_fit(
   weights = NULL,
   max_coef = 4000,
   lambda = 0,
-  maxit = 50,
+  maxit = 100,
   tol = 1e-12,
   inner_maxit = 100000L,
   inner_tol = 1e-12,
@@ -22,74 +22,137 @@ act_fit(
   k = 10L,
   rule = c("min", "1se"),
   start = NULL,
-  threads = NULL
+  threads = NULL,
+  scale = TRUE
 )
 }
 \arguments{
 \item{formula}{terms of \verb{t_*()} constructors, e.g.
-\code{y ~ t_linear(x) + t_nominal(f)}.}
+\code{y ~ t_linear(x) + t_nominal(f)}. The terms, their arguments and the
+response are evaluated in \code{data}, then in the formula's environment, as
+\code{\link[stats:glm]{stats::glm()}} evaluates them; \code{offset}, \code{weights} and \code{group} in
+\code{data}, then in the caller's frame. \code{\link[=predict]{predict()}} and \code{\link[=act_refit]{act_refit()}} use the
+same environments.}
 
 \item{family}{a \code{stats} family (\code{poisson()}, \code{gaussian()}, \code{binomial()},
 \code{Gamma()}) or \code{\link[=act_tweedie]{act_tweedie()}}. A Tweedie power of \code{NULL} is chosen by
 profile likelihood over a grid on (1, 2) (D9).}
 
-\item{data}{data frame the terms and offset are evaluated in, or a
+\item{data}{data frame the terms and offset are evaluated in (a matrix is
+refused: convert it with \code{\link[=as.data.frame]{as.data.frame()}}), or a
 function returning a list of batches (data frames, or arrow record
 batches when zuarrow is installed). \code{\link[=act_refit]{act_refit()}}, \code{\link[=act_relativities]{act_relativities()}}
 and \code{\link[=act_tariff]{act_tariff()}} call the function again, so it must yield the same
-rows each time.}
+rows each time. A factor column may carry only the levels its batch
+holds: the fit takes the level order consistent with every batch's.
+For an ordered factor that order must be fixed by the batches, or the
+fit is refused with \code{zuactglm_error_data}, so a batch should declare
+every level when no other batch orders them. Batches must have the
+same columns; a batch with others, or a source that fails, is refused
+with \code{zuactglm_error_data}.}
 
 \item{offset}{offset on the link scale, e.g. \code{log(exposure)}.}
 
-\item{weights}{prior weights. Rows with zero weight or a non-finite offset
-are dropped and counted in the fit.}
+\item{weights}{prior weights, finite and non-negative: a negative or
+non-finite weight is refused with \code{zuactglm_error_data}, as
+\code{\link[stats:glm]{stats::glm()}} refuses it. Rows with zero weight or a non-finite offset
+are dropped and counted in the fit. For a binomial response
+\code{cbind(successes, failures)} the trials multiply the prior weights, as
+in \code{\link[stats:glm]{stats::glm()}}, so a row with no trials is dropped too.}
 
-\item{max_coef}{maximum number of coefficients, counted after empty
-levels are removed, refused with \code{zuactglm_error_size} before any
-allocation.}
+\item{max_coef}{maximum number of coefficients, a whole number >= 1,
+counted after empty levels are removed; a larger model is refused with
+\code{zuactglm_error_size} before any allocation.}
 
-\item{lambda}{penalty level; 0 (default) is the unpenalised fit,
-\code{"path"} fits the whole λ path, \code{"cv"} selects λ by grouped
-cross-validation (needs \code{group}).}
+\item{lambda}{penalty level, one finite number >= 0; 0 (default) is the
+unpenalised fit, \code{"path"} fits the whole \eqn{\lambda}{lambda} path, \code{"cv"} selects \eqn{\lambda}{lambda} by
+grouped cross-validation (needs \code{group}). The path starts at \eqn{\lambda_{max}}{lambda_max}, the
+smallest \eqn{\lambda}{lambda} at which every lasso coefficient is zero: the largest
+gradient over the lasso coordinates, each divided by its multiplier
+(see \code{scale}), at the fit with those coordinates at zero and every
+other term fitted, an unpenalised term (or one of weight 0) freely, as
+\code{glmnet} fits its \code{penalty.factor = 0} columns, and a ridge term (a
+\code{\link[=t_spline]{t_spline()}} by default) under its ridge at \eqn{\lambda_{max}}{lambda_max} itself, which a short
+search finds. A search that does not end is \code{zuactglm_error_converge}.}
 
-\item{maxit}{maximum IRLS iterations; non-convergence is
-\code{zuactglm_error_converge}.}
+\item{maxit}{maximum IRLS iterations, a whole number >= 1;
+non-convergence is \code{zuactglm_error_converge}.}
 
-\item{tol}{relative deviance change for convergence.}
+\item{tol}{convergence tolerance, a number > 0. IRLS has converged when
+the penalised deviance changes by less than \code{tol} relative, as
+\code{glm.fit()} tests its \code{epsilon}. Under a non-canonical link (Gamma,
+inverse Gaussian or \code{\link[=act_tweedie]{act_tweedie()}} with the log link, for example),
+where IRLS converges linearly, the step must also move no coefficient
+by more than \code{1e-4 * sqrt(tol)} times its size plus the smaller of 1
+and the coefficient that moves the linear predictor by one (in
+IRLS-weighted root mean square), plus \code{inner_tol}: the deviance test
+alone stops such a fit about 1e-7 from the optimum. Under a canonical link IRLS is Newton's method and the
+deviance test is enough. The default puts unpenalised coefficients
+within 1e-8 relative of the maximum-likelihood ones for every family,
+closer than \code{glm()} at its own default \code{epsilon = 1e-8}.}
 
-\item{inner_maxit}{maximum coordinate-descent sweeps per inner step; a
-step that has not met \code{inner_tol} by then is \code{zuactglm_error_converge}.
+\item{inner_maxit}{maximum coordinate-descent sweeps per inner step, a
+whole number >= 1; a step that has not met \code{inner_tol} by then is
+\code{zuactglm_error_converge}.
 The limit guards against a stalled solve rather than setting the
 precision: correlated fused steps and spline columns need thousands of
 sweeps, each costing O(K^2) for K coefficients.}
 
-\item{inner_tol}{coordinate-descent step tolerance: an inner step has
-converged when no coefficient moves by more than this in a sweep.}
+\item{inner_tol}{coordinate-descent step tolerance, a number > 0: an inner
+step has converged when no coefficient moves by more than this in a
+sweep.}
 
-\item{nlambda}{number of λ values on the path.}
+\item{nlambda}{number of \eqn{\lambda}{lambda} values on the path, a whole number >= 1.}
 
-\item{lambda.min.ratio}{smallest λ as a fraction of λ_max on the path.}
+\item{lambda.min.ratio}{smallest \eqn{\lambda}{lambda} as a fraction of \eqn{\lambda_{max}}{lambda_max} on the path, in
+(0, 1).}
 
 \item{group}{group key for \code{lambda = "cv"}; all rows of a group land in
 one fold (\code{\link[=act_folds]{act_folds()}}).}
 
-\item{k}{number of folds for \code{lambda = "cv"}.}
+\item{k}{number of folds for \code{lambda = "cv"}, a whole number >= 2. Every
+fold must hold kept rows: a group key with too few groups for \code{k} folds,
+which leaves a fold empty, is refused with \code{zuactglm_error_data}.}
 
-\item{rule}{\code{"min"} (default) picks the λ with minimum out-of-fold
+\item{rule}{\code{"min"} (default) picks the \eqn{\lambda}{lambda} with minimum out-of-fold
 deviance, \code{"1se"} the largest within one standard error.}
 
-\item{start}{optional starting coefficient vector (warm start).}
+\item{start}{optional starting coefficient vector (warm start), finite,
+one value per coefficient.}
 
 \item{threads}{worker threads for the C accumulation (D14); defaults to
 the option \code{zuactglm.threads}, else the OpenMP maximum capped by
 \code{OMP_THREAD_LIMIT}, \verb{_R_CHECK_LIMIT_CORES_} and forked children. Results
 are bit-identical at any thread count.}
+
+\item{scale}{\code{TRUE} (default) or \code{FALSE}; anything else is refused with
+\code{zuactglm_error_data}. With \code{TRUE} a penalty acts on the standardised
+coefficient \eqn{u \beta}{u beta}, so that one \eqn{\lambda}{lambda} means the same on every term: the lasso
+multiplier is \code{lambda * weight * u} and a ridge's \code{lambda * weight * u^2}.
+u is a linear column's sd under the intercept-only fit's IRLS weights;
+\code{sqrt(p * (1 - p))} for a nominal level or interaction cell holding the
+share p of those weights; \code{sqrt(p1 + p2)} for a fused step between
+levels with shares p1 and p2; and, for a spline, one scale for the term,
+the root mean of its basis columns' variances, its ridge being
+\code{lambda * weight * u^2} times the squared second differences of its
+coefficients. \code{FALSE} sets every u to 1, the multipliers then being
+\code{lambda * weight}, as \code{glmnet}'s \code{standardize = FALSE}. Either way the
+u are computed once on the whole data, held fixed across
+cross-validation folds, and stored in \code{scale_weights}.}
 }
 \value{
 An \code{act_fit} object; with \code{lambda = "path"} or \code{"cv"} it carries
-the path and CV results (see \code{\link[=act_path]{act_path()}}). Its \code{empty_levels} lists,
+the path and CV results (see \code{\link[=act_path]{act_path()}}). Its \code{deviance} is the model's
+deviance at the fit's coefficients, as \code{\link[stats:glm]{stats::glm()}} reports it, and
+\code{objective} the penalised objective the fit minimises, the deviance plus
+twice the penalty (the deviance itself when nothing is penalised). Its
+\code{empty_levels} lists,
 per factor term, the declared levels (interaction cells) that had no
-rows, and \code{dropped} counts the rows dropped.
+rows, and per numeric term with missing values \code{(missing)} when no kept
+row had one; \code{dropped} counts the rows dropped. \code{scale} and
+\code{scale_weights} record the penalty's scaling, and \code{lasso} and \code{ridge}
+the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
+fused term).
 }
 \description{
 IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},
@@ -119,8 +182,39 @@ adjacent levels (D28): it joins the base, never a neighbouring band, when
 its step is zero, when it has no kept rows, or in a cross-validation fold
 whose training rows have no missing value.
 
+A numeric term with \code{na = "level"} follows the same rule: when every row
+with a missing value is dropped, it has no indicator column, and a missing
+value is priced with the term at 0 (a spline at its lower boundary knot,
+a linear term at 0), relativity 1 for the term; \code{empty_levels} lists
+\code{(missing)} for it. A cross-validation fold whose training rows have no
+missing value holds the indicator at 0.
+
+The response must be finite and in the family's domain, checked as
+\code{\link[stats:glm]{stats::glm()}} checks it, by the family's own \code{initialize}: a negative
+count for \code{\link[=poisson]{poisson()}}, an amount of zero or less for \code{\link[=Gamma]{Gamma()}} or
+\code{\link[=inverse.gaussian]{inverse.gaussian()}}, a proportion outside [0, 1] for \code{\link[=binomial]{binomial()}},
+a negative amount for \code{\link[=act_tweedie]{act_tweedie()}}, or a response a family cannot
+start from, is refused with \code{zuactglm_error_data}. A two-column response
+\code{cbind(successes, failures)} needs a binomial family and finite,
+non-negative counts.
+
+Each control is checked before the data is read: a value of the wrong
+type or length, \code{NA}, or outside its range (a count above
+\code{.Machine$integer.max} included) is refused with \code{zuactglm_error_data}.
+Counts written as doubles, \code{maxit = 50}, are taken as integers. The
+option \code{zuactglm.batch_size} (rows per accumulation batch, 4096 by
+default) is a whole number >= 1 too.
+
 Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
 IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step
 (\code{inner_maxit}), and the line search when no step lowers the penalised
-deviance.
+deviance. A step to a non-finite deviance, or to means outside the
+family's domain (a negative Poisson mean under the identity link, a
+probability above 1 under a log link), is halved, as \code{\link[stats:glm]{stats::glm()}}
+halves it; a fit whose steps never return to the domain, or that reaches
+a non-finite coefficient, is \code{zuactglm_error_converge} too. A
+\code{\link[=t_linear]{t_linear()}} term that is zero on every kept row, or a \code{\link[=t_spline]{t_spline()}}
+basis column whose span holds no value, has nothing to estimate it from
+and is refused with \code{zuactglm_error_data}; in a cross-validation fold
+whose training rows have such a linear column, it is held at 0.
 }

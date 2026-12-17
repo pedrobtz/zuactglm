@@ -20,7 +20,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# The comparisons against statmod, glmnet, smurf and freMTPL2 run here, one
+# The comparisons against statmod, mgcv, glmnet, smurf and freMTPL2 run here, one
 # script per file under tools/compare/, outside the package's tests. The §8
 # benchmarks under tools/bench/ run only when dispatched with `bench`.
 # freMTPL2 is downloaded at the pinned CASdatasets commit (D17) and cached by

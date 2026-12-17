@@ -243,5 +243,47 @@ int zag_ctest_cd(void)
         CHECK(fabs(kkt - 0.15) <= 1e-15);
         CHECK(fabs(kkt - kkt_oracle(diag, gs[side], la, ri, lo, hi, b)) <= 1e-15);
     }
+
+    /* A zero diagonal (#66): the coordinate of an all-zero column of X'WX
+     * has no curvature and a zero gradient, so its objective is flat. It
+     * takes the projection of 0 onto its bounds, also when they pin it
+     * (lo = hi = 0) or exclude 0, with and without a lasso weight, and the
+     * other coordinates their own minimisers, g_j / H_jj. It used to be 0 / 0,
+     * NaN, reported as converged with a residual of 0. */
+    const double hz[K * K] = {2, 0, 0, 0, 0, 0, 0, 0, 4};
+    const double gz[K] = {1, 0, -3};
+    const double zlo[4] = {-inf, 0, 0.5, -2}, zhi[4] = {inf, 0, 2, -0.5};
+    const double zat[4] = {0, 0, 0.5, -0.5};
+    for (size_t c = 0; c < 4; ++c)
+        for (size_t pen = 0; pen < 2; ++pen) {
+            const double zla[K] = {0, pen ? 0.5 : 0, 0}, zri[K] = {0, 0, 0};
+            const double l3[K] = {-inf, zlo[c], -inf}, h3[K] = {inf, zhi[c], inf};
+            double b[K] = {0, 0, 0}, r[K];
+            size_t sweeps;
+            int converged;
+            double kkt = zag_cd(K, hz, gz, zla, zri, l3, h3, b, r, 100, 1e-14, &sweeps, &converged);
+            CHECK(converged == 1 && kkt == 0);
+            CHECK(b[0] == 0.5 && b[1] == zat[c] && b[2] == -0.75);
+            CHECK(kkt_oracle(hz, gz, zla, zri, l3, h3, b) == 0);
+        }
+
+    /* A NaN in the gradient or the Hessian, or a start that is not finite,
+     * gives a non-finite coefficient: never converged, and a NaN residual
+     * rather than the 0 that fmax() would make of it (#66). */
+    {
+        const double gn[K] = {1, NAN, -3}, hn[K * K] = {2, 0, 0, 0, NAN, 0, 0, 0, 4};
+        const double zla[K] = {0, 0, 0}, zri[K] = {0, 0, 0};
+        const double l3[K] = {-inf, -inf, -inf}, h3[K] = {inf, inf, inf};
+        const double *hs[3] = {diag, hn, diag}, *gs3[3] = {gn, gz, gz};
+        for (size_t c = 0; c < 3; ++c) {
+            double b[K] = {0, c == 2 ? INFINITY : 0, 0}, r[K];
+            size_t sweeps;
+            int converged;
+            double kkt = zag_cd(K, hs[c], gs3[c], zla, zri, l3, h3, b, r, 100, 1e-14,
+                                &sweeps, &converged);
+            CHECK(converged == 0 && isnan(kkt));
+            CHECK(sweeps == 1);
+        }
+    }
     return 0;
 }

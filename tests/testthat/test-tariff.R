@@ -5,7 +5,7 @@ test_that("CSV tables hold the 17-significant-digit text of each double (#12)", 
   dir <- tempfile("tariff")
   act_tariff(f$fit, dir)
   csvs <- list.files(dir, pattern = "\\.csv$", full.names = TRUE)
-  expect_setequal(basename(csvs), c("tariff_a.csv", "tariff_b.csv", "base_rate.csv"))
+  expect_setequal(basename(csvs), c("tariff_1_a.csv", "tariff_2_b.csv", "base_rate.csv"))
   tables <- tariff_fixture_tables(f$fit)
   for (nm in names(tables)) {
     want <- tables[[nm]]
@@ -92,6 +92,27 @@ test_that("JSON document round-trips via zujson; hash recomputed from coefficien
   coefs <- vapply(names(rf$coefficients), function(nm) doc$coefficients[[nm]], numeric(1))
   expect_identical(unname(coefs), unname(rf$coefficients))
   expect_equal(doc$coefficient_hash, hash_coef_vec(coefs))
+  expect_identical(doc$scale, TRUE)
+  # the term-to-file map and its rule (#62)
+  expect_identical(vapply(doc$files, function(m) m$file, ""), c("tariff_1_a.csv", "tariff_2_b.csv"))
+  expect_identical(vapply(doc$files, function(m) m$variable, ""), c("a", "b"))
+  expect_equal(vapply(doc$files, function(m) m$term, 0), c(1, 2))
+  expect_match(doc$file_naming, "tariff_<k>_<label>.csv", fixed = TRUE)
+})
+
+test_that("tariff.json records whether the penalty was scaled (#85)", {
+  skip_if_not_installed("zujson")
+  d <- pricing_fixture()
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
+                 weights = exposure, data = d, lambda = 0.05, scale = FALSE)
+  dir <- tempfile("tariff")
+  out <- act_tariff(fit, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  expect_identical(doc$scale, FALSE)
+  expect_identical(out$document$scale, FALSE)
+  # A fit saved before fit$scale existed was scaled.
+  fit$scale <- NULL
+  expect_identical(act_tariff(fit, tempfile("tariff"))$document$scale, TRUE)
 })
 
 test_that("pricing from the exported tables alone equals predict(type = \"response\")", {
@@ -99,8 +120,8 @@ test_that("pricing from the exported tables alone equals predict(type = \"respon
   dir <- tempfile("tariff")
   act_tariff(f$fit, dir)
   base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
-  ta <- utils::read.csv(file.path(dir, "tariff_a.csv"))
-  tb <- utils::read.csv(file.path(dir, "tariff_b.csv"))
+  ta <- utils::read.csv(file.path(dir, "tariff_1_a.csv"))
+  tb <- utils::read.csv(file.path(dir, "tariff_2_b.csv"))
   rate <- base *
     ta$relativity[match(as.character(f$d$a), ta$level)] *
     tb$relativity[match(as.character(f$d$b), tb$level)]
@@ -143,15 +164,15 @@ test_that("awkward level names round-trip through the JSON and the CSV (#27)", {
   rel <- act_relativities(fit, "a")
   expect_identical(vapply(doc$tables$a, function(r) r$level, character(1)), rel$level)
   # The files hold UTF-8 bytes whatever the session's locale.
-  for (nm in c("tariff_a.csv", "tariff.json")) {
+  for (nm in c("tariff_1_a.csv", "tariff.json")) {
     bytes <- readBin(file.path(dir, nm), "raw", 1e6)
     expect_length(grepRaw(as.raw(c(0xc3, 0xa9)), bytes), 1L)
   }
-  csv <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8")
+  csv <- utils::read.csv(file.path(dir, "tariff_1_a.csv"), encoding = "UTF-8")
   expect_identical(enc2utf8(csv$level), enc2utf8(rel$level))
   # The relativities sit in the right rows: exact through a correctly rounded
   # reader, as R's own can be one ulp off on some platforms (#12).
-  txt <- utils::read.csv(file.path(dir, "tariff_a.csv"), encoding = "UTF-8",
+  txt <- utils::read.csv(file.path(dir, "tariff_1_a.csv"), encoding = "UTF-8",
                          colClasses = "character")
   expect_identical(parse_dbl_exact(txt$relativity), rel$relativity)
   expect_equal(csv$relativity, rel$relativity, tolerance = 2 * .Machine$double.eps)
@@ -243,8 +264,8 @@ test_that("pricing from the tables of nominal and fused terms equals predict() (
   dir <- tempfile("tariff")
   act_tariff(fit, dir)
   base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
-  tf <- utils::read.csv(file.path(dir, "tariff_f.csv"))
-  tb <- utils::read.csv(file.path(dir, "tariff_b.csv"))
+  tf <- utils::read.csv(file.path(dir, "tariff_1_f.csv"))
+  tb <- utils::read.csv(file.path(dir, "tariff_2_b.csv"))
   rate <- base * tf$relativity[match(as.character(d$f), tf$level)] *
     tb$relativity[match(as.character(d$b), tb$level)]
   # oracle: glm() on the selected structure, fused groups collapsed and the
@@ -257,7 +278,7 @@ test_that("pricing from the tables of nominal and fused terms equals predict() (
   d$b2 <- as.character(d$b)
   d$b2[d$b2 %in% zero] <- fit$structure[[2]]$base
   d$b2 <- stats::relevel(factor(d$b2), ref = fit$structure[[2]]$base)
-  ref <- glm(y ~ fg + b2, family = poisson(), offset = log(exposure), data = d)
+  ref <- glm_tight(y ~ fg + b2, family = poisson(), offset = log(exposure), data = d)
   expect_equal(rate, unname(fitted(ref)) / d$exposure, tolerance = 1e-8)
 })
 
@@ -277,4 +298,196 @@ test_that("the recorded exposure comes from the offset, not the weights (#29)", 
   no_offset <- act_fit(y ~ t_nominal(a), family = poisson(), weights = w,
                        data = d, lambda = 0)
   expect_equal(act_tariff(no_offset, tempfile("tariff"))$document$exposure, n)
+})
+
+test_that("the tariff of a refit's fit has every raw level, as the fit's own (#79)", {
+  withr::local_seed(11)
+  n <- 4000L
+  lv <- paste0("L", 1:6)
+  d <- data.frame(a = factor(sample(lv, n, TRUE), levels = lv, ordered = TRUE),
+                  b = factor(sample(c("p", "q", "r", "s"), n, TRUE)),
+                  m = factor(sample(c("u", "v", "w"), n, TRUE), levels = c("u", "v", "w"),
+                             ordered = TRUE))
+  d$y <- rpois(n, exp(-1 + c(0, 0, 0.3, 0.3, 0.6, 0.6)[as.integer(d$a)] +
+                        0.5 * (d$b == "p") + c(0, 0.2, 0.4)[as.integer(d$m)]))
+  fit <- act_fit(y ~ t_fused(a) + t_nominal(b, penalty = "lasso", weight = 4) +
+                   t_fused(m, monotone = "increasing", penalty = "none"),
+                 family = poisson(), data = d, lambda = 5)
+  # The selected structure merges levels of a and of b, so the refit's terms
+  # carry level maps.
+  expect_lt(length(unique(act_groups(fit)[[1]]$group)), 6L)
+  expect_true(any(abs(fit$coefficients[paste0("b ", c("p", "q", "r", "s"))]) <= 1e-8,
+                  na.rm = TRUE))
+  rf <- act_refit(fit)
+  for (v in c("a", "b", "m"))
+    expect_identical(act_relativities(rf$fit, v), act_relativities(fit, v))
+  out_fit <- withr::local_tempdir()
+  out_rf <- withr::local_tempdir()
+  act_tariff(fit, out_fit)
+  act_tariff(rf$fit, out_rf)
+  csv <- sort(grep("[.]csv$", list.files(out_fit), value = TRUE))
+  expect_identical(sort(grep("[.]csv$", list.files(out_rf), value = TRUE)), csv)
+  for (fl in csv) {
+    a <- file.path(out_fit, fl)
+    b <- file.path(out_rf, fl)
+    expect_identical(readBin(b, "raw", file.size(b)), readBin(a, "raw", file.size(a)))
+  }
+  expect_identical(read.csv(file.path(out_rf, "tariff_1_a.csv"))$level, lv)
+})
+
+test_that("tariff file names are unique and portable, and tariff.json maps them (#62)", {
+  withr::local_seed(62)
+  n <- 3000L
+  long <- strrep("premium_band_", 8L) # 104 characters
+  d <- data.frame(Area = factor(sample(c("A", "B", "C"), n, TRUE)),
+                  area = factor(sample(c("x", "y"), n, TRUE)),
+                  g1 = sample(c("k", "m"), n, TRUE), g2 = sample(c("s", "t"), n, TRUE),
+                  region = factor(sample(c("east", "west"), n, TRUE)),
+                  CON = factor(sample(c("p", "q"), n, TRUE)))
+  d[[long]] <- factor(sample(c("u", "v"), n, TRUE))
+  d$y <- rpois(n, exp(-1 + 0.3 * (d$Area == "B") + 0.5 * (d$area == "y") +
+                        0.2 * (d$region == "west")))
+  form <- stats::as.formula(paste(
+    "y ~ t_nominal(Area, penalty = \"lasso\") + t_nominal(area, penalty = \"lasso\") +",
+    "t_nominal(paste(g1, g2, sep = \"/\")) + t_nominal(relevel(region, \"west\")) +",
+    "t_nominal(CON) + t_nominal(", long, ")"))
+  fit <- act_fit(form, family = poisson(), data = d, lambda = 1e-3)
+  dir <- withr::local_tempdir()
+  out <- act_tariff(fit, dir)
+  on_disk <- list.files(dir)
+  csv <- setdiff(on_disk, c("base_rate.csv", "tariff.json"))
+  # One file per factor term, none lost to a case-insensitive filesystem.
+  expect_length(csv, 6L)
+  expect_identical(sort(on_disk), sort(basename(out$files)))
+  expect_identical(anyDuplicated(tolower(on_disk)), 0L)
+  # Portable bytes only, a bounded length, and a stem no Windows device name.
+  expect_true(all(grepl("^[A-Za-z0-9_.-]+$", on_disk)))
+  expect_true(all(nchar(on_disk, type = "bytes") <= 64L))
+  dev <- "^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$"
+  expect_false(any(grepl(dev, sub("[.].*$", "", on_disk), ignore.case = TRUE)))
+  # The documented rule, term by term.
+  want <- c("tariff_1_Area.csv", "tariff_2_area.csv",
+            "tariff_3_paste_g1__g2__sep_______.csv",
+            "tariff_4_relevel_region___west__.csv", "tariff_5_CON.csv",
+            paste0("tariff_6_", substr(long, 1L, 32L), ".csv"))
+  expect_setequal(csv, want)
+  # tariff.json maps each term to its file, and each file holds that term's
+  # table.
+  map <- out$document$files
+  expect_identical(vapply(map, function(m) m$file, ""), want)
+  expect_identical(vapply(map, function(m) m$term, 0L), 1:6)
+  json <- readLines(file.path(dir, "tariff.json"), warn = FALSE)
+  for (i in 1:6) {
+    rel <- act_relativities(fit, i)
+    expect_identical(map[[i]]$variable, rel$variable[1L])
+    expect_true(grepl(paste0("\"file\":\"", want[i], "\""), json, fixed = TRUE))
+    tab <- utils::read.csv(file.path(dir, want[i]), colClasses = c(level = "character"))
+    expect_identical(tab$level, rel$level, label = want[i])
+    expect_identical(tab$variable, rel$variable, label = want[i])
+    expect_equal(tab$relativity, rel$relativity, tolerance = 2 * .Machine$double.eps,
+                 label = want[i])
+  }
+  expect_true(grepl("\"file_naming\":", json, fixed = TRUE))
+})
+
+test_that("a tariff file name is built from the label's bytes, whatever the locale (#62)", {
+  lab <- "caf\u00e9 / x"
+  expect_identical(act_tariff_file(3L, lab), "tariff_3_caf_____x.csv")
+  local({
+    withr::local_locale(c(LC_CTYPE = "C", LC_COLLATE = "C"))
+    withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+    expect_identical(act_tariff_file(3L, lab), "tariff_3_caf_____x.csv")
+    expect_identical(act_tariff_file(100000L, "a"), "tariff_100000_a.csv")
+  })
+})
+
+test_that("a second export into a tariff's directory leaves only its own files (#80)", {
+  withr::local_seed(80)
+  n <- 3000L
+  d <- data.frame(zone = factor(sample(c("A", "B", "C"), n, TRUE)),
+                  fuel = factor(sample(c("x", "y"), n, TRUE)))
+  d$y <- rpois(n, exp(-1 + 0.3 * (d$zone == "B") + 0.5 * (d$fuel == "y")))
+  fit1 <- act_fit(y ~ t_nominal(zone, penalty = "lasso") + t_nominal(fuel, penalty = "lasso"),
+                  poisson(), data = d, lambda = 1e-3)
+  fit2 <- act_fit(y ~ t_nominal(zone, penalty = "lasso"), poisson(), data = d, lambda = 1e-3)
+  parent <- withr::local_tempdir()
+  out <- file.path(parent, "tariff")
+  act_tariff(fit1, out)
+  expect_setequal(list.files(out), c("tariff_1_zone.csv", "tariff_2_fuel.csv",
+                                     "base_rate.csv", "tariff.json"))
+  act_tariff(fit2, out)
+  # Exactly the second export's files, byte for byte, and nothing left in
+  # the parent beside the tariff.
+  fresh <- file.path(parent, "fresh")
+  act_tariff(fit2, fresh)
+  expect_identical(dir_snapshot(out), dir_snapshot(fresh))
+  expect_setequal(names(dir_snapshot(out)), c("tariff_1_zone.csv", "base_rate.csv", "tariff.json"))
+  expect_setequal(list.files(parent, all.files = TRUE, no.. = TRUE), c("tariff", "fresh"))
+  # An existing empty directory is written into.
+  empty <- file.path(parent, "empty")
+  dir.create(empty)
+  act_tariff(fit2, empty)
+  expect_identical(dir_snapshot(empty), dir_snapshot(fresh))
+})
+
+test_that("a directory that is not a previous tariff is refused and left untouched (#80)", {
+  f <- tariff_fixture_fit()
+  parent <- withr::local_tempdir()
+  # Someone else's files.
+  other <- file.path(parent, "other")
+  dir.create(other)
+  writeLines("keep me", file.path(other, "notes.txt"))
+  before <- dir_snapshot(other)
+  expect_error(act_tariff(f$fit, other), "not a tariff", class = "zuactglm_error_data")
+  expect_identical(dir_snapshot(other), before)
+  # A previous tariff with a file added beside it.
+  mixed <- file.path(parent, "mixed")
+  act_tariff(f$fit, mixed)
+  writeLines("keep me", file.path(mixed, "notes.txt"))
+  before <- dir_snapshot(mixed)
+  expect_error(act_tariff(f$fit, mixed), "not a tariff", class = "zuactglm_error_data")
+  expect_identical(dir_snapshot(mixed), before)
+  # A tariff.json that zuactglm did not write.
+  foreign <- file.path(parent, "foreign")
+  dir.create(foreign)
+  writeLines("{}", file.path(foreign, "tariff.json"))
+  writeLines("x", file.path(foreign, "base_rate.csv"))
+  before <- dir_snapshot(foreign)
+  expect_error(act_tariff(f$fit, foreign), "not a tariff", class = "zuactglm_error_data")
+  expect_identical(dir_snapshot(foreign), before)
+  # A file where the directory should be.
+  file <- file.path(parent, "file")
+  writeLines("x", file)
+  expect_error(act_tariff(f$fit, file), class = "zuactglm_error_data")
+  expect_identical(readLines(file), "x")
+  expect_setequal(list.files(parent, all.files = TRUE, no.. = TRUE),
+                  c("other", "mixed", "foreign", "file"))
+})
+
+test_that("a write failure part-way leaves the earlier export intact (#80)", {
+  f <- tariff_fixture_fit()
+  d <- pricing_fixture()
+  fit2 <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
+                  data = d, lambda = 0)
+  parent <- withr::local_tempdir()
+  out <- file.path(parent, "tariff")
+  act_tariff(f$fit, out)
+  before <- dir_snapshot(out)
+  real <- act_write_csv
+  calls <- 0L
+  local_mocked_bindings(act_write_csv = function(df, file) {
+    calls <<- calls + 1L
+    if (calls > 1L) stop("disk full")
+    real(df, file)
+  })
+  expect_error(act_tariff(fit2, out), "disk full", class = "zuactglm_error_data")
+  expect_identical(calls, 2L) # one table written, then the failure
+  expect_identical(dir_snapshot(out), before)
+  expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
+  # Into a directory that did not exist: nothing is left behind.
+  calls <- 0L
+  fresh <- file.path(parent, "fresh")
+  expect_error(act_tariff(fit2, fresh), "disk full", class = "zuactglm_error_data")
+  expect_false(file.exists(fresh))
+  expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
 })

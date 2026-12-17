@@ -9,8 +9,11 @@
  * caller-owned scratch of length k. At most maxit sweeps run; the solve
  * stops after the first sweep whose largest coordinate step is below tol.
  * *sweeps receives the number of sweeps run and *converged is 1 when that
- * stop was reached, 0 when maxit ran out first (#37). Returns the largest
- * KKT violation, 0 at the solution. */
+ * stop was reached, 0 when maxit ran out first (#37). A coordinate with no
+ * curvature (H_jj + ridge[j] <= 0) takes the projection of 0 onto
+ * [lo[j], hi[j]]; a non-finite input or coefficient ends the solve with
+ * *converged 0 (#66). Returns the largest KKT violation, 0 at the solution,
+ * NaN when a coefficient or its gradient is NaN. */
 double zag_cd(size_t k, const double *h, const double *g,
               const double *lasso, const double *ridge,
               const double *lo, const double *hi,

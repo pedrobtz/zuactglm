@@ -86,7 +86,7 @@ test_that("an unpenalised fit on aliased columns is zuactglm_error_converge", {
   d <- fit_fixture(200L, 39L)
   d$x2 <- 2 * d$x
   # glm() finds the same design rank-deficient and aliases x2.
-  g <- glm(y ~ a + x + x2, family = poisson(), offset = log(exposure), data = d)
+  g <- glm_tight(y ~ a + x + x2, family = poisson(), offset = log(exposure), data = d)
   expect_true(is.na(coef(g)[["x2"]]))
   expect_error(act_fit(y ~ t_nominal(a) + t_linear(x) + t_linear(x2), family = poisson(),
                        offset = log(exposure), data = d),
@@ -96,4 +96,141 @@ test_that("an unpenalised fit on aliased columns is zuactglm_error_converge", {
                    t_linear(x2, penalty = "ridge"),
                  family = poisson(), offset = log(exposure), data = d, lambda = 1)
   expect_kkt(fit)
+})
+
+test_that("a zero diagonal takes the projection of 0, a NaN is never converged (#66)", {
+  inner <- function(H, g, lo = c(-Inf, -Inf), hi = c(Inf, Inf), la = c(0, 0))
+    .Call(zuactglm:::C_zag_inner, H, g, NULL, la, c(0, 0), lo, hi, 100L, 1e-12, NULL)
+  H <- matrix(c(2, 0, 0, 0), 2)
+  # The issue's reproduction: the second column is all zero, so its
+  # coordinate is flat; it was 0 / 0 = NaN, reported as converged.
+  for (box in list(list(c(-Inf, -Inf), c(Inf, Inf), 0), list(c(-Inf, 0), c(Inf, 0), 0),
+                   list(c(-Inf, 0.5), c(Inf, 2), 0.5), list(c(-Inf, -2), c(Inf, -0.5), -0.5))) {
+    for (la in list(c(0, 0), c(0, 0.3))) {
+      r <- inner(H, c(1, 0), box[[1]], box[[2]], la)
+      expect_true(r$converged)
+      expect_identical(r$beta, c(0.5, box[[3]]))
+      expect_identical(r$kkt, 0)
+    }
+  }
+  # A NaN in the gradient or the Hessian is a non-finite coefficient, never
+  # converged.
+  r <- inner(diag(2), c(1, NaN))
+  expect_false(r$converged)
+  expect_true(is.nan(r$kkt))
+  r <- inner(matrix(c(2, 0, 0, NaN), 2), c(1, 1))
+  expect_false(r$converged)
+})
+
+test_that("a CV fold whose training rows have an all-zero linear column pins it at 0 (#66)", {
+  # The issue's reproduction: a 0/1 flag whose ones are all in one policy,
+  # so one fold's training rows have none. It failed with a base error. Here
+  # the policy has 40 rows, so that its flag is estimable where it is seen.
+  withr::local_seed(3)
+  n <- 1500L
+  d <- data.frame(id = sample(1:300, n, TRUE), x = rnorm(n),
+                  f = factor(sample(letters[1:4], n, TRUE)), exposure = runif(n, 0.2, 1))
+  d$id[1:40] <- 1L
+  d$flag <- as.numeric(d$id == 1L)
+  d$y <- rpois(n, d$exposure * exp(-1 + 0.3 * d$x + 0.5 * d$flag))
+  form <- y ~ t_linear(x) + t_linear(flag) + t_nominal(f, penalty = "lasso")
+  k <- 5L; nlam <- 6L
+  fit <- act_fit(form, poisson(), data = d, offset = log(exposure), lambda = "cv",
+                 group = id, k = k, nlambda = nlam)
+  folds <- act_folds(d$id, k)
+  without <- unique(folds[d$flag == 1])
+  expect_length(without, 1L)
+  # Oracle: per-fold fits on the training rows with the full data's §6.4
+  # weights and base, the flag's term left out where the training rows have
+  # no flag, and its validation rows scored with the flag at 0.
+  grid <- fit$path$lambda
+  env <- environment()
+  flag_col <- match("flag", names(fit$coefficients))
+  fold_dev <- unname(as.matrix(fit$cv$fold))
+  base <- fit$structure[[3]]$base
+  for (f in seq_len(k)) {
+    tr <- which(folds != f); va <- which(folds == f)
+    drop <- f == without
+    fm <- if (drop) y ~ t_linear(x) + t_nominal(f, penalty = "lasso", base = base)
+          else y ~ t_linear(x) + t_linear(flag) + t_nominal(f, penalty = "lasso", base = base)
+    uw <- if (drop) fit$scale_weights[-flag_col] else fit$scale_weights
+    terms <- zuactglm:::act_parse_terms(fm, env)
+    for (i in seq_len(nlam)) {
+      ff <- zuactglm:::act_engine(terms, poisson(), d$y[tr], d[tr, ], log(d$exposure[tr]),
+                                   rep(1, length(tr)), env, lambda = grid[i],
+                                   max_coef = 4000, maxit = 50, tol = 1e-12,
+                                   inner_maxit = 100000L, inner_tol = 1e-12,
+                                   unit_w_override = uw)
+      mu <- predict(ff, d[va, ], type = "response") * d$exposure[va]
+      expect_equal(fold_dev[i, f],
+                   sum(poisson()$dev.resids(d$y[va], mu, rep(1, length(va)))),
+                   tolerance = 1e-8, label = sprintf("fold %d, lambda %d", f, i))
+    }
+  }
+})
+
+test_that("a column that is zero on every kept row of the fit is refused as data (#66)", {
+  withr::local_seed(66)
+  n <- 200L
+  d <- data.frame(x = rnorm(n), z = 0, f = factor(sample(letters[1:3], n, TRUE)),
+                  w = rep(c(0, 1), c(20L, n - 20L)))
+  d$y <- rpois(n, exp(0.2 * d$x))
+  # An unpenalised term, through Cholesky and through coordinate descent
+  # (beside a lasso term), and a penalised one.
+  for (form in list(y ~ t_linear(x) + t_linear(z),
+                    y ~ t_linear(x) + t_linear(z) + t_nominal(f, penalty = "lasso"),
+                    y ~ t_linear(x) + t_linear(z, penalty = "ridge"))) {
+    expect_error(act_fit(form, poisson(), data = d, lambda = 0.1),
+                 class = "zuactglm_error_data")
+  }
+  # Zero only on the rows the fit drops: the column has kept rows.
+  d$z[1:20] <- 1
+  expect_error(act_fit(y ~ t_linear(x) + t_linear(z), poisson(), data = d, weights = w),
+               class = "zuactglm_error_data", regexp = "zero on every kept row")
+  d$z[21] <- 1
+  fit <- act_fit(y ~ t_linear(x) + t_linear(z), poisson(), data = d, weights = w)
+  g <- glm_tight(y ~ x + z, poisson(), data = d, weights = w)
+  expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-8)
+  # A spline whose knots leave a span with no value has an all-zero basis
+  # column; unpenalised it was a singular Hessian.
+  # Its second basis column lives on [-4, -3.6], where no value lies; the
+  # first, also there, is the one dropped (D18).
+  kn <- c(rep(-4, 4), -3.8, -3.6, 0, rep(4, 4))
+  expect_true(all(d$x > -3.6 & d$x < 4))
+  expect_error(act_fit(y ~ t_spline(x, df = 7, knots = kn, penalty = "none"), poisson(),
+                       data = d),
+               class = "zuactglm_error_data", regexp = "span with no values")
+})
+
+test_that("a step to an invalid mean or a non-finite deviance is halved, as glm() halves it (#66)", {
+  withr::local_seed(1)
+  n <- 300L
+  x <- runif(n, -1, 1)
+  # A log-link binomial whose IRLS steps leave (0, 1) on the way: glm()
+  # halves them and converges inside the domain, and so must the fit, to
+  # glm()'s coefficients. It failed with a base error. The log link is not
+  # canonical, so the oracle is glm_tight() (#123).
+  d <- data.frame(x = x, y = rbinom(n, 1, exp(-0.15 + 0.12 * x)))
+  seen <- character(0)
+  g <- withCallingHandlers(
+    glm_tight(y ~ x, binomial(link = "log"), data = d, start = c(-0.5, 0)),
+    warning = function(w) {
+      seen <<- c(seen, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+  expect_true(any(grepl("step size truncated", seen)))
+  expect_true(g$converged && !g$boundary)
+  fit <- act_fit(y ~ t_linear(x), binomial(link = "log"), data = d, start = c(-0.5, 0),
+                 maxit = 100)
+  expect_equal(unname(coef(fit)), unname(coef(g)), tolerance = 1e-10)
+  expect_equal(fit$deviance, g$deviance, tolerance = 1e-10)
+  # An identity-link Poisson whose counts are 0 at x = -1: from the family's
+  # starting values the first step leaves the domain, and no halving towards
+  # the zero coefficients returns to it. glm() stops, and the fit is
+  # zuactglm_error_converge (D12); it failed with a base error.
+  d0 <- data.frame(x = rep(c(-1, 0, 1), each = 50L),
+                   y = c(rep(0, 50L), rpois(50L, 0.5), rpois(50L, 3)))
+  expect_error(suppressWarnings(glm(y ~ x, poisson(link = "identity"), data = d0)), "valid")
+  expect_error(act_fit(y ~ t_linear(x), poisson(link = "identity"), data = d0),
+               class = "zuactglm_error_converge", regexp = "domain")
 })

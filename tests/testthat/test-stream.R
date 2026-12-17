@@ -16,17 +16,31 @@ test_that("a function returning batches fits bit-identically to in-memory data",
   expect_identical(unname(coef(f_one)), unname(coef(f_mem)))
 })
 
-test_that("coefficients are bit-identical across thread counts and batch sizes", {
+test_that("coefficients are bit-identical across thread counts (#86)", {
+  # Threads split the rows by 1024-row block, so the data has five blocks,
+  # and the fits run on more than one thread wherever OpenMP is built.
+  skip_if_serial()
+  d <- stream_fixture(5000L)
+  form <- y ~ t_nominal(g) + t_linear(x1, penalty = "lasso") + t_linear(x2) +
+    t_linear(x3)
+  ref <- act_fit(form, poisson(), offset = log(exposure), data = d,
+                 lambda = 0.01, threads = 1L)
+  expect_identical(ref$threads, 1L)
+  for (th in c(2L, 8L)) {
+    f <- act_fit(form, poisson(), offset = log(exposure), data = d,
+                 lambda = 0.01, threads = th)
+    expect_gt(f$threads, 1L)
+    expect_identical(unname(coef(f)), unname(coef(ref)))
+    expect_identical(f$deviance, ref$deviance)
+  }
+})
+
+test_that("coefficients are bit-identical across batch sizes", {
   d <- stream_fixture()
   form <- y ~ t_nominal(g) + t_linear(x1, penalty = "lasso") + t_linear(x2) +
     t_linear(x3)
   ref <- act_fit(form, poisson(), offset = log(exposure), data = d,
                  lambda = 0.01, threads = 1L)
-  for (th in c(2L, 8L)) {
-    f <- act_fit(form, poisson(), offset = log(exposure), data = d,
-                 lambda = 0.01, threads = th)
-    expect_identical(unname(coef(f)), unname(coef(ref)))
-  }
   for (bs in c(50L, 137L, 4096L)) {
     f <- withr::with_options(list(zuactglm.batch_size = bs),
                              act_fit(form, poisson(), offset = log(exposure),
@@ -61,4 +75,76 @@ test_that("a bad batch mid-stream is refused with a data error and no fit", {
   expect_error(act_fit(form, poisson(), offset = log(exposure),
                        data = function() "not batches", lambda = 0.01),
                class = "zuactglm_error_data")
+})
+
+test_that("streamed batches keep each factor's declared level order (#60)", {
+  withr::local_seed(7)
+  n <- 3000L
+  lv <- c("low", "mid", "high")
+  a <- factor(sample(lv, n, TRUE), levels = lv, ordered = TRUE)
+  a[1:1000] <- sample(c("mid", "high"), 1000, TRUE) # the first batch has no "low"
+  b <- factor(sample(c("p", "q", "r"), n, TRUE))
+  b[1:1000] <- sample(c("q", "r"), 1000, TRUE)
+  d <- data.frame(y = rpois(n, exp(-1 + c(low = 0, mid = 0.3, high = 0.6)[as.character(a)])),
+                  a = a, b = b)
+  form <- y ~ t_fused(a) + t_nominal(b)
+  mem <- act_fit(form, family = poisson(), data = d, lambda = 0.5)
+  # Each batch carries only the levels it holds, as a per-batch arrow
+  # dictionary does.
+  parts <- lapply(1:3, function(i) {
+    p <- d[((i - 1L) * 1000L + 1L):(i * 1000L), ]
+    p$a <- droplevels(p$a)
+    p$b <- droplevels(p$b)
+    p
+  })
+  st <- act_fit(form, family = poisson(), data = function() parts, lambda = 0.5)
+  expect_identical(st$structure, mem$structure)
+  expect_identical(coef(st), coef(mem))
+  expect_identical(st$deviance, mem$deviance)
+  expect_identical(predict(st, d), predict(mem, d))
+  expect_identical(act_refit(st)$coefficients, act_refit(mem)$coefficients)
+  skip_if_not_installed("zuarrow")
+  mk <- function(df) zuarrow::arrow_read(zuarrow::arrow_write(df), lazy = TRUE)
+  arrow_parts <- lapply(parts, mk)
+  sa <- act_fit(form, family = poisson(), data = function() arrow_parts, lambda = 0.5)
+  expect_identical(sa$structure, mem$structure)
+  expect_identical(coef(sa), coef(mem))
+})
+
+test_that("batches whose ordered levels conflict or leave the order open are refused (#60)", {
+  lv <- c("low", "mid", "high")
+  mk <- function(levels, values) {
+    data.frame(y = c(0, 1, 2, 1), a = factor(values, levels = levels, ordered = TRUE))
+  }
+  form <- y ~ t_fused(a)
+  # The same levels in another order.
+  swapped <- list(mk(lv, c("low", "mid", "high", "mid")),
+                  mk(rev(lv), c("low", "mid", "high", "high")))
+  expect_error(act_fit(form, poisson(), data = function() swapped),
+               class = "zuactglm_error_data")
+  # No batch says whether "low" comes before or after "high".
+  open <- list(mk(c("low", "mid"), c("low", "mid", "mid", "low")),
+               mk(c("high", "mid"), c("high", "mid", "high", "mid")))
+  expect_error(act_fit(form, poisson(), data = function() open),
+               class = "zuactglm_error_data")
+  # An ordered factor in one batch and an unordered one in another.
+  mixed <- list(mk(lv, c("low", "mid", "high", "mid")),
+                data.frame(y = c(1, 0), a = factor(c("low", "high"), levels = lv)))
+  expect_error(act_fit(form, poisson(), data = function() mixed),
+               class = "zuactglm_error_data")
+})
+
+test_that("batches with other columns, and a source that fails, are data errors (#84)", {
+  d <- stream_fixture()
+  form <- y ~ t_linear(x1) + t_linear(x2)
+  other <- d[101:200, ]
+  names(other)[names(other) == "x2"] <- "x2b"
+  err <- expect_error(act_fit(form, poisson(), offset = log(exposure),
+                              data = function() list(d[1:100, ], other)),
+                      class = "zuactglm_error_data")
+  expect_match(conditionMessage(err), "batch 2", fixed = TRUE)
+  err <- expect_error(act_fit(form, poisson(), offset = log(exposure),
+                              data = function() stop("disk gone")),
+                      class = "zuactglm_error_data")
+  expect_match(conditionMessage(err), "disk gone", fixed = TRUE)
 })

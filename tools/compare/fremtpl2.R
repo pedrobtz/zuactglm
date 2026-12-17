@@ -11,11 +11,13 @@ source(file.path("tools", "fremtpl2-data.R"))
 
 raw <- fremtpl2_load()
 d <- fremtpl2_prepare(raw$freq)
-train <- d[act_folds(d$IDpol, k = 5) != 1, ]
+# The README's training rows: its holdout is drawn by a key of its own, so
+# that it is not one of the cross-validation folds of IDpol (D39).
+train <- d[act_folds(paste("holdout", d$IDpol), k = 5) != 1, ]
 
 # The λ the README's five-fold cross-validation chose on the same training
 # rows (README.Rmd, chunk "frequency"), as printed there.
-lambda <- 34.44863
+lambda <- 34.59886
 fit <- act_fit(fremtpl2_formula, family = poisson(), offset = log(Exposure),
                data = train, lambda = lambda)
 
@@ -77,6 +79,17 @@ for (i in seq_along(f2$terms)) {
   if (tm$kind == "nominal") {
     v <- as.character(eval(tm$f, train))
     cols[[name]] <- if (is.null(tm$map)) factor(v) else factor(tm$map[v], levels = tm$map_levels)
+  } else if (tm$kind == "fused") {
+    # A monotone fused term stays fused on its groups in the refit (D38,
+    # #78): glm() fits the groups, those its bound ties merged into one, as
+    # tests/testthat/test-refit.R's oracle does.
+    v <- as.character(eval(tm$f, train))
+    g <- if (is.null(tm$map)) v else unname(tm$map[v])
+    lev <- if (is.null(tm$map)) st$levels else tm$map_levels
+    lab <- paste(deparse(tm$f), collapse = " ")
+    b <- vapply(lev, function(l) if (l == st$base) 0 else f2$coefficients[[paste0(lab, " ", l)]], 0)
+    run <- cumsum(c(TRUE, abs(diff(b)) > 1e-10))
+    cols[[name]] <- factor(run[match(g, lev)])
   } else if (tm$kind == "spline") {
     cols[[name]] <- splines::splineDesign(st$knots, eval(tm$x, train), st$ord,
                                           outer.ok = TRUE)[, -1L, drop = FALSE]

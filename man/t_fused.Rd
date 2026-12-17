@@ -17,12 +17,15 @@ t_fused(
 their order are kept (an unordered factor is taken in its level order).
 Missing values become a \code{(missing)} level.}
 
-\item{monotone}{\code{"none"} (default), \code{"increasing"} (δ >= 0) or
-\code{"decreasing"} (δ <= 0).}
+\item{monotone}{\code{"none"} (default), \code{"increasing"} (\eqn{\delta \ge 0}{delta >= 0}) or
+\code{"decreasing"} (\eqn{\delta \le 0}{delta <= 0}).}
 
-\item{penalty}{\code{"lasso"} (default) or \code{"none"}.}
+\item{penalty}{\code{"lasso"} (default) or \code{"none"}; the lasso is on the
+steps \eqn{\delta}{delta}, each scaled by its two levels' shares unless \code{\link[=act_fit]{act_fit()}} says
+\code{scale = FALSE}.}
 
-\item{weight}{penalty multiplier for the term.}
+\item{weight}{penalty multiplier for the term: one finite number >= 0,
+0 leaving the term unpenalised.}
 
 \item{base}{base level; the most-exposed level other than \code{(missing)} by
 default. It must have rows in the fit, and cannot be \code{(missing)}.}
@@ -31,13 +34,13 @@ default. It must have rows in the fit, and cannot be \code{(missing)}.}
 An \code{act_term} object for use inside \code{act_fit()} formulas.
 }
 \description{
-Adjacent levels in level order are coded as cumulative differences δ,
-so a lasso penalty on δ merges adjacent levels (split coding, §4.2).
+Adjacent levels in level order are coded as cumulative differences \eqn{\delta}{delta},
+so a lasso penalty on \eqn{\delta}{delta} merges adjacent levels (split coding, §4.2).
 }
 \details{
 A missing value is not a value of the order. It becomes a \code{(missing)}
 level placed after the declared levels but kept out of the chain of
-adjacent levels (D28): its own step γ, the difference from the base, is
+adjacent levels (D28): its own step \eqn{\gamma}{gamma}, the difference from the base, is
 lassoed like the other steps, so \code{(missing)} merges with the base or with
 no level, and no monotone bound applies to it. When the fit's data has no
 missing value, \code{(missing)} is not a level of the fit and \code{\link[=predict]{predict()}}

@@ -10,7 +10,8 @@ act_gini(fit, data, exposure = NULL)
 \item{fit}{an \code{\link[=act_fit]{act_fit()}} object.}
 
 \item{data}{data frame scored with \code{\link[=predict.act_fit]{predict.act_fit()}}; the response and
-offset are taken from the fit's call.}
+offset are taken from the fit's call and evaluated in \code{data}, and an
+offset that does not give one number per row is refused, never recycled.}
 
 \item{exposure}{optional exposure per row, evaluated in \code{data} like
 \code{\link[=act_fit]{act_fit()}}'s \code{offset}: finite, non-negative, with a positive total.}

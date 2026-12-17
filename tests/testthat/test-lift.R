@@ -14,9 +14,12 @@ test_that("lift and double lift match a hand-computed small example", {
   rate <- predict(fit, d, type = "response") # per unit of exposure
   e <- d$exposure                            # exp(offset), the default
   y <- d$y
-  # hand computation: sort the rate descending, first 3 rows in group 1
+  # hand computation: the three levels are three tied pairs, ranked 1-2,
+  # 3-4 and 5-6 by rate; a pair goes wholly to the group of its middle row,
+  # ceiling(2 * 2 / 6) = 1, then ceiling(4 * 2 / 6) = 2 and 2 (#81)
   o <- order(rate, decreasing = TRUE)
-  g1 <- o[1:3]; g2 <- o[4:6]
+  g1 <- o[1:2]; g2 <- o[3:6]
+  expect_identical(L$lift$n, c(2L, 4L))
   overall <- sum(y) / sum(e)
   expect_equal(L$lift$observed, c(sum(y[g1]), sum(y[g2])))
   expect_equal(L$lift$exposure, c(sum(e[g1]), sum(e[g2])))
@@ -50,8 +53,7 @@ test_that("lift and Gini equal a direct R implementation on random data", {
   expect_equal(L$lift$predicted, exp_lift$predicted, tolerance = 1e-12)
   expect_equal(L$lift$lift, exp_lift$lift, tolerance = 1e-12)
   expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, y, e), tolerance = 1e-12)
-  o <- order(rate, decreasing = TRUE)
-  grp <- integer(length(rate)); grp[o] <- ceiling(seq_along(rate) * g / length(rate))
+  grp <- direct_lift_groups(rate, g)
   overall <- sum(y) / sum(e)
   for (i in seq_len(g)) for (lv in levels(d$a)) {
     idx <- which(grp == i & d$a == lv)
@@ -144,4 +146,95 @@ test_that("act_gini() scales to a large holdout (#29)", {
   rate <- predict(fit, d, type = "response")
   expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, d$y, d$exposure),
                tolerance = 1e-10)
+})
+
+test_that("act_lift() and act_gini() accept a cbind() fit (#59)", {
+  withr::local_seed(591)
+  n <- 400L
+  d <- data.frame(x = rnorm(n), a = factor(sample(letters[1:3], n, TRUE)))
+  m <- rpois(n, 4) + 1
+  d$s <- rbinom(n, m, plogis(-0.3 + 0.8 * d$x))
+  d$fl <- m - d$s
+  fit <- act_fit(cbind(s, fl) ~ t_nominal(a) + t_linear(x), family = binomial(), data = d)
+  p <- predict(fit, d, type = "response")
+  # A row's total is its successes, and its expected total the trials
+  # times the predicted probability; each row counts 1 unless exposure =.
+  L <- act_lift(fit, d, g = 5L)
+  ref <- direct_lift(p, d$s, rep(1, n), m * p, 5L)
+  for (col in c("n", "exposure", "observed", "predicted", "lift"))
+    expect_equal(L$lift[[col]], ref[[col]], tolerance = 1e-12, label = col)
+  # The logit score equations: the expected successes sum to the observed.
+  expect_equal(sum(L$lift$predicted), sum(d$s), tolerance = 1e-8)
+  expect_equal(act_gini(fit, d), direct_lorenz_gini(p, d$s, rep(1, n)), tolerance = 1e-12)
+  # Per trial, with the trials as exposure.
+  L_t <- act_lift(fit, d, g = 5L, exposure = s + fl)
+  expect_equal(L_t$lift$lift, direct_lift(p, d$s, m, m * p, 5L)$lift, tolerance = 1e-12)
+  expect_equal(act_gini(fit, d, exposure = s + fl), direct_lorenz_gini(p, d$s, m),
+               tolerance = 1e-12)
+})
+
+test_that("an offset or weights of the wrong length is refused, never recycled (#73)", {
+  d <- pricing_fixture(n = 300L, seed = 73L)
+  expo <- d$exposure # outside the data: training length
+  w <- rep(1, nrow(d))
+  fit <- act_fit(pricing_form, family = poisson(), offset = log(expo), data = d,
+                 lambda = 0.05)
+  holdout <- d[101:250, ]
+  expect_error(act_lift(fit, holdout, g = 5L), "offset", class = "zuactglm_error_data")
+  expect_error(act_gini(fit, holdout), "offset", class = "zuactglm_error_data")
+  expect_error(act_compare(fit, fit, holdout), "offset", class = "zuactglm_error_data")
+  expect_error(act_refit(fit, data = holdout), "offset", class = "zuactglm_error_data")
+  # The weights of the wrong length, the offset in the data.
+  fit_w <- act_fit(pricing_form, family = poisson(), offset = log(exposure), weights = w,
+                   data = d, lambda = 0.05)
+  expect_error(act_refit(fit_w, data = holdout), "weights", class = "zuactglm_error_data")
+  # A non-numeric offset is refused as act_fit() refuses it.
+  d$off_chr <- as.character(log(d$exposure))
+  fit_c <- act_fit(pricing_form, family = poisson(), offset = log(exposure), data = d,
+                   lambda = 0.05)
+  fit_c$call$offset <- quote(off_chr)
+  expect_error(act_gini(fit_c, d), "offset", class = "zuactglm_error_data")
+  expect_error(act_refit(fit_c, data = d), "offset", class = "zuactglm_error_data")
+  # The right length still scores: the offset evaluated in the holdout.
+  expect_type(act_gini(fit_w, holdout), "double")
+  expect_s3_class(act_refit(fit_w, data = d), "act_refit")
+})
+
+test_that("tied predicted rates stay in one lift group, whatever the row order (#81)", {
+  withr::local_seed(22)
+  n <- 4000L
+  # exp() gives the exposures full 53-bit mantissas: runif()'s 32-bit values
+  # sum exactly in any order, which would hide an order-dependent sum.
+  d <- data.frame(f = factor(sample(letters[1:3], n, TRUE)), e = exp(runif(n, -0.7, 0)))
+  d$y <- rpois(n, d$e * exp(-1 + 0.4 * (d$f == "b")))
+  fit <- act_fit(y ~ t_nominal(f), poisson(), data = d, offset = log(e))
+  L <- act_lift(fit, d, g = 5L)
+  # Permuting the rows changes nothing, to the bit (§9).
+  for (k in 1:3) {
+    p <- sample(n)
+    expect_identical(act_lift(fit, d[p, ], g = 5L), L)
+    expect_identical(act_gini(fit, d[p, ]), act_gini(fit, d))
+  }
+  # Every rate lies in one group: three rates, three groups, two empty.
+  rate <- predict(fit, d, type = "response")
+  grp <- direct_lift_groups(rate, 5L)
+  expect_true(all(tapply(grp, rate, function(x) length(unique(x))) == 1L))
+  expect_identical(L$lift$n, as.integer(tabulate(grp, nbins = 5L)))
+  expect_identical(sum(L$lift$n == 0L), 2L)
+  empty <- L$lift$n == 0L
+  expect_identical(L$lift$exposure[empty], c(0, 0))
+  expect_identical(L$lift$observed[empty], c(0, 0))
+  expect_identical(L$lift$predicted[empty], c(0, 0))
+  expect_true(all(is.na(L$lift$lift[empty])))
+  expect_true(all(is.na(L$double_lift[empty, ])))
+  ref <- direct_lift(rate, d$y, d$e, rate * d$e, 5L)
+  for (col in c("n", "exposure", "observed", "predicted"))
+    expect_equal(L$lift[[col]], ref[[col]], tolerance = 1e-12, label = col)
+  expect_equal(L$lift$lift[!empty], ref$lift[!empty], tolerance = 1e-12)
+  # Untied rates keep the rule ceiling(i g / n), so each group has n / g rows.
+  withr::local_seed(81)
+  u <- data.frame(x = rnorm(500L))
+  u$y <- rpois(500L, exp(-1 + 0.3 * u$x))
+  fit_u <- act_fit(y ~ t_linear(x), poisson(), data = u)
+  expect_identical(act_lift(fit_u, u, g = 4L)$lift$n, rep(125L, 4L))
 })

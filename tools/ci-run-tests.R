@@ -4,6 +4,8 @@ seed <- Sys.getenv(
   unset = as.character(as.integer(Sys.time()))
 )
 cat("Test order seed (ZUACTGLM_TEST_SEED):", seed, "\n")
+# The build under test: its flags, OpenMP and thread counts (#86).
+str(zuactglm::zuactglm_info())
 set.seed(as.integer(seed))
 testthat::test_dir(
   "tests/testthat",

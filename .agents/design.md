@@ -100,9 +100,10 @@ Three facts from that table set the package's direction:
 - Monotone constraints on ordered factors and splines.
 - A regularisation path, cross-validation by group (policy, not row),
   and a refit without penalty on the selected structure (§6.5).
-- Data in memory (data frame, matrix) or streamed in batches
+- Data in memory (a data frame) or streamed in batches
   (Arrow record batches through `zuarrow`), with one pass over the data
-  per outer iteration (§4.3).
+  per outer iteration (§4.3). A matrix is refused with a pointer to
+  `as.data.frame()` (D43).
 - Pricing outputs: relativity tables, merged-level maps, lift and Gini,
   tariff export, and a comparison between two model versions.
 
@@ -170,8 +171,12 @@ problem, the structure glum and `glmnet` both use:
    met `inner_tol` within `inner_maxit` sweeps is
    `zuactglm_error_converge` (D12, D26).
 3. Line search on the true penalised deviance; stop when its relative
-   change falls below `tol`. A line search that finds no step lowering
-   it is `zuactglm_error_converge` too (D26).
+   change falls below `tol` and, under a non-canonical link, the step
+   moves no coefficient by more than `1e-4 * sqrt(tol)` relative (D47).
+   A line search that finds no step lowering
+   it is `zuactglm_error_converge` too (D26). A step to a non-finite
+   deviance or to means outside the family's domain is halved, as
+   `glm.fit()` halves it (D40).
 
 Only the outer step touches rows. The inner step works on a K × K
 matrix, so its cost is independent of the portfolio size.
@@ -245,6 +250,8 @@ results (D7).
 Threads are OpenMP (D14): `$(SHLIB_OPENMP_CFLAGS)`, plus a `configure`
 probe for `-Xclang -fopenmp -lomp` on macOS, as data.table and `zurand`
 do; without OpenMP the same source builds serial with identical results.
+Windows builds with R's flags too, and the tests require OpenMP wherever
+R's flags are non-empty (D42).
 `threads =` and an option set the count; `OMP_THREAD_LIMIT` is
 respected, at most 2 threads under `_R_CHECK_LIMIT_CORES_`, one in a
 forked child. No BLAS or LAPACK call runs inside the threaded outer
@@ -313,9 +320,11 @@ fit <- act_fit(
 | `t_inter(f, g)` | interaction of two factors |
 | `t_fixed(f, relativities =)` | relativities set outside the model |
 
-Each constructor takes `penalty =` (`"lasso"`, `"ridge"`, a mix, or
-`"none"`) and `weight =` (its penalty's multiplier), so one variable can
-be left unpenalised while others are shrunk. `t_fixed()` covers filed
+Each constructor but `t_fixed()` takes `penalty =` (`"lasso"`, `"ridge"`
+or `"none"`; `"lasso"` or `"none"` for `t_fused()`, `"ridge"` or `"none"`
+for `t_spline()`) and `weight =` (its penalty's multiplier), so one
+variable can be left unpenalised while others are shrunk. A mix of the
+lasso and the ridge on one term is a later version (§14, D43). `t_fixed()` covers filed
 or regulated factors that the model must respect but not estimate: it
 enters as an offset, and `predict()` includes it (D29).
 
@@ -362,7 +371,8 @@ the chosen value stored in the fit (D9).
 
 `offset` is on the link scale, so exposure enters as `log(exposure)`;
 `weights` are prior weights. Rows with zero exposure or zero weight are
-dropped and counted in the fit's summary, never silently. A declared
+dropped and counted in the fit's summary, never silently. A negative or
+non-finite weight is `zuactglm_error_data`, as `glm()` refuses it (D41). A declared
 factor level left with no rows stays in the fit and is priced as another
 level by a fixed rule, listed in the fit like the dropped rows (D25).
 
@@ -386,10 +396,27 @@ which is what `glmnet`'s `standardize = TRUE` gives a 0/1 column. A fused
 step δ_j, between levels j − 1 and j, gets the pairwise weight
 w_j = √(π_{j−1} + π_j) of Bondell–Reich and Gertheiss–Tutz, as the
 multi-type lasso uses: a rare level next to a large one is absorbed into
-it. Linear and spline terms are standardised. λ_max = max |g_j| / w_j.
+it. Linear terms are standardised, and a spline term by one scale for
+the whole term, so that its bounds and its ridge stay on the B-spline
+coefficients (D30). A ridge on a linear, nominal or interaction term has
+the multiplier λ · v · w_j², v the term's `weight =`: it penalises the
+standardised coefficient w_j β_j, as `glmnet`'s `standardize = TRUE` does,
+so rescaling a linear variable changes nothing and a thin level is not
+shrunk harder for being thin (D19, #121). λ_max = max |g_j| / (v_j w_j) over the lasso
+coordinates, v_j the `weight =` of the coordinate's term, so that every
+lasso coordinate is zero at λ_max whatever the term weights; a weight of 0
+leaves a term unpenalised and out of the maximum (2026-12-16, #77). g is
+the deviance gradient at the restricted fit, not at the intercept alone:
+the lasso coordinates at 0, the unpenalised terms fitted, as `glmnet`
+fits its `penalty.factor = 0` columns, and the ridge terms fitted under
+their ridge at λ_max itself, so λ_max is the root of λ = max |g_j(λ)| /
+(v_j w_j) (D44, #122). The w_j stay the intercept-only fit's.
 The weights are computed once on the full data and held fixed across
-folds; they use no response, so nothing leaks. Unit weights
-(`scale = FALSE`) remain available.
+folds; they use no response, so nothing leaks. `act_fit(scale = FALSE)`
+gives unit weights instead: every w_j is 1, so the lasso multiplier is
+λ · v, a non-spline ridge's λ · v and a spline's ridge λ · v · ‖Dβ‖², and
+λ_max = max |g_j| / v_j, as `glmnet`'s `standardize = FALSE` and `smurf`'s
+`pen.weights = "eq"`; the fit records `scale` (D43).
 
 Unit weights already make thin levels the easiest to merge (shrinkage
 λ / (π_j h)); standardisation removes that bias rather than adding to it.
@@ -400,8 +427,8 @@ had the 1 % level enter first in 2 % of replicates with unit weights and
 
 ### 6.5 Selection and refit
 
-- **λ path.** From the smallest λ at which every penalised coefficient
-  is zero, down a log grid. Warm starts along the path.
+- **λ path.** From the smallest λ at which every lasso coefficient
+  is zero (§6.4, D44), down a log grid. Warm starts along the path.
 - **Folds by group.** All rows of a policy land in one fold, so renewals
   do not leak between training and validation. The fold is a hash of
   the group key, so it does not depend on row order or on a seed.
@@ -420,7 +447,7 @@ had the 1 % level enter first in 2 % of replicates with unit weights and
   has no coverage guarantee for fused levels under a CV-chosen λ, and 200
   replicates at the streamed target would take days. Levels merged with
   the base carry a flag, not a zero-width interval; the dispersion of
-  gamma and Tweedie is Pearson's. The fit stores the λ grid, rule, k and
+  every family but Poisson and binomial is Pearson's (D35). The fit stores the λ grid, rule, k and
   group key so a later `interval = "bootstrap"` (group-hash Poisson
   weights, no generator) adds a value, not a break.
 
@@ -439,15 +466,20 @@ dropped row. It is added after the declared levels, which keep their
 order, their unused members and the `ordered` class; in a fused term it
 is off the chain of adjacent levels, a step of its own from the base
 (D28). A missing numeric value is an error unless the term says
-`na = "level"`, which adds an indicator. Pricing data has missing values
-by design, and dropping rows changes the exposure base.
+`na = "level"`, which adds an indicator; the fit records whether the term
+has one and scores later data with the same columns (D32). Pricing data
+has missing values by design, and dropping rows changes the exposure base.
 
 ### 6.8 Tariff export
 
 `act_tariff()` writes one table per term (variable, level, merged group,
 relativity) and the base rate, as CSV, or as one JSON document that also
-records the package version, family, formula, λ, the data's row count
-and exposure, and a hash of the coefficient vector. A rating engine
+records the package version, family, formula, λ, whether the penalty
+was scaled (§6.4), the data's row count and exposure, a hash of the
+coefficient vector, and which file holds each term's table (D45). The
+export is written beside its directory and renamed into place, replacing
+a previous tariff whole and refusing a directory that holds anything
+else (D46). A rating engine
 needs only the tables; a reviewer needs the rest.
 
 ## 7. Errors and messages
@@ -506,7 +538,17 @@ Oracles, not coverage:
 - **Optimality.** Every fit checks its own Karush–Kuhn–Tucker
   conditions: for each coordinate, the gradient of the deviance is
   inside the subdifferential of the penalty, respecting bounds. This
-  oracle needs no other software and runs on every test fit.
+  oracle needs no other software and runs on every test fit. (2026-12-16,
+  #91:) the test oracle shares nothing with the fit's stored system: it
+  rebuilds the design from the call's data and the fit's levels, knots and
+  cells, the gradient from the family's own functions, the §6.4 unit
+  weights from an intercept-only `glm.fit()`, and the penalty and bounds
+  from §5.1, §6.4 and D30, on each fused step and monotone-spline
+  difference; a test-run binding of `act_fit()` applies it to every fit a
+  test makes, except one read from a batch source, which D7 makes the
+  in-memory fit, as reading the source again would change what the test
+  counts. Reason: a check of the stored quadratic passed a penalty or a
+  bound the solver used wrongly but consistently (#88).
 - **No penalty.** With every penalty off, coefficients match
   `stats::glm()` to 1e-8 relative on Poisson, gamma and binomial, and
   `glm()` with a Tweedie family from `statmod` on Tweedie (in the CI
@@ -521,7 +563,8 @@ Oracles, not coverage:
   vacuous: L-BFGS-B met 1e-10 with coefficients off by 9e-8. `zuqp`
   (RFC 0011) is added as a second oracle once it is released.
 - **Lasso path.** On Gaussian and Poisson with linear terms only, the
-  path matches `glmnet` (CI script).
+  path matches `glmnet` (CI script), and so does a ridge (`alpha = 0`,
+  #121).
 - **Fusion.** On the multi-type lasso paper's setting, merged groups
   match `smurf` (CI script).
 - **Streaming.** A streamed fit and an in-memory fit of the same data
@@ -608,6 +651,9 @@ Marked **(M)** when the maintainer decided it in the conversation and
   place of the byte formula.
 - **D14 (M, 2026-12-11).** OpenMP threads with a macOS `configure` probe;
   D7 narrowed to one platform build (§4.4).
+  Amended 2026-12-16 (#86): R's `$(SHLIB_OPENMP_CFLAGS)` on every
+  platform, Windows included, and the probe on macOS only, when R's flags
+  are empty (D42).
 - **D15 (M, 2026-12-11).** Refit Wald intervals only in v0.1.0, behind
   `interval = "refit"` (§6.5).
 - **D16 (M, 2026-12-11).** The inner-problem oracle is a base-R
@@ -627,8 +673,21 @@ Marked **(M)** when the maintainer decided it in the conversation and
   bound-tied pair shares a group (§6.6). The §6.4 weights are computed once
   from an intercept-only IRLS (gaussian: the prior weights exactly) and
   stored in `fit$scale_weights`; ridge on non-spline terms uses λw/w_j² so the
-  penalty is on the standardised coefficient (§6.4, D10).
-- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9).
+  penalty is on the standardised coefficient (§6.4, D10). Amended 2026-12-16
+  (#121): the ridge multiplier on a non-spline term is λ · weight · w_j², as
+  the stated reason requires and as `glmnet`'s `standardize = TRUE` has it,
+  the lasso's scaling squared; λw/w_j² penalised β/w_j, so a Gaussian ridge
+  slope moved from 0.774 to 0.885 when x was multiplied by 10 (§9's
+  invariance oracle) and a nominal level's multiplier grew as 1/(π(1 − π)),
+  the thin-level bias §6.4's scaling removes. A spline's ridge,
+  λ · weight · s² · ‖Dβ‖², already multiplied by its scale (D30) and is
+  unchanged. Oracles: the Gaussian closed form
+  (X′WX + λ · diag(weight · w²))⁻¹X′Wy, the rescaled-x fit, and `glmnet`
+  `alpha = 0` in tools/compare/glmnet.R, on Poisson without an offset and on
+  Gaussian, where the null fit's IRLS weights are constant and so w_j is
+  `glmnet`'s sd; `glmnet`'s gaussian family divides its ridge λ by the
+  response's sd, so that comparison scales the response to sd 1.
+- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61). Amended 2026-12-16 (#77): λ_max divides by each coordinate's whole lasso multiplier, the term's weight times w_j (§6.4); w_j alone was right only at weight 1, and a weight of 0.25 left two coefficients non-zero at "λ_max". Amended 2026-12-16 (#122): the gradient is taken at the fit of the intercept, the unpenalised terms and the ridge terms, not at the intercept-only fit (D44).
 - **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
   (data frames rbind-ed, zuarrow stream handles converted with
   `zuarrow::arrow_to_r`) and run through the same engine as in-memory data —
@@ -662,9 +721,14 @@ Marked **(M)** when the maintainer decided it in the conversation and
   IEEE-754 bytes of the exported coefficient vector, computed exactly (#28).
   `act_lift()` is the lift over near-equal groups of the predicted rate
   (largest first), double-lift crossing those groups with the first factor
-  term's levels; `act_gini()` is the ordered Lorenz Gini, observed losses
+  term's levels (amended 2026-12-16, #81: row i of n ranks into group
+  ceiling(i g / n), and a block of tied rates goes wholly to the group of
+  its middle row, ceiling((first + last) / 2), so a group can be empty;
+  ties are broken by the summed values, so the table is bit-identical under
+  a row permutation, §9. Reason: cutting a tie block by row order moved a
+  factor-only model's lift by up to 0.4 when the rows were shuffled); `act_gini()` is the ordered Lorenz Gini, observed losses
   against exposure with rows sorted by predicted rate, tied rates as one
-  block. Exposure in both is an explicit `exposure =` argument, by default
+  block, summed in an order independent of the rows' (#81). Exposure in both is an explicit `exposure =` argument, by default
   `exp(offset)` for a log link with an offset and 1 per row otherwise, never
   the weights; predicted counts include the offset (amended 2026-12-16, #29:
   the weights are not exposure in the usual `offset = log(exposure)`
@@ -847,9 +911,417 @@ Marked **(M)** when the maintainer decided it in the conversation and
   with the fixed relativities. Reason: a rate that left out a filed factor
   would not be the tariff's rate, and the fit's score equations hold only
   with the factor in.
+- **D30 (C, 2026-12-16).** Spline scaling and penalty (#57, #67). A
+  `t_spline()` term keeps its raw B-spline basis in every fit. Its §6.4
+  standardisation is one scale s for the term: s² is the mean of its basis
+  columns' variances under the null-fit IRLS weights, stored as the unit
+  weight of each of its coefficients in `fit$scale_weights`, so it is held
+  fixed across CV folds like the other weights. The ridge is
+  λ · weight · s² · ‖Dβ‖², with D the second differences of the full
+  coefficient vector, its dropped first coefficient at 0 (D18); a monotone
+  term bounds the first differences of that same vector. Reason: each
+  column used to be divided by its own weighted sd, so the solver's
+  coefficients were β_j · sd_j, and the bounds and the differences acted on
+  them: where the sds varied along the basis an "increasing" fit could fall
+  or be over-constrained, and the coefficients meant something else when the
+  model had a penalised term. One scale keeps λ's strength close to the
+  previous one when the sds are similar, and with no per-column scaling an
+  unpenalised spline beside a penalised term no longer has a missing
+  scaling to apply (#67). The previous ridge also left out the second
+  difference through the dropped coefficient, so the curve's bend at the
+  left end was not penalised.
+- **D31 (C, 2026-12-16).** Spline values outside the boundary knots (#56).
+  A `t_spline()` value beyond the fit's boundary knots (the range of its
+  values by default) is priced at the nearer boundary knot: the encoding
+  clamps x into the boundary knots before evaluating the basis, so
+  `predict()` and everything built on it (`act_lift()`, `act_gini()`,
+  `act_compare()`) hold the curve constant beyond them, the usual tariff
+  convention. A fit refuses a kept row outside its own boundary knots, as
+  `knots =` narrower than the data gives, with `zuactglm_error_data`; rows
+  the fit drops are not checked. User knots must be finite and are taken
+  sorted, as `splineDesign()` sorts them. Reason: outside the boundary
+  knots `splineDesign(outer.ok = TRUE)` returns a zero row, which with the
+  first column dropped is the curve's value at the left end, so a value
+  above the training maximum was priced as the minimum. Refusing new
+  values would leave a holdout unscoreable for one policy older than the
+  training data, and the cubic's own extrapolation is unstable and would
+  break a monotone constraint.
+- **D32 (C, 2026-12-16).** A numeric term's missing-value indicator (#58).
+  Each `t_linear()` and `t_spline()` term records in the fit's structure
+  whether it has an indicator (`na`, `"level"` or `"none"`), decided once at
+  fit time. Encoding against the structure adds the indicator exactly when
+  the fit has one: newdata without a missing value keeps the column at 0,
+  and a missing value of a term whose fit has none is `zuactglm_error_data`
+  naming the term. The coefficient names come from one helper built from
+  the term and its structure, the indicator `x(missing)` before the term's
+  own columns, used by the fit, `predict()` (which compares the names, not
+  only their count), `act_refit()` and `act_tariff()`. In `act_refit()` a
+  numeric term whose own coefficients are zero and whose indicator is not
+  keeps the indicator alone, as `glm(y ~ ... + is.na(x))` would. `act_tariff()`
+  refuses a fit with a live indicator, as it refuses a surviving numeric
+  term, since its tables have no row for a value that is not missing.
+  Reason: the indicator used to be added whenever the data being encoded
+  had a missing value, so a missing value in another term shifted the
+  columns silently, a clean holdout was refused, and the refit and tariff,
+  naming coefficients without the indicator, dropped it and priced the
+  missing rows at the base rate.
+- **D33 (C, 2026-12-16).** A numeric term's missing values in the fit
+  (#68). A `t_spline()` with `na = "level"` takes its default knots from
+  the observed kept values, and a missing value is placed at the lower
+  boundary knot, where the basis row is zero once its first column is
+  dropped (D18), so the indicator is the whole of a missing value's effect
+  against the curve's reference; a spline with no observed value is
+  `zuactglm_error_data`. A `t_linear()` puts it at 0, as before. When every
+  row with a missing value is dropped, the indicator has no kept rows and
+  is not a column: as D28 joins an empty `(missing)` factor level to the
+  base, a missing value is priced with the term at 0 (relativity 1 for the
+  term), the structure records the indicator as `"empty"`, and
+  `empty_levels` lists `(missing)` for the term, which also lists
+  `character(0)` for a numeric term whose indicator has rows. A
+  cross-validation fold whose training rows have no missing value pins the
+  indicator at 0, as D28 pins γ. Reason: the fill used to be 0 before the
+  quantile knots were taken, so 0 became a boundary knot and the curve an
+  extrapolation from it (coefficients near ±42, a ridge fit that did not
+  converge in 100 000 sweeps), and an indicator with no kept rows was an
+  all-zero column, so the Hessian was singular.
+- **D34 (C, 2026-12-16).** The Tweedie profile likelihood (D9, #55).
+  `fit$tweedie$loglik` is the log-likelihood under the Tweedie density
+  with mean μ: the compound Poisson–gamma with N ~ Poisson(λ) claims,
+  λ = μ^(2−p)/(φ(2−p)), each gamma with shape (2−p)/(p−1) and scale
+  φ(p−1)μ^(p−1), and P(0) = e^(−λ). A row of prior weight w has the
+  dispersion φ/w. φ is Pearson's statistic over n − k degrees of freedom
+  for k coefficients, as `summary.glm()` takes it (it was n − 1). The
+  series over the claim count is summed in logs from its largest term,
+  near j = y^(2−p)/(φ(2−p)) (Dunn and Smyth 2005), outward on each side
+  until a term is below e^(−40) of that one; its log terms are concave in
+  j, so nothing beyond is larger. Reason: each claim had a gamma with
+  shape 1/(2−p) and scale φ(2−p), free of μ, so the density's mean was
+  μ^(2−p)/(2−p) and data simulated at p = 1.5 chose 1.4; a prior weight
+  multiplied the log-density rather than dividing the dispersion; and 200
+  terms summed outside logs underflowed to −Inf on claim amounts. The
+  test oracle had copied the formula; it is now the distribution's
+  moments, a `dpois()`/`dgamma()` series in the tests, and
+  `mgcv::ldTweedie()` at statmod's fits in tools/compare/tweedie.R.
+  Amended 2026-12-16 (#69): the profile is taken over the fit's kept rows,
+  with its offset and weights, so a dropped row never reaches it; a grid
+  with no finite log-likelihood is `zuactglm_error_data`.
+- **D35 (C, 2026-12-16).** Refit standard errors (#61). `act_refit()`
+  estimates the dispersion by Pearson's statistic over n − k degrees of
+  freedom for every family but `poisson()` and `binomial()`, as
+  `summary.glm()` does: the quasi families, gaussian, gamma, inverse
+  Gaussian, Tweedie and any other family `act_family()` accepts. The
+  covariance is in the coefficients' own basis: where the refit keeps a
+  term split-coded (a monotone spline, D13), Cov(β) = M Cov(δ) M′. A solver
+  coordinate the refit holds at its bound (a monotone step at zero, a
+  signed linear coefficient at zero) is a constraint that binds, part of
+  the selected structure (§6.5): its row and column of Cov(δ) are zero, k
+  counts the free coordinates only, and `at_bound` flags the coefficient,
+  so the standard errors are those of `glm()` on the design with the tied
+  columns merged, conditional on the structure as D15's intervals are. The
+  refit stores its `dispersion`. Reason: the quasi families and the inverse
+  Gaussian had dispersion 1, so their intervals were too narrow
+  (quasipoisson's standard errors 0.65 of glm()'s on the issue's data), and
+  a monotone spline's covariance was Cov(δ) under β's names. Amended
+  2026-12-17: the covariance is the inverse of the IRLS Hessian at the
+  refit's coefficients, one pass over the rows after IRLS stops, not the
+  last step's Hessian, accumulated at that step's start, which the deviance
+  test leaves up to sqrt(tol) behind the coefficients; on a monotone spline
+  it was 4e-8 from a settled glm(), and agreed with glm() at epsilon =
+  1e-14 only where the two IRLS runs stopped alike, not without long double.
+- **D36 (C, 2026-12-16).** A streamed factor's levels (#60, amends D21).
+  Before the batches are bound, every factor column is given one level set:
+  the order consistent with each batch's own level order, by a topological
+  sort of the precedence each batch's adjacent levels give. An ordered
+  factor must be ordered in every batch, and every step of the sort must be
+  forced: batches that order two levels both ways, or that never order two
+  levels against each other (one batch with `low < mid`, another with
+  `mid < high` is enough; `low` alone and `high` alone is not), are
+  `zuactglm_error_data`. An unordered factor takes the level seen first at
+  an open choice or a cycle. A column that is a factor in one batch and not
+  in another, unless all missing, is refused. A declared level that no
+  batch carries is not in the streamed fit, as the batches cannot say it
+  exists. Reason: `rbind()` takes levels in order of appearance, so a level
+  the first batch lacked, as a per-batch arrow dictionary lacks it, moved to
+  the end of the chain and fused with the wrong neighbour, and the streamed
+  fit was not the in-memory fit (D7). Requiring the same levels in every
+  batch would refuse every per-batch dictionary.
+- **D37 (C, 2026-12-16).** The refit's training data (#74, extends D23).
+  A fit stores `fingerprint`, FNV-1a-64 (in C, `zag_hash`) over its kept
+  rows' design as the C core reads it (each term's encoded column: values,
+  level codes, spline basis block), the fixed terms' offsets, and the
+  response, prior weights and offset; each vector is tagged with its type
+  and length and hashed as little-endian bytes, so the value is the same on
+  every platform. `act_refit()` without `data =`, and so
+  `act_relativities()` and `act_tariff()`, encodes the data it re-reads
+  against the fit's structure and refuses a fingerprint that differs with
+  `zuactglm_error_data`, after the kept-row count check. Data with an equal
+  fingerprint gives the fit the same equations, so a column the model does
+  not read may change, and a value beyond a spline's boundary knot moved
+  further out is the same design (D31); rows in another order are not, as
+  they change the sums' order (D7). A fit without a fingerprint, saved
+  before it, is not checked. Reason: the row count let any data of the same
+  size through, and the tariff then described another model; recomputing
+  the deviance at the fit's coefficients, the cheaper alternative, cannot
+  be compared to the bit with the fit's own.
+- **D38 (C, 2026-12-16).** A monotone fused term in the refit (#78, amends
+  D23). `act_refit()` refits a collapsed `t_fused()` term with a monotone
+  constraint as a fused term on its groups, unpenalised, with the same
+  bound: the groups in level order are its chain, its map takes each raw
+  level to its group, and a `(missing)` level in a group of its own is the
+  group `(missing)`, off the chain and unbounded (D28). A step the bound
+  holds at zero in the refit ties two groups, a binding constraint that D35
+  holds fixed in the covariance and flags in `at_bound`, so the refit is the
+  maximum-likelihood fit with the tied groups merged. A collapsed term
+  without a constraint stays a nominal term on its groups, as D23 says, and
+  its `(missing)` group is labelled the same way. Reason: §6.5 has the refit
+  fix "which constraints bind", and a nominal refit published relativities
+  that broke the declared order whenever the lasso's shrinkage, not the
+  bound, had kept the penalised fit monotone. Amended 2026-12-16 (#79): a
+  refit's collapsed term also carries the raw base and the raw levels with
+  no rows, and the refit of a refit's fit composes its map with the term's
+  own, so the map always starts from the raw levels; `act_relativities()`
+  and `act_tariff()` of the refit's `fit` give a row per raw level, the
+  tables of the fit it came from (byte-identical when no bound binds in the
+  refit). They used to give a row per group, labelled by its number.
+- **D39 (C, 2026-12-16).** Empty cross-validation folds (#70). With
+  `lambda = "cv"` every one of the k folds of the kept rows' group keys must
+  hold rows; a fold with none is `zuactglm_error_data`, naming the empty
+  folds and asking for a smaller k. Folds are not dropped. Reason: an empty
+  fold fitted on every row and entered the CV mean and its standard error as
+  a zero deviance, so the curve was biased and `rule = "1se"` could choose
+  the null model; dropping such folds would make the fit's k differ from the
+  k asked for and from the k it stores for a later bootstrap (§6.5), while a
+  group hash leaves a fold empty only when there are few groups per fold, too
+  few for cross-validation to choose λ well.
+- **D40 (C, 2026-12-16).** Zero curvature, NaN and invalid means (#66,
+  extends D12 and D26). In the C solver a coordinate with no curvature
+  (H_jj + ridge_j ≤ 0, an all-zero column of X'WX, whose gradient is then 0
+  too) takes the projection of 0 onto its bounds rather than 0 / 0, and a
+  non-finite coefficient ends the solve unconverged, with a NaN KKT residual;
+  the IRLS reports either as `zuactglm_error_converge`. An IRLS step to a
+  non-finite deviance, or to a linear predictor or means outside the
+  family's domain (its `valideta()` and `validmu()`), is halved as
+  `glm.fit()` halves it, the cold first step too, and a step that never
+  returns to the domain is `zuactglm_error_converge`. An all-zero column
+  never reaches the solver from the data. In the fit's own kept rows a
+  `t_linear()` term whose values are all 0, or a spline basis column whose
+  span holds no value (user knots), is `zuactglm_error_data`, as D25
+  refuses a factor term with fewer than two levels with rows and §6.4's
+  scaling a constant penalised term. In a cross-validation fold whose
+  training rows hold a linear column at 0 throughout (a flag whose ones all
+  sit in the fold's validation rows), its coordinate is pinned at 0, as D33
+  pins an indicator, and the validation rows are scored with it at 0.
+  Reason: 0 / 0 passed every convergence test as NaN, so a fold without the
+  flag and links whose steps leave the domain ended in a base-R error; a
+  data error names the term, where a singular Hessian or a silent zero
+  coefficient would not; and a column the fold lacks but the data has is a
+  gap of the fold, not of the data.
+- **D41 (C, 2026-12-16).** Prior weights and the controls (#82, amends
+  §6.2). A negative or non-finite prior weight is `zuactglm_error_data`, in
+  `act_fit()` and when `act_refit()` reads the weights again, as `glm()`
+  refuses a negative weight; a weight of 0 still drops its row, counted
+  (§6.2). Every control of `act_fit()` is checked before the data is read,
+  with `zuactglm_error_data` naming it: the counts `maxit`, `inner_maxit`,
+  `max_coef`, `nlambda` (each from 1), `k` (from 2), `threads` and the
+  option `zuactglm.batch_size` are whole numbers up to
+  `.Machine$integer.max`, stored as integers; `tol` and `inner_tol` are
+  finite and > 0; `lambda.min.ratio` is in (0, 1); `lambda` is one finite
+  number ≥ 0, `"path"` or `"cv"`; `start` is finite; `rule` and the term
+  constructors' choices are taken as `match.arg()` takes them, partial
+  matches included; a term's `weight` is one finite number ≥ 0, 0 leaving
+  it unpenalised (§6.4); a `base` is one level name. A constructor may be
+  written `zuactglm::t_linear()`. Reason: a negative weight is an error in
+  the data that dropping hid, and an infinite one was dropped the same way;
+  a count written as a double failed inside the C solver, `nlambda = 2.5`
+  gave a path of three λ values and two columns, `lambda.min.ratio = 2` an
+  increasing grid, and strings compared as numbers.
+- **D42 (C, 2026-12-16).** How OpenMP is built and how the tests know it
+  is on (#86, amends D14 and D21). `src/Makevars` is `src/Makevars.in`
+  with `$(SHLIB_OPENMP_CFLAGS)` in `PKG_CFLAGS` and `PKG_LIBS`, as Writing
+  R Extensions asks, and `src/Makevars.win` carries the same flags, so
+  Windows builds with OpenMP. `configure` probes only on macOS and only
+  when R's own flags are empty: it compiles and runs a call of
+  `omp_get_max_threads()` with `-Xclang -fopenmp -lomp`, using R's `CC`,
+  `CFLAGS`, `CPPFLAGS` and `LDFLAGS`, in a `mktemp -d` directory under the
+  build directory that it removes (and `cleanup` removes one an interrupted
+  run left). The tests take the expectation from R, not from the build:
+  where R's `Makeconf` has a non-empty `SHLIB_OPENMP_CFLAGS`, or
+  `ZUACTGLM_EXPECT_OPENMP=true` is set, `zuactglm_info()$openmp` must be
+  `TRUE`, and the build flags must hold R's. A test that needs a second
+  thread (bit-identity across thread counts, the `OMP_THREAD_LIMIT` and
+  `_R_CHECK_LIMIT_CORES_` caps, the forked child) skips visibly on a serial
+  build or one core and asserts that the fit ran on more than one thread
+  otherwise; its data spans more than one 1024-row block.
+  `tools/ci-run-tests.R` prints `zuactglm_info()`. `ctest/` stays serial,
+  since its mutation and allocation-failure jobs instrument one thread.
+  Reason: the probe hard-coded `-fopenmp`, ignored `CPPFLAGS` and
+  `LDFLAGS`, and wrote fixed paths in `/tmp`, which raced between installs
+  and failed on a `noexec` `/tmp`; and on a serial build every thread test
+  passed with one thread, so a probe that failed silently on Linux would
+  have left D7 untested while CI stayed green. R's `Makeconf` is set when R
+  is built, so a failed package build cannot make the expectation vanish.
+
+- **D43 (C, 2026-12-16).** Unit penalty weights, matrix data and penalty
+  mixes (#85, decided from an expert review). `act_fit(scale = TRUE)` takes
+  one logical, anything else being `zuactglm_error_data`. `scale = FALSE`
+  sets every §6.4 unit weight to 1 through the engine's `unit_w_override`,
+  so the lasso multiplier is λ · v, a non-spline ridge's λ · v and a
+  spline's ridge λ · v · ‖Dβ‖², and λ_max = max |g_j| / v_j; `fit$scale_weights`
+  are then all 1, the same in every fold. The fit stores `scale`, and
+  tariff.json records it (true for a fit saved before it existed). Oracles:
+  the scaled fit with each linear term's weight 1/u, to 1e-10; the
+  multipliers equal to λ · weight exactly; λ_max from `glm()`'s null fit;
+  the Gaussian closed form; CV against fits on each training fold, which
+  need no weights carried over; tools/compare/glmnet.R against
+  `standardize = FALSE` directly, with no weight = 1/sd; and
+  tools/compare/smurf.R at equal λ against `pen.weights = "eq"`, the groups
+  exactly and the coefficients to smurf's precision, beside the merge
+  sequence of the scaled fit, which smurf cannot weight. Matrix data is
+  deleted from §2, and its refusal says to use `as.data.frame()`: every term
+  but `t_linear()` and `t_spline()` needs factors, which a numeric matrix
+  cannot hold, and a design-matrix interface is §15's "Not taken". Penalty
+  mixes move to §14 with the planned API `penalty = c(lasso = a, ridge = b)`
+  for linear, nominal and interaction terms, and §5.1 offers `"lasso"`,
+  `"ridge"` or `"none"`: the engine already applies both penalties to one
+  coordinate, but the ridge scaling had to be right first (#121), and a
+  ridge on fused steps δ and a lasso on a spline are undefined. Reason:
+  §2, §5.1 and §6.4 promised all three and the code had none of them.
+
+- **D44 (C, 2026-12-16).** λ_max's null fit (#122, amends D20). λ_max is
+  max |g_j| / m_j over the lasso coordinates, m_j their multiplier (the
+  term's weight times w_j), with g the gradient of deviance / 2 at the
+  restricted fit: every lasso coordinate of positive weight held at 0 and
+  every other coordinate fitted, by the engine's own IRLS with those
+  coordinates pinned and their bounds kept, and g recomputed by one more
+  pass at the converged coefficients. An unpenalised term, a term of weight
+  0 included, is fitted freely, which is `glmnet`'s rule for
+  `penalty.factor = 0`. A ridge term, and a spline under its default ridge,
+  is fitted under its ridge at λ itself, so g depends on λ and λ_max is
+  the root of φ(λ) = max |g_j(λ)| / m_j − λ. The search starts at the
+  intercept-only gradient's λ, takes one fixed-point step λ = max |g_j(λ)| /
+  m_j from it, doubles or halves until φ changes sign, and closes the
+  bracket by regula falsi in its Illinois form to 1e-10 relative, the upper
+  end returned, where φ ≤ 0, so every lasso coordinate is zero at λ_max
+  (about a dozen restricted fits, warm-started; one fit without a ridge
+  term, none beyond the null fit when only the intercept is free). It never
+  fits at λ = 0: a ridge level without claims has no finite unpenalised
+  fit, and a search started there failed at `maxit = 15` where every fit of
+  the path converges. A search that brackets no root or does not close in
+  200 steps is `zuactglm_error_converge` (D12);
+  no data is known to reach either, since the gradient stays bounded as λ
+  grows (the ridge terms tend to their null space) and the Illinois steps
+  close any bracket of a continuous φ.
+  The §6.4 weights stay the intercept-only fit's (D19). Reason: the
+  intercept-only gradient put λ_max above the true one when an unpenalised
+  term carried signal, by a factor of 11 in the test's data, wasting
+  the path's first points and measuring `lambda.min.ratio` from the wrong
+  reference, and it moved λ_max either way when a ridge term did. Holding
+  the ridge terms at 0 or fitting them unpenalised is simpler, but neither
+  is the smallest λ that zeroes every lasso coordinate (each off by more
+  than 1e-3 relative in the test), and since every `t_spline()` has a ridge
+  by default that would be most pricing models. Oracles: λ_max against the
+  gradient at `glm()` on the unpenalised terms (linear, nominal, a spline
+  basis, a weight-0 lasso term), to 1e-8; with a ridge linear term and a
+  ridge spline, λ_max against the gradient at the fit without the lasso
+  terms at λ_max, scaled and unscaled; every lasso coefficient zero at
+  λ_max and one non-zero at λ_max (1 − 1e-6); a ridge level without claims
+  at `maxit = 15`; `glmnet` with
+  `penalty.factor = 0` on one column in tools/compare/glmnet.R, λ_max to
+  1e-8 and the path to 1e-6.
+
+- **D45 (C, 2026-12-16).** Tariff file names (#62, amends §6.8 and D22).
+  The table of the k-th term of the formula is `tariff_<k>_<label>.csv`,
+  the label being the term's expression (`act_relativities()`'s
+  `variable`) with every byte outside `A-Za-z0-9_.-` replaced by `_` and
+  cut to 32 bytes; `base_rate.csv` and `tariff.json` keep their names.
+  `tariff.json` states the rule in `file_naming` and maps each term to its
+  file in `files` (`term`, `variable`, `file`), and its `tables` stay keyed
+  by variable. k ends at the first `_` after `tariff_`, so two names never
+  match, even ignoring case; the names are short, of characters every
+  filesystem accepts, and no stem is a Windows device name (`CON`, `NUL`,
+  ...) as each starts `tariff_`; the label's bytes are taken as R holds
+  them, not translated, so the name is the same in any locale. Two factor
+  terms of one variable cannot reach the export, as their refit is
+  aliased. Reason: the file name was the label itself, so `Area` and
+  `area` wrote one file on macOS and Windows, with the other's table, and
+  a label with `/` or `"` could not be written. Appending k only on a
+  collision would keep the common names but needs a rule for a sanitised
+  label that equals another's, and a rating engine reads the map anyway.
+
+- **D46 (C, 2026-12-16).** How a tariff is written (#80, amends §6.8).
+  `act_tariff(fit, path)` writes every file into a new hidden directory
+  beside `path` (in its parent, so the rename stays on one filesystem) and
+  renames that directory to `path`. `path` may not exist (it is created,
+  with its parents), be an empty directory, or hold a previous tariff: a
+  `tariff.json` that starts `{"package":"zuactglm"`, a `base_rate.csv`
+  and files named by D45's rule, nothing else; that directory is renamed
+  aside, the new one renamed into place, and the old one removed (or put
+  back if the second rename fails), so for a moment `path` is absent but
+  it never holds a mix. Any other content, a file at `path` included, is
+  `zuactglm_error_data` before anything is written, and so is a write
+  that fails, which removes the new directory and leaves `path` untouched.
+  Reason: writing in place left a previous export's tables beside the new
+  ones, which a rating engine reading every CSV priced from, and an I/O
+  failure part-way left a new table next to the old `base_rate.csv`. Clearing
+  only the files the old `tariff.json` lists would need a JSON reader, and
+  would leave a directory that mixes a tariff with other files, which the
+  rule refuses instead; a refusal costs the caller one `unlink()`, a wrong
+  deletion costs their file.
+
+- **D47 (C, 2026-12-16).** The IRLS stop rule (#123, amends §4.1 step 3).
+  IRLS has converged when the relative change of the penalised deviance,
+  |Δdev| / (|dev| + 0.1), is below `tol`, as `glm.fit()` tests its
+  `epsilon`, and, when the link is not canonical, the whole step (the
+  inner solution minus the current coefficients, in the solver's
+  coordinates) moves no coefficient c_j by more than
+  1e-4 · sqrt(`tol`) · (|c_j| + s_j) + `inner_tol`. s_j =
+  min(1, sqrt(H_11 / H_jj)), H the IRLS Hessian and H_11 the intercept's,
+  is the coefficient that moves the linear predictor by one in
+  IRLS-weighted root mean square, so a covariate on a wide scale is held
+  on the link scale; a column whose H_jj is below double precision of
+  H_11, a level whose means have run to the family's floor, is not
+  tested. A link is canonical when μ'(η) / V(μ) is constant (checked at
+  three means): IRLS is then Newton's method and converges quadratically,
+  and the deviance test alone left those fits 1e-12 from the optimum, so
+  their results are unchanged. `maxit` defaults to 100, was 50. Reason:
+  Fisher scoring on a non-canonical link (Gamma, inverse Gaussian, quasi
+  and Tweedie under the log link) converges linearly, and near the
+  optimum the deviance is quadratic in the coefficients, so a deviance
+  change of 1e-12 left them about 1e-7 from it (1e-6 on the freMTPL2
+  severity and pure premium fits), short of §9's 1e-8; a tighter
+  deviance test asks for changes below double precision. Measured with
+  the step factor at 1e-4 against 1e-3: the freMTPL2 Gamma(log) severity
+  model on hand bands takes 37 IRLS steps (23 before, 33 at 1e-3), with
+  λ = 5 on the case study's terms 49 (29, 41), a Tweedie(1.6) pure
+  premium on hand bands 22 (12, 20), and the #123 test's Gamma(log) fit
+  34 (19) at 1e-10 relative to the settled `glm()` (1.6e-6 before);
+  1e-3 left up to 1e-8 where the rate was 0.9 a step, 1e-4 keeps 100
+  times above the round-off floor of the step (1e-12 relative on 680 000
+  rows), and the Poisson frequency fits, path and CV take the same steps
+  as before (a test of every link added one step to each fit, 31 % on
+  the case study's 20-λ path). 49 steps is why `maxit` doubled. A step
+  test on the linear predictor instead needs a pass over the rows, and a
+  test of the step scaled by sqrt(H_jj) alone never ends for a level of
+  zero claims, whose IRLS weight stops at the family's floor of the mean.
+  Oracle: `glm()` at `epsilon = 1e-14` is itself 1e-8 to 1e-7 from the
+  optimum on these links, so the tests' `glm_tight()` restarts it from its
+  own coefficients until a Fisher step moves none by 1e-11 relative;
+  every unpenalised family to 1e-8 relative in each coefficient
+  (gaussian, poisson, quasipoisson, binomial with 0/1 and `cbind()`
+  responses, Gamma, inverse.gaussian and quasi(mu²) with the log link,
+  Tweedie); a Tweedie level of zero amounts, which runs off towards -Inf,
+  converges (64 steps, `glm()` 55) with the other coefficients those of
+  the fit without its rows, and fails at `maxit` without the skipped
+  column; tools/compare/glm.R against `statmod`'s Tweedie the same way.
 
 ## 14. Later versions, in the order they are expected
 
+- **Penalty mixes** (an elastic net on one term), deferred by D43:
+  `penalty = c(lasso = a, ridge = b)` on `t_linear()`, `t_nominal()` and
+  `t_inter()`, the multipliers a · λ · v · w_j and b · λ · v · w_j² on each
+  coordinate, which the solver already takes together. Not on `t_fused()`,
+  where a ridge on the steps δ is undefined, nor on `t_spline()`, where a
+  lasso on the B-spline coefficients is.
 - **Fusion of nominal factors** by R2VF ranking then fusion, the order
   stored in the model.
 - **Random effects** (credibility) for factors with thousands of levels,

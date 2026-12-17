@@ -51,21 +51,27 @@ test_that("the zuactglm.threads option sets the default thread count", {
 })
 
 test_that("OMP_THREAD_LIMIT and _R_CHECK_LIMIT_CORES_ cap the resolved threads", {
+  # On a serial build every count is 1 and no cap could be seen (#86).
+  skip_if_serial()
   d <- stream_fixture(150L)
-  fit <- withr::with_envvar(list(OMP_THREAD_LIMIT = "1"),
-                           act_fit(thread_form, poisson(), offset = log(exposure),
-                                   data = d, lambda = 0.01, threads = 8L))
-  expect_equal(fit$threads, 1L)
-  fit2 <- withr::with_envvar(list(`_R_CHECK_LIMIT_CORES_` = "TRUE"),
-                            act_fit(thread_form, poisson(), offset = log(exposure),
-                                    data = d, lambda = 0.01, threads = 8L))
-  expect_lte(fit2$threads, 2L)
+  run <- function(env) withr::with_envvar(env, act_fit(
+    thread_form, poisson(), offset = log(exposure), data = d, lambda = 0.01, threads = 8L))
+  free <- run(c(OMP_THREAD_LIMIT = NA, `_R_CHECK_LIMIT_CORES_` = NA))
+  expect_identical(free$threads, min(8L, zuactglm_info()$omp_max_threads))
+  expect_gt(free$threads, 1L)
+  expect_identical(run(c(OMP_THREAD_LIMIT = "1", `_R_CHECK_LIMIT_CORES_` = NA))$threads, 1L)
+  expect_identical(run(c(OMP_THREAD_LIMIT = "2", `_R_CHECK_LIMIT_CORES_` = NA))$threads, 2L)
+  expect_identical(run(c(OMP_THREAD_LIMIT = NA, `_R_CHECK_LIMIT_CORES_` = "TRUE"))$threads, 2L)
 })
 
 test_that("a forked child resolves to one thread", {
   skip_if(.Platform$OS.type == "windows", "mcparallel needs fork")
   skip_on_cran()
+  # On a serial build the parent resolves to one thread too (#86).
+  skip_if_serial()
   d <- stream_fixture(150L)
+  parent <- act_fit(thread_form, poisson(), offset = log(exposure), data = d, lambda = 0.01)
+  expect_gt(parent$threads, 1L)
   p <- parallel::mcparallel(
     act_fit(thread_form, poisson(), offset = log(exposure), data = d,
             lambda = 0.01),

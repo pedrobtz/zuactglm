@@ -10,9 +10,12 @@ t_nominal(f, penalty = "none", weight = 1, base = NULL)
 \item{f}{factor, evaluated in \code{data}. Missing values become a
 \code{(missing)} level, an ordinary level placed after the declared ones.}
 
-\item{penalty}{\code{"none"} in v0.1.0's unpenalised path.}
+\item{penalty}{\code{"none"} (default), \code{"lasso"} or \code{"ridge"}, towards the
+base: one of them, a mix of the two is not offered. Both act on the
+standardised coefficient unless \code{\link[=act_fit]{act_fit()}} says \code{scale = FALSE}.}
 
-\item{weight}{penalty multiplier for the term.}
+\item{weight}{penalty multiplier for the term: one finite number >= 0,
+0 leaving the term unpenalised.}
 
 \item{base}{base level; the most-exposed level other than \code{(missing)} by
 default. It must have rows in the fit.}
