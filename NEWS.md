@@ -9,7 +9,8 @@ Initial release.
   negative or non-finite weight is refused, as `glm()` refuses it), a
   missing factor value becomes a `(missing)` level, a missing numeric value
   gets an indicator with `na = "level"`, and a model too large for
-  `max_coef` is refused with `zuactglm_error_size` before any allocation.
+  `max_coef` is refused with `zuactglm_error_size` before its spline bases
+  or its Hessian are allocated.
   Unpenalised fits match `stats::glm()` run to convergence, to 1e-8 relative in every
   coefficient, halving as it does a step that leaves the family's domain:
   under a non-canonical link (Gamma, inverse Gaussian or Tweedie with the

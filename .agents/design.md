@@ -285,7 +285,9 @@ block, each with its right-hand side, plus the row scratch, and one thread
 runs whenever the dense Hessian's `K(2K+1) · 8` bytes fit;
 `ctest/test_accumulate.c` checks that layout, and `accumulate_rows(budget
 = Inf)` keeps that argument internal. K is counted
-after empty levels and `t_fixed()` terms are dropped, and the error names
+after empty levels and `t_fixed()` terms are dropped, from the terms'
+widths before any spline basis is built (2026-12-17, #114: a `df = 3000`
+spline allocated 923 MB before it was refused), and the error names
 the largest terms. The Hessian
 sits behind an internal accessor (column, diagonal, gradient update), so
 the §14 random-effects release can replace the store without touching

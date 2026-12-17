@@ -380,7 +380,7 @@ act_indicator_spec <- function(tm, x, keep) {
 
 # Build the encoded design for the kept rows. When structure is given (from a
 # fit), levels and bases come from it and unseen factor levels are refused.
-act_encode <- function(terms, structure, data, env, offset, weights) {
+act_encode <- function(terms, structure, data, env, offset, weights, max_coef = Inf) {
   n <- NROW(data)
   keep <- is.finite(offset) & is.finite(weights) & weights > 0
   dropped <- sum(!keep)
@@ -515,14 +515,14 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       # unchanged) and the fit stays identified without a penalty. Dropping
       # the first also makes monotone bounds on the kept coefficients a bound
       # on every first difference of the full coefficient vector.
-      # splineDesign() refuses no values; zero rows are a basis with none (#84).
-      block <- if (length(xk)) splines::splineDesign(knots, xk, ord)[, -1L, drop = FALSE]
-               else matrix(0, 0L, tm$df - 1L)
+      # The basis is built once the coefficients are counted against
+      # max_coef, below (#114).
       struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
                           monotone = tm$monotone, na = na)
       specs[[length(specs) + 1L]] <- list(
-        kind = "spline", name = act_term_label(tm$x), block = block, df = tm$df - 1L,
-        monotone = tm$monotone, penalty = tm$penalty, weight = tm$weight)
+        kind = "spline", name = act_term_label(tm$x), block = NULL, xk = xk, knots = knots,
+        ord = ord, df = tm$df - 1L, monotone = tm$monotone, penalty = tm$penalty,
+        weight = tm$weight)
     } else if (tm$kind == "inter") {
       f <- act_factor(act_eval(tm$f, data, env), "an interaction term")
       g <- act_factor(act_eval(tm$g, data, env), "an interaction term")
@@ -584,6 +584,19 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
     offsets <- c(offsets, k); widths <- c(widths, as.integer(w))
     strides <- c(strides, as.integer(st))
     k <- k + w
+  }
+  # A model too large for max_coef is refused before its spline bases, n
+  # rows by df columns each, are built (§4.5, #114).
+  if (k > max_coef)
+    abort_size(sprintf("%d coefficients exceed max_coef = %d", k, max_coef))
+  for (j in seq_along(specs)) {
+    s <- specs[[j]]
+    if (s$kind != "spline") next
+    # splineDesign() refuses no values; zero rows are a basis with none (#84).
+    s$block <- if (length(s$xk)) splines::splineDesign(s$knots, s$xk, s$ord)[, -1L, drop = FALSE]
+               else matrix(0, 0L, s$df)
+    s$xk <- NULL; s$knots <- NULL; s$ord <- NULL
+    specs[[j]] <- s
   }
   list(specs = specs, structure = struct, widths = widths, strides = strides,
        offsets = offsets, k = k, dropped = dropped, keep = keep,
@@ -946,7 +959,8 @@ act_term_groups <- function(tm, st, coef) {
 #'   in [stats::glm()], so a row with no trials is dropped too.
 #' @param max_coef maximum number of coefficients, a whole number >= 1,
 #'   counted after empty levels are removed; a larger model is refused with
-#'   `zuactglm_error_size` before any allocation.
+#'   `zuactglm_error_size` once its terms' columns are counted, before any
+#'   spline basis, Hessian or workspace of that size is allocated.
 #' @param lambda penalty level, one finite number >= 0; 0 (default) is the
 #'   unpenalised fit, `"path"` fits the whole \eqn{\lambda}{lambda} path, `"cv"` selects \eqn{\lambda}{lambda} by
 #'   grouped cross-validation (needs `group`). The path starts at \eqn{\lambda_{max}}{lambda_max}, the

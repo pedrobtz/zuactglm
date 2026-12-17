@@ -198,9 +198,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # deviance change of tol leaves the coefficients about sqrt(tol) from the
   # optimum, so the step test asks for 1e-4 of that (D47, #123).
   step_tol <- if (act_canonical_link(family)) NULL else 1e-4 * sqrt(tol)
-  enc <- act_encode(terms, NULL, data, env, offset, weights)
-  if (enc$k > max_coef)
-    abort_size(sprintf("%d coefficients exceed max_coef = %d", enc$k, max_coef))
+  # act_encode() counts the coefficients against max_coef before it builds a
+  # spline basis (#114).
+  enc <- act_encode(terms, NULL, data, env, offset, weights, max_coef)
   if (enc$k == 0L) abort_data("the formula has no estimable columns")
   act_check_columns(enc)
 
