@@ -31,6 +31,10 @@ jobs:
     uses: pedrobtz/r-actions/.github/workflows/gctorture.yml@v1
     with:
       profile: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'quick' }}
+      # The suite outgrew the default 500 (#14): about 11.5 minutes there
+      # on 2026-12-16 against 51 at step 100, so near 100 s of plain run
+      # time plus 3,000 s x 100 / step. 2000 is about 4 minutes.
+      quick-step: 2000
       # Inverted, because `cond && 0 || 10` is always 10: an expression
       # treats 0 as false.
       test-timeout-minutes: ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && 10 || 0 }}
