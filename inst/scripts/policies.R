@@ -21,6 +21,15 @@
 #   bonus_malus exp(0.01 * (bonus_malus - 100)).
 
 make_policies <- function(n = 20000L, seed = 2026L) {
+  # The seed is the function's own: the caller's random stream is put back
+  # on exit, or removed if there was none (#63).
+  had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (had_seed) old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+  on.exit(if (had_seed) {
+    assign(".Random.seed", old_seed, envir = globalenv())
+  } else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+    rm(".Random.seed", envir = globalenv())
+  }, add = TRUE)
   set.seed(seed)
   bands <- c("18-20", "21-23", "24-26", "27-29", "30-34", "35-39", "40-44",
              "45-49", "50-54", "55-59", "60-64", "65+")

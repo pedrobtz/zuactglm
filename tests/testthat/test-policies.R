@@ -6,8 +6,11 @@ test_that("the shipped policies data set is make_policies() at its defaults", {
   expect_true(nzchar(script))
   env <- new.env()
   sys.source(script, envir = env)
-  withr::local_seed(1) # make_policies() sets its own seed; restore ours after
+  withr::local_seed(1)
+  before <- get(".Random.seed", envir = globalenv())
   expect_identical(env$make_policies(), zuactglm::policies)
+  # Its seed is its own: the caller's stream is where it was (#63).
+  expect_identical(get(".Random.seed", envir = globalenv()), before)
 })
 
 test_that("a cross-validated fit recovers the bands of the policies data", {

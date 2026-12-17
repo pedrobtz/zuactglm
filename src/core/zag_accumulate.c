@@ -50,6 +50,21 @@ zag_status zag_hessian_bytes(size_t k, size_t *bytes)
     return ZAG_OK;
 }
 
+/* The workspace of nt threads in doubles, cells0 * (nt + 2) + scratch * nt,
+ * in *cells; 0 when its bytes would not fit a size_t, so that a C caller's
+ * large k and thread count never wrap to a small request (#63). */
+static int workspace_cells(size_t cells0, size_t scratch, unsigned nt, size_t *cells)
+{
+    const size_t limit = SIZE_MAX / sizeof(double);
+    if (cells0 > limit / ((size_t)nt + 2)) return 0;
+    size_t blocks = cells0 * ((size_t)nt + 2);
+    if (scratch > limit / nt) return 0;
+    size_t rows = scratch * nt;
+    if (blocks > limit - rows) return 0;
+    *cells = blocks + rows;
+    return 1;
+}
+
 zag_status zag_init(zag_accumulator *state, size_t k, size_t budget,
                     zag_alloc allocate, void *owner)
 {
@@ -64,12 +79,14 @@ zag_status zag_init(zag_accumulator *state, size_t k, size_t budget,
     size_t scratch = 4 * scratch_entries(k) + k + ZAG_TRASH + ZAG_GUARD;
     /* Workspace: the running total, one block buffer per thread, one partial
      * block, then each thread's row scratch. The thread count is capped by
-     * the memory budget (D13). */
+     * the memory budget (D13), and so is one too large for a size_t. */
     unsigned nt = zag_nthreads;
-    while (nt > 1 && cells0 * ((size_t)nt + 2) + scratch * nt > budget / sizeof(double))
+    size_t cells = 0;
+    while (nt > 1 && (!workspace_cells(cells0, scratch, nt, &cells) ||
+                      cells > budget / sizeof(double)))
         nt--;
+    if (!workspace_cells(cells0, scratch, nt, &cells)) return ZAG_SIZE;
     zag_nthreads = nt;
-    size_t cells = cells0 * ((size_t)nt + 2) + scratch * nt;
     double *workspace = allocate(cells, owner);
     if (!workspace) return ZAG_MEMORY;
     memset(workspace, 0, cells * sizeof(double));
@@ -308,7 +325,7 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
         /* One block per thread, then each cell adds the block sums in block
          * order; splitting the cells across threads keeps that order. */
 #ifdef _OPENMP
-#pragma omp parallel num_threads((int)nt)
+#pragma omp parallel num_threads((int)nt) if (nt > 1)
 #endif
         {
 #ifdef _OPENMP

@@ -37,8 +37,8 @@ unsigned zag_omp_max_threads(void);
 
 /* Each term covers disjoint consecutive columns starting at offset.
  * stride -1: one numeric column; 0: one factor; positive: the number of
- * non-reference right levels of an interaction; -2: a dense row-major
- * block of `width` columns (block[r * width + c]). Integer code 0 is the
+ * non-reference right levels of an interaction; -2: a dense column-major
+ * block of `width` columns (block[r + c * nrows]). Integer code 0 is the
  * base. Pointers are borrowed from the current batch only. */
 typedef struct {
     size_t offset, width;
