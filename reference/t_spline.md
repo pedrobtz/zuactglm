@@ -53,8 +53,11 @@ t_spline(
   [`splines::splineDesign()`](https://rdrr.io/r/splines/splineDesign.html),
   finite and taken in sorted order; the default places the boundary
   knots at the range of the fit's values and the interior knots at their
-  quantiles. Every value of the fit must lie within the boundary knots,
-  or the fit is refused with `zuactglm_error_data`.
+  quantiles. Those knots must be distinct: values tied on too few points
+  for `df` (most of them 0, say) repeat a quantile, and the fit is
+  refused with `zuactglm_error_data`, naming the term; a smaller `df` or
+  `knots =` fits it. Every value of the fit must lie within the boundary
+  knots, or the fit is refused with `zuactglm_error_data`.
 
 - na:
 

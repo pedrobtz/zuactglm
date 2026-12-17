@@ -10,21 +10,29 @@ the term's expression with every byte outside `A-Za-z0-9_.-` replaced by
 filesystem and valid on every one (`t_nominal(relevel(region, "west"))`
 as the fourth term writes `tariff_4_relevel_region___west__.csv`);
 `tariff.json` maps each term to its file in `files` and states the rule
-in `file_naming`. It also records the package version, family, formula,
-\\\lambda\\, whether the penalty was scaled (`scale`, see
+in `file_naming`. It also records the package version, family, its
+`link`, the Tweedie variance `power` (`null` for other families) and,
+when
+[`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md)
+chose it, the profile it was chosen by (`tweedie`: `power`, `grid`,
+`loglik`, else `null`), formula, \\\lambda\\, whether the penalty was
+scaled (`scale`, see
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)),
 the kept training rows' count and total exposure (the sum of
 `exp(offset)` over them, so the row count when there is no offset), the
 base rate, the exported coefficients and a hash of the coefficient
 vector, and per term the levels that had no rows in the fit
-(`empty_levels`). Each table has a row for every level of the factor, an
-empty one priced as the level it joined (see
+(`empty_levels`). `tables` and `empty_levels` are JSON objects keyed by
+variable, [`{}`](https://rdrr.io/r/base/Paren.html) for a tariff with no
+factor term left, and `files` an array. Each table has a row for every
+level of the factor, an empty one priced as the level it joined (see
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md))
 and flagged in its `empty` column, also for the `fit` of an
 [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
 whose collapsed terms keep a row per raw level. The tables and base rate
-come from the unpenalised refit on the selected structure (D5), so a
-rating engine can reprice from the tables alone: rate = base rate x
+come from the unpenalised refit on the selected structure (D5), one
+refit for every table, so a streamed fit's source is read once more, and
+a rating engine can reprice from the tables alone: rate = base rate x
 product of the term relativities. That holds for a log link and factor
 terms only: a fit with another link, or with a surviving
 [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),

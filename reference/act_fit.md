@@ -99,7 +99,8 @@ act_fit(
 
   maximum number of coefficients, a whole number \>= 1, counted after
   empty levels are removed; a larger model is refused with
-  `zuactglm_error_size` before any allocation.
+  `zuactglm_error_size` once its terms' columns are counted, before any
+  spline basis, Hessian or workspace of that size is allocated.
 
 - lambda:
 
@@ -115,7 +116,12 @@ act_fit(
   [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
   by default) under its ridge at \\\lambda\_{max}\\ itself, which a
   short search finds. A search that does not end is
-  `zuactglm_error_converge`.
+  `zuactglm_error_converge`. A ridge never sets a coefficient to zero,
+  so a model without a lasso term of positive weight (ridge terms only,
+  a
+  [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
+  included) has no \\\lambda\_{max}\\: its `"path"` or `"cv"` is refused
+  with `zuactglm_error_data`, and it is fitted at a numeric `lambda`.
 
 - maxit:
 
@@ -224,6 +230,22 @@ cells) that had no rows, and per numeric term with missing values
 `scale` and `scale_weights` record the penalty's scaling, and `lasso`
 and `ridge` the multipliers at the fit's \\\lambda\\, one per solver
 coordinate (the steps of a fused term).
+
+The fit keeps the environment it was called from (`call_env`), as well
+as the formula's, which
+[`stats::glm()`](https://rdrr.io/r/stats/glm.html) keeps too:
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+[`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
+and
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+evaluate the call's `data`, `offset` and `weights` there again, and
+[`predict()`](https://rdrr.io/r/stats/predict.html) the terms in the
+formula's. The global environment is saved as a reference, but
+[`saveRDS()`](https://rdrr.io/r/base/readRDS.html) of a fit made inside
+a function writes that function's frame with it, every object in it
+included (a 500-row fit beside a vector of 5e6 doubles writes 40 MB).
+Fit at top level, or remove large objects from the frame, before saving
+such a fit.
 
 ## Details
 

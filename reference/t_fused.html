@@ -59,7 +59,10 @@ so a lasso penalty on \(\delta\) merges adjacent levels (split coding, §4.2).</
 <dl><dt id="arg-f">f<a class="anchor" aria-label="anchor" href="#arg-f"></a></dt>
 <dd><p>ordered factor, evaluated in <code>data</code>, whose declared levels and
 their order are kept (an unordered factor is taken in its level order).
-Missing values become a <code>(missing)</code> level.</p></dd>
+A character vector, which declares no order, is refused with
+<code>zuactglm_error_data</code> (<code><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor()</a></code> would sort it alphabetically, so
+<code>"5-10"</code> would follow <code>"20-30"</code>); <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> reads one against the
+fit's levels. Missing values become a <code>(missing)</code> level.</p></dd>
 
 
 <dt id="arg-monotone">monotone<a class="anchor" aria-label="anchor" href="#arg-monotone"></a></dt>

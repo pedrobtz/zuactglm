@@ -1,11 +1,9 @@
 # Compare two model versions
 
 Per level of every factor term the two fits share, the relativity under
-each model (from
-[`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md))
-and a status: `"unchanged"` when they agree, `"moved"` otherwise.
-Identical models report no change. A shared term whose two tables have
-no level in common has no rows.
+each model and a status: `"unchanged"` when they agree, `"moved"`
+otherwise. Identical models report no change. A shared term whose two
+tables have no level in common has no rows.
 
 ## Usage
 
@@ -27,14 +25,31 @@ act_compare(old, new, data, exposure = NULL)
 - exposure:
 
   optional exposure per row, as in
-  [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md).
+  [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md),
+  used for both Ginis.
 
 ## Value
 
-A list: `changes`, a data frame with `variable`, `level`, `old`, `new`,
-`ratio` and `status`; and `gini`, the named pair of
+A list: `changes`, a data frame with `variable`, `level`, `old`, `new`
+(on the old base), `ratio` and `status`; and `gini`, the named pair of
 [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
-values on `data`.
+values on `data` at the one exposure.
+
+## Details
+
+The relativities are the published ones, from each fit's unpenalised
+refit
+([`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)).
+The new fit's are put on the old fit's base: divided by the new
+relativity of the old base level, when the new table has that level, so
+two fits that price alike on different bases report no change. The Ginis
+are those of the fits as given, scored by
+[`predict()`](https://rdrr.io/r/stats/predict.html) as
+[`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
+scores them, both on one exposure: `exposure` when given, else the old
+fit's default (see
+[`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md)),
+so the pair differs only by the fits' rankings.
 
 ## Examples
 

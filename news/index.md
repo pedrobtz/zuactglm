@@ -13,8 +13,8 @@ Initial release.
   [`glm()`](https://rdrr.io/r/stats/glm.html) refuses it), a missing
   factor value becomes a `(missing)` level, a missing numeric value gets
   an indicator with `na = "level"`, and a model too large for `max_coef`
-  is refused with `zuactglm_error_size` before any allocation.
-  Unpenalised fits match
+  is refused with `zuactglm_error_size` before its spline bases or its
+  Hessian are allocated. Unpenalised fits match
   [`stats::glm()`](https://rdrr.io/r/stats/glm.html) run to convergence,
   to 1e-8 relative in every coefficient, halving as it does a step that
   leaves the family’s domain: under a non-canonical link (Gamma, inverse
@@ -33,12 +33,14 @@ Initial release.
   [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md).
   A
   [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
-  term merges adjacent levels of an ordered factor, optionally monotone;
+  term merges adjacent levels of an ordered factor, optionally monotone
+  (a character vector, which declares no order, is refused);
   [`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md)
   merges levels with the base;
   [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
   fits a cubic B-spline with a second-difference ridge, optionally
-  monotone, held constant beyond its boundary knots. Each term takes a
+  monotone, held constant beyond its boundary knots (default quantile
+  knots that repeat, on tied values, are refused). Each term takes a
   lasso, ridge or no penalty, with weights and sign bounds, and all are
   solved by one bounded coordinate descent engine in C. The lasso and
   the ridge both act on standardised coefficients, as `glmnet`’s
@@ -49,9 +51,12 @@ Initial release.
 - `lambda` can be a single value, `"path"` (a warm-started path from the
   smallest λ that zeroes every lasso coefficient, with the unpenalised
   terms fitted, as `glmnet` fits its unpenalised columns, and the ridge
-  terms under their ridge at that λ) or `"cv"` (grouped cross-validation
-  with
+  terms under their ridge at that λ; a model with ridge terms only has
+  no such λ and is fitted at a numeric one) or `"cv"` (grouped
+  cross-validation with
   [`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md),
+  whose fold is a hash of the key’s canonical text, so an integer and a
+  double key of one value, or one text in two encodings, share a fold,
   by the minimum or one-standard-error rule; a group key that leaves a
   fold empty is refused). A fit’s `deviance` is the model’s deviance and
   its `objective` the penalised objective it minimises;
@@ -85,21 +90,25 @@ Initial release.
   (rows tied on the predicted rate stay in one group, as they form one
   block in
   [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md),
-  so neither depends on the row order),
+  so neither depends on the row order, and its double lift takes one
+  pass over the rows, whatever the groups),
   [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
   and
-  [`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md),
-  which evaluate the fit’s offset on the data they score and refuse one
-  of the wrong length, as `act_refit(data =)` refuses an offset or
-  weights of the wrong length.
+  [`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md)
+  (the new fit’s refit relativities on the old fit’s base, both Ginis at
+  one exposure), which evaluate the fit’s offset on the data they score
+  and refuse one of the wrong length, as `act_refit(data =)` refuses an
+  offset or weights of the wrong length.
   [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
   exports one CSV table per factor term, `tariff_<k>_<label>.csv` from
   the term’s position and its expression reduced to portable characters,
   so the names differ on a case-insensitive filesystem and are valid on
   Windows, `base_rate.csv` and a `tariff.json` with each term’s file,
-  the package version, family, formula, λ, whether the penalty was
-  scaled, row count, exposure and a coefficient hash. Fits with a
-  non-log link or a
+  the package version, family, link, Tweedie power (with the profile
+  that chose it), formula, λ, whether the penalty was scaled, row count,
+  exposure and a coefficient hash; its `tables` and `empty_levels` are
+  objects keyed by variable, [`{}`](https://rdrr.io/r/base/Paren.html)
+  when no factor term is left. Fits with a non-log link or a
   [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
   [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md),
   [`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md)
@@ -111,6 +120,11 @@ Initial release.
   The export is written beside its directory and renamed into place, so
   a failed write leaves the directory as it was; it replaces a previous
   tariff whole and refuses a directory holding anything else.
+  [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+  and
+  [`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md)
+  refit each fit once, whatever the number of its terms, so a streamed
+  fit’s source is read once more per fit.
 - `policies`, a simulated motor portfolio with known bands, for the
   examples and the Get started vignette.
 - [`zuactglm_info()`](https://pedrobtz.github.io/zuactglm/reference/zuactglm_info.md)

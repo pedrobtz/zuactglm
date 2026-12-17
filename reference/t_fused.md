@@ -21,8 +21,13 @@ t_fused(
 - f:
 
   ordered factor, evaluated in `data`, whose declared levels and their
-  order are kept (an unordered factor is taken in its level order).
-  Missing values become a `(missing)` level.
+  order are kept (an unordered factor is taken in its level order). A
+  character vector, which declares no order, is refused with
+  `zuactglm_error_data`
+  ([`factor()`](https://rdrr.io/r/base/factor.html) would sort it
+  alphabetically, so `"5-10"` would follow `"20-30"`);
+  [`predict()`](https://rdrr.io/r/stats/predict.html) reads one against
+  the fit's levels. Missing values become a `(missing)` level.
 
 - monotone:
 

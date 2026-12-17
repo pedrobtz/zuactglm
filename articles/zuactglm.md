@@ -114,7 +114,7 @@ fit <- act_fit(
   nlambda = 10
 )
 fit$lambda
-#> [1] 24.24438
+#> [1] 14.53412
 act_relativities(fit, "driver_age")[, c("level", "relativity", "lower", "upper", "group")]
 #>    level relativity     lower     upper group
 #> 1  18-20  2.1617300 1.8568845 2.5166222     1

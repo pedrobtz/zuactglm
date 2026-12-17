@@ -119,7 +119,8 @@ in <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">stats:
 <dt id="arg-max-coef">max_coef<a class="anchor" aria-label="anchor" href="#arg-max-coef"></a></dt>
 <dd><p>maximum number of coefficients, a whole number &gt;= 1,
 counted after empty levels are removed; a larger model is refused with
-<code>zuactglm_error_size</code> before any allocation.</p></dd>
+<code>zuactglm_error_size</code> once its terms' columns are counted, before any
+spline basis, Hessian or workspace of that size is allocated.</p></dd>
 
 
 <dt id="arg-lambda">lambda<a class="anchor" aria-label="anchor" href="#arg-lambda"></a></dt>
@@ -132,7 +133,11 @@ gradient over the lasso coordinates, each divided by its multiplier
 other term fitted, an unpenalised term (or one of weight 0) freely, as
 <code>glmnet</code> fits its <code>penalty.factor = 0</code> columns, and a ridge term (a
 <code><a href="t_spline.html">t_spline()</a></code> by default) under its ridge at \(\lambda_{max}\) itself, which a short
-search finds. A search that does not end is <code>zuactglm_error_converge</code>.</p></dd>
+search finds. A search that does not end is <code>zuactglm_error_converge</code>.
+A ridge never sets a coefficient to zero, so a model without a lasso term
+of positive weight (ridge terms only, a <code><a href="t_spline.html">t_spline()</a></code> included) has no
+\(\lambda_{max}\): its <code>"path"</code> or <code>"cv"</code> is refused with
+<code>zuactglm_error_data</code>, and it is fitted at a numeric <code>lambda</code>.</p></dd>
 
 
 <dt id="arg-maxit">maxit<a class="anchor" aria-label="anchor" href="#arg-maxit"></a></dt>
@@ -238,6 +243,15 @@ row had one; <code>dropped</code> counts the rows dropped. <code>scale</code> an
 <code>scale_weights</code> record the penalty's scaling, and <code>lasso</code> and <code>ridge</code>
 the multipliers at the fit's \(\lambda\), one per solver coordinate (the steps of a
 fused term).</p>
+<p>The fit keeps the environment it was called from (<code>call_env</code>), as well
+as the formula's, which <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">stats::glm()</a></code> keeps too: <code><a href="act_refit.html">act_refit()</a></code>,
+<code><a href="act_relativities.html">act_relativities()</a></code> and <code><a href="act_tariff.html">act_tariff()</a></code> evaluate the call's <code>data</code>,
+<code>offset</code> and <code>weights</code> there again, and <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> the terms in the
+formula's. The global environment is saved as a reference, but
+<code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code> of a fit made inside a function writes that function's
+frame with it, every object in it included (a 500-row fit beside a
+vector of 5e6 doubles writes 40 MB). Fit at top level, or remove large
+objects from the frame, before saving such a fit.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
