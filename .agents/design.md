@@ -445,7 +445,10 @@ had the 1 % level enter first in 2 % of replicates with unit weights and
   the chosen grouping (D5). Standard errors come from the refit.
 - **Intervals.** `act_relativities(interval = "refit")`, the only value in
   v0.1.0, gives Wald intervals from the refit, labelled as conditional on
-  the selected structure (D15). They ignore the selection step, as
+  the selected structure (D15). Relativities and their intervals need a
+  log link (amended 2026-12-17, #104, D22): a fit with another link is
+  refused, and `act_refit()` gives its link-scale Wald coefficients,
+  standard errors and covariance. They ignore the selection step, as
   Emblem-style tables and regulator guidance expect; a lasso bootstrap
   has no coverage guarantee for fused levels under a CV-chosen λ, and 200
   replicates at the streamed target would take days. Levels merged with
@@ -741,6 +744,17 @@ Marked **(M)** when the maintainer decided it in the conversation and
   `act_compare()` reports per-level old/new relativity with status
   unchanged/moved plus both Ginis. `zujson` joins `Suggests` as the JSON
   reader for the round-trip test (on CRAN, no Remotes).
+  Amended 2026-12-17 (#104): `act_relativities()`, `act_compare()` and
+  `predict(type = "relativity")` refuse a fit whose link is not log with
+  `zuactglm_error_data`, as `act_tariff()` does, pointing to
+  `act_refit()` for the link-scale Wald coefficients, standard errors and
+  covariance. Reason: under another link `linkinv(intercept + coef) /
+  linkinv(intercept)` changes with the other terms' levels and the offset,
+  so it is not a relativity, and its delta-method interval misleads: under
+  the inverse links the standard error was negative and the bounds
+  reversed (400 of 400 replications), and under logit at base
+  probabilities of 0.3 to 0.6 the coverage fell to 0.84. Under the log
+  link the ratio is `exp(coef)` and matches `confint.default` to 4e-8.
 - **D23 (C, 2026-12-16).** `act_refit()` of a streamed fit calls the batch
   source again and assembles it as `act_fit()` does (D21), so the refit of a
   streamed fit is the in-memory refit to the bit (D6, D7); the source must

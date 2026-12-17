@@ -27,7 +27,8 @@ tables have no level in common has no rows.
 }
 \details{
 The relativities are the published ones, from each fit's unpenalised
-refit (\code{\link[=act_relativities]{act_relativities()}}). The new fit's are put on the old fit's base:
+refit (\code{\link[=act_relativities]{act_relativities()}}), so both fits need a log link: a fit with
+another is refused with \code{zuactglm_error_data}. The new fit's are put on the old fit's base:
 divided by the new relativity of the old base level, when the new table
 has that level, so two fits that price alike on different bases report
 no change. The Ginis are those of the fits as given, scored by \code{\link[=predict]{predict()}}

@@ -85,6 +85,12 @@ Initial release.
   directory holding anything else. `act_tariff()` and `act_compare()` refit
   each fit once, whatever the number of its terms, so a streamed fit's
   source is read once more per fit.
+  Relativities need a log link: `act_relativities()`, `act_compare()` and
+  `predict(type = "relativity")` refuse a fit with any other link with
+  `zuactglm_error_data`, as `act_tariff()` does, since the ratio of means
+  is then no relativity and its interval can be reversed; `act_refit()`
+  gives such a fit's link-scale Wald coefficients, standard errors and
+  covariance.
 * `policies`, a simulated motor portfolio with known bands, for the examples
   and the Get started vignette.
 * `zuactglm_info()` reports the BLAS and LAPACK libraries used by R and the

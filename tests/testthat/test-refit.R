@@ -223,9 +223,11 @@ test_that("act_refit() of a penalised cbind() fit equals glm() on the collapsed 
   expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8)
   expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8)
   expect_equal(r$fit$deviance, g$deviance, tolerance = 1e-8)
-  # The relativities, which go through the refit, read the same groups.
-  rel <- act_relativities(fit, "a")
-  expect_equal(rel$merged_with_base, rel$level %in% zero)
+  # The refit merged the zero level with the base and kept the others. A
+  # logit fit has no relativities, which need a log link (#104).
+  expect_false(paste("a", zero) %in% names(r$coefficients))
+  expect_true(all(paste("a", setdiff(lv, zero)) %in% names(r$coefficients)))
+  expect_error(act_relativities(fit, "a"), class = "zuactglm_error_data")
 })
 
 test_that("act_refit() takes Pearson's dispersion for every family that has one (#61)", {

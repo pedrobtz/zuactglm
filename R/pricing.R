@@ -5,6 +5,20 @@
 # which may be gone by the time a holdout is scored (#29).
 act_call_env <- function(fit) if (is.null(fit$call_env)) globalenv() else fit$call_env
 
+# A relativity is exp(coef), the same at every level of the other terms and
+# every offset, under a log link only: under another link
+# linkinv(intercept + coef) / linkinv(intercept) moves with them, and its
+# delta-method interval can be reversed. So act_relativities(),
+# act_compare() and predict(type = "relativity") refuse it, as act_tariff()
+# does (D22, #104).
+act_need_log_link <- function(fit, what) {
+  if (!identical(fit$family$link, "log"))
+    abort_data(sprintf(paste(
+      "%s needs a log link, not %s, as a relativity is exp(coefficient) only",
+      "under it; act_refit() gives the link-scale Wald coefficients, se and vcov"),
+      what, fit$family$link), link = fit$family$link)
+}
+
 # Variable name of term i of a fit.
 act_term_var <- function(fit, i) {
   tm <- fit$terms[[i]]
@@ -15,8 +29,13 @@ act_term_var <- function(fit, i) {
 #'
 #' The published relativities come from the unpenalised refit on the selected
 #' structure (D5), so `relativity` is `exp()` of the refit coefficient against
-#' the base level for a log link (on the response scale in general:
-#' `linkinv(intercept + coef) / linkinv(intercept)`). `interval = "refit"`, the
+#' the base level. A relativity needs a log link: under any other link
+#' `linkinv(intercept + coef) / linkinv(intercept)` changes with the other
+#' terms' levels and the offset, so it is not a relativity, and its
+#' delta-method interval can be reversed. A fit with another link is refused
+#' with `zuactglm_error_data`, as [act_tariff()] refuses it; [act_refit()]
+#' gives its link-scale Wald coefficients, `se` and `vcov`.
+#' `interval = "refit"`, the
 #' only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
 #' errors, conditional on the selected structure. Levels merged with the
 #' base carry `merged_with_base = TRUE` and `NA` intervals — a flag, not a
@@ -46,6 +65,7 @@ act_relativities <- function(fit, term, interval = "refit") {
   if (!identical(interval, "refit"))
     abort_data("interval must be \"refit\", the only value in v0.1.0 (D15)")
   if (!inherits(fit, "act_fit")) abort_data("act_relativities() needs an act_fit object")
+  act_need_log_link(fit, "act_relativities()")
   vars <- vapply(seq_along(fit$terms), function(i) act_term_var(fit, i), character(1))
   if (is.character(term) && length(term) == 1L) {
     # A name is matched among the factor terms only, so an interaction of
@@ -313,7 +333,8 @@ act_gini_of <- function(h) {
 #' tables have no level in common has no rows.
 #'
 #' The relativities are the published ones, from each fit's unpenalised
-#' refit ([act_relativities()]). The new fit's are put on the old fit's base:
+#' refit ([act_relativities()]), so both fits need a log link: a fit with
+#' another is refused with `zuactglm_error_data`. The new fit's are put on the old fit's base:
 #' divided by the new relativity of the old base level, when the new table
 #' has that level, so two fits that price alike on different bases report
 #' no change. The Ginis are those of the fits as given, scored by [predict()]
@@ -338,6 +359,8 @@ act_gini_of <- function(h) {
 act_compare <- function(old, new, data, exposure = NULL) {
   if (!inherits(old, "act_fit")) abort_data("act_compare() needs act_fit objects")
   if (!inherits(new, "act_fit")) abort_data("act_compare() needs act_fit objects")
+  act_need_log_link(old, "act_compare()")
+  act_need_log_link(new, "act_compare()")
   if (!is.data.frame(data) || !nrow(data)) abort_data("data must be a data frame with rows")
   e <- act_exposure_arg(substitute(exposure), data, parent.frame())
   vars_old <- vapply(seq_along(old$terms), function(i) act_term_var(old, i), character(1))
