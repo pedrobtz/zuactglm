@@ -13,6 +13,15 @@
  * buffer per thread and the partial block, plus nthreads row scratches
  * (design §4.5; ctest/test_accumulate.c checks the size). */
 #define ZAG_TRASH 16u
+
+/* Cells between the workspace's regions (the total, each block buffer, the
+ * partial block and each thread's row scratch), and after the last: 0 in
+ * the package. The C test driver builds with some, fills them with a
+ * canary and checks them after every call, so a loop that runs one cell
+ * past its region, or a region placed off its offset, is seen (#119). */
+#ifndef ZAG_GUARD
+#define ZAG_GUARD 0u
+#endif
 #define ZAG_SCRATCH 2048u
 
 typedef enum { ZAG_OK, ZAG_SIZE, ZAG_MEMORY, ZAG_DATA } zag_status;

@@ -1,0 +1,34 @@
+# The C core's driver, ctest/, on each OS: tools/ci/platform.sh, one job per
+# OS (#119).
+on:
+  # No `push:`. A pull request already checks its merge with main, so the
+  # push after merge would check the same tree again. Main is checked by the
+  # schedule below.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 1"
+
+name: platforms
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  platforms:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:platforms'))
+    uses: pedrobtz/r-actions/.github/workflows/platforms.yml@v1
+    with:
+      profile: auto
+      # The driver is C alone: a change to R/ or tests/testthat only skips it.
+      skip-r-only: true
+      os: '["ubuntu-latest", "macos-latest", "windows-latest"]'

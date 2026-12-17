@@ -58,8 +58,10 @@ zag_status zag_init(zag_accumulator *state, size_t k, size_t budget,
     if (zag_hessian_bytes(k, &bytes) != ZAG_OK || bytes > budget)
         return ZAG_SIZE;
     size_t packed = k * (k + 1) / 2;
-    size_t cells0 = packed + k; /* one block buffer: total + packed triangle + rhs */
-    size_t scratch = 4 * scratch_entries(k) + k + ZAG_TRASH;
+    /* One block buffer, the packed triangle and the right-hand side, and
+     * one thread's row scratch, each followed by its guard cells. */
+    size_t cells0 = packed + k + ZAG_GUARD;
+    size_t scratch = 4 * scratch_entries(k) + k + ZAG_TRASH + ZAG_GUARD;
     /* Workspace: the running total, one block buffer per thread, one partial
      * block, then each thread's row scratch. The thread count is capped by
      * the memory budget (D13). */
@@ -267,12 +269,13 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
         if (!valid_term(&terms[t], rows)) return ZAG_DATA;
 
     size_t cells = state->packed + state->k;
+    size_t span = cells + ZAG_GUARD; /* a buffer and its guard */
     double *total = state->workspace;
-    double *bufs = total + cells; /* state->nthreads block buffers */
-    double *partial = bufs + (size_t)state->nthreads * cells;
+    double *bufs = total + span; /* state->nthreads block buffers */
+    double *partial = bufs + (size_t)state->nthreads * span;
     size_t entries = scratch_entries(state->k);
-    size_t per_thread = 4 * entries + state->k + ZAG_TRASH;
-    double *scratch = partial + cells; /* row scratch, then trash, per thread */
+    size_t per_thread = 4 * entries + state->k + ZAG_TRASH + ZAG_GUARD;
+    double *scratch = partial + span; /* row scratch, then trash, per thread */
 
     /* Blocks follow the global row index across calls, so batch boundaries
      * never move a block. Complete blocks are summed one per thread and the
@@ -312,7 +315,7 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
 #pragma omp for schedule(static)
 #endif
             for (size_t t = 0; t < cb; ++t) {
-                double *buf = bufs + t * cells;
+                double *buf = bufs + t * span;
                 memset(buf, 0, cells * sizeof(double));
                 add_rows(buf, state->packed, terms, nterms, w, z,
                          start + t * ZAG_BLOCK_ROWS, start + (t + 1) * ZAG_BLOCK_ROWS,
@@ -323,7 +326,7 @@ zag_status zag_add(zag_accumulator *state, const zag_term *terms, size_t nterms,
 #pragma omp for schedule(static)
 #endif
             for (size_t i = 0; i < cells; ++i)
-                for (size_t t = 0; t < cb; ++t) total[i] += bufs[t * cells + i];
+                for (size_t t = 0; t < cb; ++t) total[i] += bufs[t * span + i];
         }
         start += cb * ZAG_BLOCK_ROWS;
     }
@@ -413,9 +416,8 @@ zag_status zag_eta(const zag_term *terms, size_t nterms, const double *beta,
 
 void zag_finish(const zag_accumulator *state, double *dense, double *rhs)
 {
-    size_t cells = state->packed + state->k;
     const double *total = state->workspace;
-    const double *block = total + cells * (1 + state->nthreads);
+    const double *block = total + (state->packed + state->k + ZAG_GUARD) * (1 + state->nthreads);
     for (size_t j = 0; j < state->k; ++j) {
         size_t pos = triangle_start(j);
         for (size_t i = 0; i <= j; ++i) {
