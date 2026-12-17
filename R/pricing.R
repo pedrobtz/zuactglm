@@ -250,11 +250,15 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))
-    for (i in seq_len(g)) for (lv in levs) {
-      idx <- which(grp == i & as.character(f) == lv)
-      ex <- sum(e[idx])
-      if (ex > 0) double_lift[i, lv] <- (sum(y[idx]) / ex) / overall
-    }
+    # One pass over the rows: each row's cell of the g x levels matrix, its
+    # exposure and response summed by cell in row order (#110).
+    lv <- match(as.character(f), levs)
+    ok <- !is.na(lv)
+    cell <- grp[ok] + g * (lv[ok] - 1L)
+    sums <- rowsum(cbind(e[ok], y[ok]), cell, reorder = TRUE)
+    at <- as.integer(rownames(sums))
+    has <- sums[, 1L] > 0
+    double_lift[at[has]] <- (sums[has, 2L] / sums[has, 1L]) / overall
   }
   list(lift = lift, double_lift = double_lift)
 }
