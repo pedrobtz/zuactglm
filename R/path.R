@@ -269,7 +269,7 @@ act_refit <- function(fit, data = NULL) {
                       threads = fit$threads,
                       batch_size = if (is.null(fit$batch_size)) 4096L else fit$batch_size,
                       scale = !isFALSE(fit$scale),
-                      call = fit$call, call_env = call_env)
+                      call = fit$call, call_env = call_env, hessian_at_fit = TRUE)
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian (§6.5, #61).
   enc2 <- act_encode(terms2, fit2$structure, data, env, offset, weights)
@@ -297,7 +297,11 @@ act_refit <- function(fit, data = NULL) {
   }
   k <- length(coord)
   vc <- matrix(0, k, k)
-  vc[free, free] <- disp * solve(fit2$hessian[free, free, drop = FALSE])
+  # The Hessian at the refit's coefficients, not the last IRLS step's,
+  # which is a step behind them (#61).
+  H <- fit2$hessian_at_fit
+  fit2$hessian_at_fit <- NULL
+  vc[free, free] <- disp * solve(H[free, free, drop = FALSE])
   # In the β basis: Cov(β) = M Cov(δ) M'.
   vcov <- if (is.null(M)) vc else M %*% vc %*% t(M)
   nms <- names(fit2$coefficients)

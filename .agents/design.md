@@ -1021,7 +1021,13 @@ Marked **(M)** when the maintainer decided it in the conversation and
   refit stores its `dispersion`. Reason: the quasi families and the inverse
   Gaussian had dispersion 1, so their intervals were too narrow
   (quasipoisson's standard errors 0.65 of glm()'s on the issue's data), and
-  a monotone spline's covariance was Cov(δ) under β's names.
+  a monotone spline's covariance was Cov(δ) under β's names. Amended
+  2026-12-17: the covariance is the inverse of the IRLS Hessian at the
+  refit's coefficients, one pass over the rows after IRLS stops, not the
+  last step's Hessian, accumulated at that step's start, which the deviance
+  test leaves up to sqrt(tol) behind the coefficients; on a monotone spline
+  it was 4e-8 from a settled glm(), and agreed with glm() at epsilon =
+  1e-14 only where the two IRLS runs stopped alike, not without long double.
 - **D36 (C, 2026-12-16).** A streamed factor's levels (#60, amends D21).
   Before the batches are bound, every factor column is given one level set:
   the order consistent with each batch's own level order, by a topological

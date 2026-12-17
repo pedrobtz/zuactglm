@@ -189,7 +189,8 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                        nlambda = 100L, lambda.min.ratio = 0.01,
                        group = NULL, k = 10L, rule = "min", start = NULL,
                        call = NULL, call_env = NULL, unit_w_override = NULL,
-                       threads = 1L, batch_size = 4096L, scale = TRUE) {
+                       threads = 1L, batch_size = 4096L, scale = TRUE,
+                       hessian_at_fit = FALSE) {
   threads <- act_resolve_threads(threads)
   # IRLS stops on the deviance test alone when the link is canonical, where
   # it is Newton's method and converges quadratically; otherwise (Fisher
@@ -594,8 +595,19 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       if (length(start) != enc$k) abort_data("start must have one value per coefficient")
       beta_in(start)
     }
-    return(make_fit(run_irls(enc, yk, wk, ok, lambda, beta_start, warm = !is.null(start)),
-                    lambda))
+    res <- run_irls(enc, yk, wk, ok, lambda, beta_start, warm = !is.null(start))
+    fit <- make_fit(res, lambda)
+    # The stored quadratic is the last IRLS step's, accumulated at that
+    # step's start, which the deviance test leaves up to sqrt(tol) from the
+    # coefficients. hessian_at_fit (the refit's covariance, #61) adds the
+    # Hessian at the coefficients themselves: one more pass over the rows.
+    if (hessian_at_fit) {
+      y0 <- yk; w0 <- wk
+      if (!is.null(fam_code)) { y0 <- as.double(y0); w0 <- as.double(w0) }
+      fit$hessian_at_fit <- irls_quadratic(enc, y0, w0, as.double(ok + enc$fixed_offset),
+                                           res$eta, res$mu)$H
+    }
+    return(fit)
   }
 
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.

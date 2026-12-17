@@ -302,10 +302,10 @@ test_that("act_refit() gives a monotone spline's standard errors in the B-spline
   expect_false(any(r$at_bound))
   # Oracle: glm() on the refit's own basis, its first column dropped.
   B <- splines::splineDesign(r$fit$structure[[1]]$knots, d$x, 4L)[, -1L]
-  # glm() rather than glm_tight(): the refit's covariance is from the
-  # Hessian of its last IRLS step, one step before its coefficients, as
-  # glm()'s is, and that step's 2e-8 shows in the covariance (#123).
-  g <- glm(y ~ B, family = poisson(), data = d, control = glm.control(epsilon = 1e-14, maxit = 100))
+  # glm_tight(), settled to 1e-11: the refit's covariance is the Hessian at
+  # its own coefficients, not at the last IRLS step's start, whose distance
+  # from them (2e-8 here) depends on where the deviance test stops (#61).
+  g <- glm_tight(y ~ B, family = poisson(), data = d)
   expect_equal(unname(r$coefficients), unname(coef(g)), tolerance = 1e-8)
   expect_equal(unname(r$se), unname(summary(g)$coefficients[, 2]), tolerance = 1e-8)
   expect_equal(unname(r$vcov), unname(vcov(g)), tolerance = 1e-8)
@@ -337,9 +337,10 @@ test_that("act_refit() holds a binding monotone bound in its standard errors and
   M[-1L, -1L] <- lower.tri(diag(k - 1L), diag = TRUE)
   free <- !tied
   Z <- cbind(1, B) %*% M[, free]
-  # glm(), not glm_tight(), for the covariance, as above.
-  g <- glm(d$y ~ 0 + Z, family = quasipoisson(),
-           control = glm.control(epsilon = 1e-14, maxit = 100))
+  # glm_tight(), as above: a covariance one IRLS step behind the
+  # coefficients was 4e-8 from it, and matched glm() at epsilon = 1e-14
+  # only where both stopped alike, not on a build without long double.
+  g <- glm_tight(d$y ~ 0 + Z, family = quasipoisson())
   V <- M[, free] %*% vcov(g) %*% t(M[, free])
   expect_equal(unname(r$coefficients), as.vector(M[, free] %*% coef(g)), tolerance = 1e-8)
   expect_equal(unname(r$vcov), V, tolerance = 1e-8)
