@@ -22,7 +22,7 @@ with one sub-issue per stage.
 | 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | [#50](https://github.com/pedrobtz/zuactglm/pull/50) | 2026-12-16 |
 | 10 | [Full CI](#stage-10--full-ci) | full | [#12](https://github.com/pedrobtz/zuactglm/issues/12) | [#53](https://github.com/pedrobtz/zuactglm/pull/53) | 2026-12-16 |
 | 11 | [v0.1.0 readiness](#stage-11--v010-readiness) | full | [#13](https://github.com/pedrobtz/zuactglm/issues/13) | [#54](https://github.com/pedrobtz/zuactglm/pull/54) | 2026-12-16 |
-| 12 | [Review](#stage-12--review) | full | [#14](https://github.com/pedrobtz/zuactglm/issues/14) | | |
+| 12 | [Review](#stage-12--review) | full | [#14](https://github.com/pedrobtz/zuactglm/issues/14) | [#125](https://github.com/pedrobtz/zuactglm/pull/125), [#127](https://github.com/pedrobtz/zuactglm/pull/127) | |
 
 The comparisons the family rule keeps out of the package (`statmod`,
 `glmnet`, `smurf`, freMTPL2) run in one Linux workflow of the package's own,
@@ -683,6 +683,22 @@ blocking finding fixed.
   release commit.
 
 **Design.** [§12](design.md#12-acceptance-criteria-for-v010).
+
+**Progress (2026-12-17).** The critical review's fixes merged in
+[#125](https://github.com/pedrobtz/zuactglm/pull/125). The CRAN review
+([#127](https://github.com/pedrobtz/zuactglm/pull/127)) added an example to
+every exported function, rewrote `Description` with its method references,
+cleared the spelling check, put the r-universe install first in the README
+and named the CI legs in `cran-comments.md`. Deviation, dated 2026-12-17:
+
+- The CRAN review is not clean, so #14 stays open. With the incoming
+  remote checks on, `R CMD check --as-cran` adds a second NOTE besides
+  "New submission": zuarrow, in `Suggests`, is not in a mainstream
+  repository ([#126](https://github.com/pedrobtz/zuactglm/issues/126)).
+  CRAN's pretest does not read `cran-comments.md`, so the CRAN upload
+  waits on zuarrow reaching CRAN or on dropping it from `Suggests`. The
+  r-universe release does not wait.
+- No finding changed behaviour, so no new test and no `NEWS.md` entry.
 
 ## After 0.1.0
 
