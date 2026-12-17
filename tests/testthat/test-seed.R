@@ -5,9 +5,15 @@
 # later file's order whatever the seed, so every seed goes through
 # withr::local_seed(), which restores the stream on exit; and a test file
 # holds only test_that() calls, as a function it defined at top level could
-# be shuffled after the tests that call it (#87).
+# be shuffled after the tests that call it (#87). withr::local_seed()
+# restores the stream from withr 3.0.3 on (r-lib/withr#286): before it, the
+# restore was registered with on.exit() inside the deferred expression and,
+# depending on R's version, never ran. The tests that check the stream is
+# restored skip under an older withr, such as a container's preinstalled one,
+# whose fixtures cannot restore it whatever they do.
 
 test_that("every helper fixture leaves the global random stream as it found it (#87)", {
+  skip_if(utils::packageVersion("withr") < "3.0.3", "withr::local_seed() restores from withr 3.0.3")
   files <- list.files(test_path(), pattern = "^helper-.*[.]R$", full.names = TRUE)
   fixtures <- character(0)
   for (f in files) for (e in as.list(parse(f, keep.source = FALSE))) {
@@ -83,6 +89,7 @@ test_that("a test that draws random numbers seeds them itself (#87)", {
 })
 
 test_that("the order the runner draws for a file depends on the seed (#87)", {
+  skip_if(utils::packageVersion("withr") < "3.0.3", "withr::local_seed() restores from withr 3.0.3")
   # As source_file() shuffles a file of ten tests, after a fixture has run.
   order_at <- function(seed) {
     withr::local_seed(seed)
