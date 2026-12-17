@@ -25,15 +25,28 @@ act_check_weight <- function(weight) act_check_real(weight, "weight", ">= 0", 0)
 #'   offset = log(exposure), data = policies)
 #' fit$coefficients
 #' @export
-t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
-                       bound = c("none", "positive", "negative")) {
+t_linear <- function(
+  x,
+  penalty = "none",
+  weight = 1,
+  na = c("error", "level"),
+  bound = c("none", "positive", "negative")
+) {
   penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
   weight <- act_check_weight(weight)
   na <- act_check_choice(na, c("error", "level"), "na")
   bound <- act_check_choice(bound, c("none", "positive", "negative"), "bound")
-  structure(list(kind = "linear", x = substitute(x), penalty = penalty,
-                 weight = weight, na = na, bound = bound),
-            class = "act_term")
+  structure(
+    list(
+      kind = "linear",
+      x = substitute(x),
+      penalty = penalty,
+      weight = weight,
+      na = na,
+      bound = bound
+    ),
+    class = "act_term"
+  )
 }
 
 #' A nominal (unordered) factor term
@@ -56,9 +69,16 @@ t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
 #' @export
 t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
   penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
-  structure(list(kind = "nominal", f = substitute(f), penalty = penalty,
-                 weight = act_check_weight(weight), base = act_check_base(base)),
-            class = "act_term")
+  structure(
+    list(
+      kind = "nominal",
+      f = substitute(f),
+      penalty = penalty,
+      weight = act_check_weight(weight),
+      base = act_check_base(base)
+    ),
+    class = "act_term"
+  )
 }
 
 #' An interaction of two factors
@@ -75,9 +95,16 @@ t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
 #' @export
 t_inter <- function(f, g, penalty = "none", weight = 1) {
   penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
-  structure(list(kind = "inter", f = substitute(f), g = substitute(g),
-                 penalty = penalty, weight = act_check_weight(weight)),
-            class = "act_term")
+  structure(
+    list(
+      kind = "inter",
+      f = substitute(f),
+      g = substitute(g),
+      penalty = penalty,
+      weight = act_check_weight(weight)
+    ),
+    class = "act_term"
+  )
 }
 
 #' A fixed term: relativities set outside the model
@@ -101,8 +128,10 @@ t_inter <- function(f, g, penalty = "none", weight = 1) {
 #' fit$coefficients
 #' @export
 t_fixed <- function(f, relativities) {
-  structure(list(kind = "fixed", f = substitute(f), relativities = relativities),
-            class = "act_term")
+  structure(
+    list(kind = "fixed", f = substitute(f), relativities = relativities),
+    class = "act_term"
+  )
 }
 
 #' A fused (ordered) factor term
@@ -140,14 +169,30 @@ t_fixed <- function(f, relativities) {
 #'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 #' act_groups(fit)
 #' @export
-t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
-                    penalty = c("lasso", "none"), weight = 1, base = NULL) {
-  monotone <- act_check_choice(monotone, c("none", "increasing", "decreasing"), "monotone")
+t_fused <- function(
+  f,
+  monotone = c("none", "increasing", "decreasing"),
+  penalty = c("lasso", "none"),
+  weight = 1,
+  base = NULL
+) {
+  monotone <- act_check_choice(
+    monotone,
+    c("none", "increasing", "decreasing"),
+    "monotone"
+  )
   penalty <- act_check_choice(penalty, c("lasso", "none"), "penalty")
-  structure(list(kind = "fused", f = substitute(f), monotone = monotone,
-                 penalty = penalty, weight = act_check_weight(weight),
-                 base = act_check_base(base)),
-            class = "act_term")
+  structure(
+    list(
+      kind = "fused",
+      f = substitute(f),
+      monotone = monotone,
+      penalty = penalty,
+      weight = act_check_weight(weight),
+      base = act_check_base(base)
+    ),
+    class = "act_term"
+  )
 }
 
 #' A P-spline term on a numeric variable
@@ -192,18 +237,44 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #'   family = poisson(), offset = log(exposure), data = policies, lambda = 1)
 #' fit$coefficients
 #' @export
-t_spline <- function(x, df = 5, monotone = c("none", "increasing", "decreasing"),
-                     penalty = c("ridge", "none"), weight = 1, knots = NULL,
-                     na = c("error", "level")) {
-  monotone <- act_check_choice(monotone, c("none", "increasing", "decreasing"), "monotone")
+t_spline <- function(
+  x,
+  df = 5,
+  monotone = c("none", "increasing", "decreasing"),
+  penalty = c("ridge", "none"),
+  weight = 1,
+  knots = NULL,
+  na = c("error", "level")
+) {
+  monotone <- act_check_choice(
+    monotone,
+    c("none", "increasing", "decreasing"),
+    "monotone"
+  )
   penalty <- act_check_choice(penalty, c("ridge", "none"), "penalty")
   na <- act_check_choice(na, c("error", "level"), "na")
   weight <- act_check_weight(weight)
-  if (!is.numeric(df) || length(df) != 1 || !is.finite(df) || df < 4 ||
-      df != trunc(df) || df > .Machine$integer.max)
+  if (
+    !is.numeric(df) ||
+      length(df) != 1 ||
+      !is.finite(df) ||
+      df < 4 ||
+      df != trunc(df) ||
+      df > .Machine$integer.max
+  ) {
     abort_data("df must be one integer >= 4")
-  structure(list(kind = "spline", x = substitute(x), df = as.integer(df),
-                 monotone = monotone, penalty = penalty, weight = weight,
-                 knots = knots, na = na),
-            class = "act_term")
+  }
+  structure(
+    list(
+      kind = "spline",
+      x = substitute(x),
+      df = as.integer(df),
+      monotone = monotone,
+      penalty = penalty,
+      weight = weight,
+      knots = knots,
+      na = na
+    ),
+    class = "act_term"
+  )
 }

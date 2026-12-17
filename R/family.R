@@ -20,36 +20,55 @@
 #' @family fitting
 #' @export
 act_tweedie <- function(power = NULL) {
-  if (!is.null(power) &&
-      (length(power) != 1 || !is.finite(power) || power <= 1 || power >= 2))
+  if (
+    !is.null(power) &&
+      (length(power) != 1 || !is.finite(power) || power <= 1 || power >= 2)
+  ) {
     abort_data("act_tweedie() needs one power in (1, 2)")
-  structure(list(
-    family = "Tweedie",
-    power = power,
-    link = "log",
-    linkfun = function(mu) log(mu),
-    linkinv = function(eta) exp(eta),
-    variance = function(mu) mu^power,
-    mu.eta = function(eta) exp(eta),
-    dev.resids = function(y, mu, wt) {
-      ifelse(y == 0,
-             2 * wt * mu^(2 - power) / (2 - power),
-             2 * wt * (y^(2 - power) / ((1 - power) * (2 - power)) -
-                         y * mu^(1 - power) / (1 - power) +
-                         mu^(2 - power) / (2 - power)))
-    },
-    validmu = function(mu) all(is.finite(mu) & mu > 0),
-    aic = function(y, n, mu, wt, dev) {
-      -2 * sum(wt * (y^(2 - power) / ((1 - power) * (2 - power)) -
-                     y * mu^(1 - power) / (1 - power) + mu^(2 - power) / (2 - power)))
-    },
-    initialize = quote({
-      # The response is a non-negative amount (#83). 1 < power < 2 has a point
-      # mass at zero; positive y start at y.
-      if (any(y < 0)) stop("negative values not allowed for the 'Tweedie' family")
-      mustart <- ifelse(y > 0, y, 0.1)
-    })
-  ), class = "family")
+  }
+  structure(
+    list(
+      family = "Tweedie",
+      power = power,
+      link = "log",
+      linkfun = function(mu) log(mu),
+      linkinv = function(eta) exp(eta),
+      variance = function(mu) mu^power,
+      mu.eta = function(eta) exp(eta),
+      dev.resids = function(y, mu, wt) {
+        ifelse(
+          y == 0,
+          2 * wt * mu^(2 - power) / (2 - power),
+          2 *
+            wt *
+            (y^(2 - power) /
+              ((1 - power) * (2 - power)) -
+              y * mu^(1 - power) / (1 - power) +
+              mu^(2 - power) / (2 - power))
+        )
+      },
+      validmu = function(mu) all(is.finite(mu) & mu > 0),
+      aic = function(y, n, mu, wt, dev) {
+        -2 *
+          sum(
+            wt *
+              (y^(2 - power) /
+                ((1 - power) * (2 - power)) -
+                y * mu^(1 - power) / (1 - power) +
+                mu^(2 - power) / (2 - power))
+          )
+      },
+      initialize = quote({
+        # The response is a non-negative amount (#83). 1 < power < 2 has a point
+        # mass at zero; positive y start at y.
+        if (any(y < 0)) {
+          stop("negative values not allowed for the 'Tweedie' family")
+        }
+        mustart <- ifelse(y > 0, y, 0.1)
+      })
+    ),
+    class = "family"
+  )
 }
 
 # Whether the link is canonical, up to an affine map of the natural
@@ -59,19 +78,25 @@ act_tweedie <- function(power = NULL) {
 # supported family and link accepts.
 act_canonical_link <- function(family) {
   mu <- c(0.2, 0.5, 0.7)
-  r <- tryCatch(family$mu.eta(family$linkfun(mu)) / family$variance(mu),
-                error = function(e) NA_real_)
-  length(r) == 3L && all(is.finite(r)) && r[1L] != 0 &&
+  r <- tryCatch(
+    family$mu.eta(family$linkfun(mu)) / family$variance(mu),
+    error = function(e) NA_real_
+  )
+  length(r) == 3L &&
+    all(is.finite(r)) &&
+    r[1L] != 0 &&
     all(abs(r - r[1L]) <= 1e-10 * abs(r[1L]))
 }
 
 # Accept a stats family object, requiring a link we implement.
 act_family <- function(family) {
-  if (!inherits(family, "family"))
+  if (!inherits(family, "family")) {
     abort_data("family must be a stats family or act_tweedie()")
+  }
   supported <- c("log", "identity", "inverse", "1/mu^2", "logit")
-  if (!family$link %in% supported)
+  if (!family$link %in% supported) {
     abort_data(sprintf("unsupported link '%s'", family$link))
+  }
   family
 }
 
@@ -80,13 +105,30 @@ act_family <- function(family) {
 # link and the functions stats gives them. NULL for any other family, which
 # keeps its own R functions.
 act_family_code <- function(family) {
-  if (!identical(family$link, "log")) return(NULL)
-  ref <- switch(family$family, poisson = stats::poisson(), Gamma = stats::Gamma(link = "log"))
-  if (is.null(ref)) return(NULL)
+  if (!identical(family$link, "log")) {
+    return(NULL)
+  }
+  ref <- switch(
+    family$family,
+    poisson = stats::poisson(),
+    Gamma = stats::Gamma(link = "log")
+  )
+  if (is.null(ref)) {
+    return(NULL)
+  }
   same <- function(f) {
-    is.function(family[[f]]) && identical(formals(family[[f]]), formals(ref[[f]])) &&
+    is.function(family[[f]]) &&
+      identical(formals(family[[f]]), formals(ref[[f]])) &&
       identical(body(family[[f]]), body(ref[[f]]))
   }
-  if (!all(vapply(c("linkinv", "mu.eta", "variance", "dev.resids"), same, logical(1)))) return(NULL)
+  if (
+    !all(vapply(
+      c("linkinv", "mu.eta", "variance", "dev.resids"),
+      same,
+      logical(1)
+    ))
+  ) {
+    return(NULL)
+  }
   if (identical(family$family, "poisson")) 1L else 2L
 }
