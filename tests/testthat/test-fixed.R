@@ -99,7 +99,7 @@ test_that("act_tariff() refuses a fitted t_fixed() term and writes nothing (#43)
   d$y <- rpois(n, 0.3 * d$exposure)
   fit <- act_fit(y ~ t_nominal(a) + t_fixed(ncd, c(u = 1, w = 0.7)), poisson(),
                  offset = log(exposure), data = d, lambda = 0.1)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   expect_error(act_tariff(fit, dir), class = "zuactglm_error_data")
   expect_snapshot(act_tariff(fit, dir), error = TRUE)
   expect_false(dir.exists(dir))

@@ -2,7 +2,7 @@
 
 test_that("CSV tables hold the 17-significant-digit text of each double (#12)", {
   f <- tariff_fixture_fit()
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(f$fit, dir)
   csvs <- list.files(dir, pattern = "\\.csv$", full.names = TRUE)
   expect_setequal(basename(csvs), c("tariff_1_a.csv", "tariff_2_b.csv", "base_rate.csv"))
@@ -35,7 +35,7 @@ test_that("CSV tables hold the 17-significant-digit text of each double (#12)", 
 test_that("CSV numbers parse back hex-exact with a correctly rounded reader (#12)", {
   skip_if_not_installed("zujson")
   f <- tariff_fixture_fit()
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(f$fit, dir)
   tables <- tariff_fixture_tables(f$fit)
   for (nm in names(tables)) {
@@ -68,7 +68,7 @@ test_that("the exact-parse helpers agree with the platform's parser (#12)", {
 test_that("JSON document round-trips via zujson; hash recomputed from coefficients", {
   skip_if_not_installed("zujson")
   f <- tariff_fixture_fit()
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(f$fit, dir)
   doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
   rf <- act_refit(f$fit)
@@ -105,19 +105,20 @@ test_that("tariff.json records whether the penalty was scaled (#85)", {
   d <- pricing_fixture()
   fit <- act_fit(pricing_form, family = poisson(), offset = log(exposure),
                  weights = exposure, data = d, lambda = 0.05, scale = FALSE)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   out <- act_tariff(fit, dir)
   doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
   expect_identical(doc$scale, FALSE)
   expect_identical(out$document$scale, FALSE)
   # A fit saved before fit$scale existed was scaled.
   fit$scale <- NULL
-  expect_identical(act_tariff(fit, tempfile("tariff"))$document$scale, TRUE)
+  out <- file.path(withr::local_tempdir(), "tariff")
+  expect_identical(act_tariff(fit, out)$document$scale, TRUE)
 })
 
 test_that("pricing from the exported tables alone equals predict(type = \"response\")", {
   f <- tariff_fixture_fit()
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(f$fit, dir)
   base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
   ta <- utils::read.csv(file.path(dir, "tariff_1_a.csv"))
@@ -131,8 +132,9 @@ test_that("pricing from the exported tables alone equals predict(type = \"respon
 
 test_that("act_tariff validates its arguments", {
   f <- tariff_fixture_fit()
-  expect_error(act_tariff(list(), tempfile("t")), class = "zuactglm_error_data")
-  expect_error(act_tariff(f$fit, c(tempfile("t"), tempfile("t"))),
+  tmp <- withr::local_tempdir()
+  expect_error(act_tariff(list(), file.path(tmp, "t")), class = "zuactglm_error_data")
+  expect_error(act_tariff(f$fit, file.path(tmp, c("t1", "t2"))),
                class = "zuactglm_error_data")
 })
 
@@ -142,7 +144,7 @@ test_that("the JSON records the formula itself when it is passed as a variable (
   form <- pricing_form
   fit <- act_fit(form, family = poisson(), offset = log(exposure),
                  weights = exposure, data = d, lambda = 0.05)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(fit, dir)
   doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
   expect_equal(doc$formula, paste(deparse(pricing_form), collapse = " "))
@@ -158,7 +160,7 @@ test_that("awkward level names round-trip through the JSON and the CSV (#27)", {
   d$y <- rpois(n, 0.3 * d$exposure)
   fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
                  data = d, lambda = 0)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(fit, dir)
   doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
   rel <- act_relativities(fit, "a")
@@ -180,9 +182,9 @@ test_that("awkward level names round-trip through the JSON and the CSV (#27)", {
 
 test_that("the export is byte-identical in a hostile session (#27)", {
   f <- tariff_fixture_fit()
-  d1 <- tempfile("tariff")
+  d1 <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(f$fit, d1)
-  d2 <- tempfile("tariff")
+  d2 <- file.path(withr::local_tempdir(), "tariff")
   local({
     withr::local_options(OutDec = ",", scipen = -5, digits = 3)
     act_tariff(f$fit, d2)
@@ -199,7 +201,7 @@ test_that("level names with control characters are refused (#27)", {
   d$y <- rpois(200, 0.3 * d$exposure)
   fit <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
                  data = d, lambda = 0)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   expect_error(act_tariff(fit, dir), class = "zuactglm_error_data")
   expect_false(file.exists(file.path(dir, "tariff.json"))) # nothing written
 })
@@ -247,7 +249,7 @@ test_that("act_tariff refuses what the tables cannot price (#26)", {
     identity = act_fit(yy ~ t_nominal(a), family = gaussian(), data = d, lambda = 0)
   )
   for (nm in names(refused)) {
-    dir <- tempfile("tariff")
+    dir <- file.path(withr::local_tempdir(), "tariff")
     expect_error(act_tariff(refused[[nm]], dir), class = "zuactglm_error_data", label = nm)
     expect_false(dir.exists(dir), label = nm) # nothing written
   }
@@ -261,7 +263,7 @@ test_that("pricing from the tables of nominal and fused terms equals predict() (
   d$y <- rpois(nrow(d), 0.3 * d$exposure * exp(eff[as.character(d$f)] + 0.5 * (d$b == "w")))
   fit <- act_fit(y ~ t_fused(f) + t_nominal(b, penalty = "lasso"), family = poisson(),
                  offset = log(exposure), data = d, lambda = 20)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(fit, dir)
   base <- utils::read.csv(file.path(dir, "base_rate.csv"))$base_rate
   tf <- utils::read.csv(file.path(dir, "tariff_1_f.csv"))
@@ -292,12 +294,13 @@ test_that("the recorded exposure comes from the offset, not the weights (#29)", 
   d$exposure[1:3] <- c(0, NA, Inf) # dropped rows carry no exposure
   by_offset <- act_fit(y ~ t_nominal(a), family = poisson(), offset = log(exposure),
                        weights = w, data = d, lambda = 0)
-  doc <- act_tariff(by_offset, tempfile("tariff"))$document
+  doc <- act_tariff(by_offset, file.path(withr::local_tempdir(), "tariff"))$document
   expect_identical(doc$nrow, n - 3L)
   expect_equal(doc$exposure, sum(d$exposure[-(1:3)]), tolerance = 1e-14)
   no_offset <- act_fit(y ~ t_nominal(a), family = poisson(), weights = w,
                        data = d, lambda = 0)
-  expect_equal(act_tariff(no_offset, tempfile("tariff"))$document$exposure, n)
+  out <- file.path(withr::local_tempdir(), "tariff")
+  expect_equal(act_tariff(no_offset, out)$document$exposure, n)
 })
 
 test_that("the tariff of a refit's fit has every raw level, as the fit's own (#79)", {
@@ -510,7 +513,7 @@ test_that("tables and empty_levels are JSON objects even when the tariff has non
   fit <- act_fit(y ~ t_linear(x, penalty = "lasso"), poisson(), offset = log(exposure),
                  data = d, lambda = 1e3)
   expect_identical(unname(fit$coefficients[["x"]]), 0)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(fit, dir)
   json <- readLines(file.path(dir, "tariff.json"), warn = FALSE)
   expect_match(json, "\"empty_levels\":{}", fixed = TRUE)
@@ -518,7 +521,7 @@ test_that("tables and empty_levels are JSON objects even when the tariff has non
   expect_match(json, "\"files\":[]", fixed = TRUE)
   # With a table, both are objects keyed by the variable, as before.
   fit2 <- tariff_fixture_fit()$fit
-  dir2 <- tempfile("tariff")
+  dir2 <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(fit2, dir2)
   json2 <- readLines(file.path(dir2, "tariff.json"), warn = FALSE)
   expect_match(json2, "\"empty_levels\":{\"a\":[],\"b\":[]}", fixed = TRUE)
@@ -537,7 +540,7 @@ test_that("tariff.json records the link, the Tweedie power and how it was chosen
   claims <- rpois(n, 0.8 * d$exposure * exp(0.3 * (d$a == "b")))
   d$y <- vapply(claims, function(m) sum(rgamma(m, shape = 2, rate = 2)), 0)
   chosen <- act_fit(y ~ t_nominal(a), act_tweedie(NULL), offset = log(exposure), data = d)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(chosen, dir)
   doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
   expect_identical(doc$family, "Tweedie")
@@ -548,14 +551,14 @@ test_that("tariff.json records the link, the Tweedie power and how it was chosen
   expect_identical(as.numeric(unlist(doc$tweedie$loglik)), chosen$tweedie$loglik)
   # A power given to act_tweedie() was not chosen: no profile.
   given <- act_fit(y ~ t_nominal(a), act_tweedie(1.5), offset = log(exposure), data = d)
-  dir2 <- tempfile("tariff")
+  dir2 <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(given, dir2)
   json <- readLines(file.path(dir2, "tariff.json"), warn = FALSE)
   expect_match(json, "\"power\":1.5,", fixed = TRUE)
   expect_match(json, "\"tweedie\":null", fixed = TRUE)
   # A family without a power writes null for it, so the fields are always there.
   pois <- tariff_fixture_fit()$fit
-  dir3 <- tempfile("tariff")
+  dir3 <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(pois, dir3)
   json3 <- readLines(file.path(dir3, "tariff.json"), warn = FALSE)
   expect_match(json3, "\"family\":\"poisson\",\"link\":\"log\",\"power\":null,\"tweedie\":null",

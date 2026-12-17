@@ -155,7 +155,7 @@ test_that("(missing) with γ = 0 is in the base's group through refit and tariff
   expect_identical(rel$level, tab$level)
   expect_true(rel$merged_with_base[rel$level == "(missing)"])
   expect_identical(rel$relativity[rel$level == "(missing)"], 1)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   act_tariff(fit, dir)
   tf <- utils::read.csv(file.path(dir, "tariff_1_f.csv"))
   expect_identical(tf$level, tab$level)
@@ -226,8 +226,8 @@ test_that("a streamed fit with missing values is bit-identical to in-memory (#41
   expect_identical(coef(f_str), coef(f_mem))
   expect_identical(f_str$structure, f_mem$structure)
   expect_identical(act_refit(f_str)$coefficients, act_refit(f_mem)$coefficients)
-  dir_mem <- tempfile("tariff_mem")
-  dir_str <- tempfile("tariff_str")
+  dir_mem <- file.path(withr::local_tempdir(), "tariff_mem")
+  dir_str <- file.path(withr::local_tempdir(), "tariff_str")
   act_tariff(f_mem, dir_mem)
   act_tariff(f_str, dir_str)
   for (fl in list.files(dir_mem)) {
@@ -363,7 +363,7 @@ test_that("act_refit() keeps a live indicator whose slope the lasso dropped (#58
   expect_equal(unname(predict(rf$fit, d)), unname(g$linear.predictors), tolerance = 1e-8)
   # A tariff has no table for the indicator, so it refuses rather than
   # pricing the missing rows at the base rate.
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   expect_error(act_tariff(fit, dir), class = "zuactglm_error_data")
   expect_snapshot(act_tariff(fit, dir), error = TRUE)
   expect_false(dir.exists(dir))
