@@ -63,9 +63,17 @@ act_relativities <- function(fit, term, interval = "refit") {
   } else {
     abort_data("term must be a term name or a term index")
   }
-  tm <- fit$terms[[i]]
-  if (!tm$kind %in% c("nominal", "fused"))
+  if (!fit$terms[[i]]$kind %in% c("nominal", "fused"))
     abort_data("act_relativities() is per level of a t_nominal() or t_fused() term")
+  act_relativities_of(fit, i, act_refit(fit))
+}
+
+# The relativity table of factor term i of a fit, from its refit rf: one
+# refit serves every table of act_tariff() and act_compare(), so a streamed
+# source is read once per call and every table comes from the same refit
+# (#101).
+act_relativities_of <- function(fit, i, rf) {
+  tm <- fit$terms[[i]]
   st <- fit$structure[[i]]
   var <- act_term_var(fit, i)
   join <- act_join(st)
@@ -79,7 +87,6 @@ act_relativities <- function(fit, term, interval = "refit") {
   base <- if (is.null(tm$map)) st$base else tm$raw_base
   empty <- if (is.null(tm$map)) own_empty else tm$raw_empty
   at <- match(unname(map), st$levels)
-  rf <- act_refit(fit)
   b0 <- rf$coefficients[["(Intercept)"]]
   base_rate <- fit$family$linkinv(b0)
   # The merged group of each level, aligned with `levels` by name (#25), and
@@ -325,9 +332,12 @@ act_compare <- function(old, new, data, exposure = NULL) {
   factor_new <- which(vapply(new$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
   shared <- intersect(vars_old[factor_old], vars_new[factor_new])
   rows <- list()
+  # One refit per fit, whatever the number of shared terms (#101).
+  rf_old <- if (length(shared)) act_refit(old)
+  rf_new <- if (length(shared)) act_refit(new)
   for (v in shared) {
-    r1 <- act_relativities(old, v)
-    r2 <- act_relativities(new, v)
+    r1 <- act_relativities_of(old, factor_old[match(v, vars_old[factor_old])], rf_old)
+    r2 <- act_relativities_of(new, factor_new[match(v, vars_new[factor_new])], rf_new)
     lv <- intersect(r1$level, r2$level)
     if (!length(lv)) next # no level in common: the term has no rows (#84)
     o <- r1$relativity[match(lv, r1$level)]
@@ -532,7 +542,8 @@ act_tariff_replace <- function(path, write) {
 #' empty one priced as the level it joined (see [act_fit()]) and flagged in
 #' its `empty` column, also for the `fit` of an [act_refit()], whose
 #' collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
-#' refit on the selected structure (D5), so a rating engine can reprice
+#' refit on the selected structure (D5), one refit for every table, so a
+#' streamed fit's source is read once more, and a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
 #' relativities. That holds for a log link and factor terms only: a fit with
 #' another link, or with a surviving [t_linear()], [t_spline()], [t_inter()]
@@ -596,7 +607,7 @@ act_tariff <- function(fit, path) {
   rf <- act_refit(fit)
   base_rate <- fit$family$linkinv(rf$coefficients[["(Intercept)"]])
   factor_idx <- which(vapply(fit$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
-  tables <- lapply(factor_idx, function(i) act_relativities(fit, i))
+  tables <- lapply(factor_idx, function(i) act_relativities_of(fit, i, rf))
   names(tables) <- vapply(factor_idx, function(i) act_term_var(fit, i), character(1))
   # A control character in a level does not survive a CSV reader (#27).
   for (v in names(tables))

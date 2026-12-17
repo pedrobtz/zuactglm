@@ -73,7 +73,9 @@ Initial release.
   a base rate times a product of relativities. The export is written
   beside its directory and renamed into place, so a failed write leaves the
   directory as it was; it replaces a previous tariff whole and refuses a
-  directory holding anything else.
+  directory holding anything else. `act_tariff()` and `act_compare()` refit
+  each fit once, whatever the number of its terms, so a streamed fit's
+  source is read once more per fit.
 * `policies`, a simulated motor portfolio with known bands, for the examples
   and the Get started vignette.
 * `zuactglm_info()` reports the BLAS and LAPACK libraries used by R and the
