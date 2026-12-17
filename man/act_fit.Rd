@@ -218,3 +218,18 @@ basis column whose span holds no value, has nothing to estimate it from
 and is refused with \code{zuactglm_error_data}; in a cross-validation fold
 whose training rows have such a linear column, it is held at 0.
 }
+\examples{
+# Unpenalised: the fit stats::glm() gives
+fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
+  family = poisson(), offset = log(exposure), data = policies)
+fit$coefficients
+
+# Penalised, with the penalty chosen by cross-validation grouped by policy
+fit <- act_fit(
+  claims ~ t_fused(driver_age, monotone = "decreasing") +
+    t_nominal(region, penalty = "lasso") + t_linear(bonus_malus),
+  family = poisson(), offset = log(exposure), data = policies,
+  lambda = "cv", group = policy_id, k = 3, nlambda = 5
+)
+fit$lambda
+}

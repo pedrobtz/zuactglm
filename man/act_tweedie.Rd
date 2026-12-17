@@ -23,3 +23,9 @@ weight w has \eqn{\phi / w}{phi / w}). The fit stores the grid, these log-likeli
 the chosen power in \code{fit$tweedie}; a grid with no finite log-likelihood
 is refused with \code{zuactglm_error_data}.
 }
+\examples{
+act_tweedie(1.5)
+fit <- act_fit(claims ~ t_linear(bonus_malus), family = act_tweedie(1.5),
+  offset = log(exposure), data = policies)
+fit$coefficients
+}

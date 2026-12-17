@@ -24,3 +24,10 @@ each model (from \code{\link[=act_relativities]{act_relativities()}}) and a stat
 they agree, \code{"moved"} otherwise. Identical models report no change. A
 shared term whose two tables have no level in common has no rows.
 }
+\examples{
+old <- act_fit(claims ~ t_nominal(region), family = poisson(),
+  offset = log(exposure), data = policies)
+new <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+act_compare(old, new, policies)
+}

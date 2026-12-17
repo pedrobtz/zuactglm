@@ -35,3 +35,8 @@ An \code{act_term} object for use inside \code{act_fit()} formulas.
 \description{
 A linear term
 }
+\examples{
+fit <- act_fit(claims ~ t_linear(bonus_malus), family = poisson(),
+  offset = log(exposure), data = policies)
+fit$coefficients
+}

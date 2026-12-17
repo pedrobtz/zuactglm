@@ -759,6 +759,10 @@ act_map_matrix <- function(enc, mapped) {
 #'   `first_diff` (the step from the previous B-spline coefficient, the first
 #'   from the dropped first coefficient, 0) and `type` (`"constraint"` where
 #'   the bound holds the step at zero, else `"free"`).
+#' @examples
+#' fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+#' act_groups(fit)
 #' @export
 act_groups <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_groups() needs an act_fit object")
@@ -999,6 +1003,20 @@ act_term_groups <- function(tm, st, coef) {
 #'   `scale_weights` record the penalty's scaling, and `lasso` and `ridge`
 #'   the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
 #'   fused term).
+#' @examples
+#' # Unpenalised: the fit stats::glm() gives
+#' fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
+#'   family = poisson(), offset = log(exposure), data = policies)
+#' fit$coefficients
+#'
+#' # Penalised, with the penalty chosen by cross-validation grouped by policy
+#' fit <- act_fit(
+#'   claims ~ t_fused(driver_age, monotone = "decreasing") +
+#'     t_nominal(region, penalty = "lasso") + t_linear(bonus_malus),
+#'   family = poisson(), offset = log(exposure), data = policies,
+#'   lambda = "cv", group = policy_id, k = 3, nlambda = 5
+#' )
+#' fit$lambda
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
                     max_coef = 4000, lambda = 0, maxit = 100, tol = 1e-12,

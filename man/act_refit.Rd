@@ -56,3 +56,9 @@ that kept its row count but changed a value the model reads, or a stream
 that yields the same rows in another order, is refused too. Columns the
 model does not read may change.
 }
+\examples{
+fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+refit <- act_refit(fit)
+cbind(estimate = refit$coefficients, se = refit$se)
+}

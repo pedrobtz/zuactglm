@@ -61,3 +61,13 @@ that fails is \code{zuactglm_error_data} and leaves \code{path} as it was. A
 previous tariff at \code{path} is moved aside, then removed once the new one
 is in place, so for that moment \code{path} does not exist.
 }
+\examples{
+fit <- act_fit(
+  claims ~ t_fused(driver_age, monotone = "decreasing") +
+    t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20
+)
+out <- act_tariff(fit, file.path(tempdir(), "tariff"))
+basename(out$files)
+read.csv(out$files[2])
+}

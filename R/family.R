@@ -12,6 +12,11 @@
 #'
 #' @param power Tweedie power p in (1, 2), or `NULL` to estimate it.
 #' @return A family object in `stats::family` shape.
+#' @examples
+#' act_tweedie(1.5)
+#' fit <- act_fit(claims ~ t_linear(bonus_malus), family = act_tweedie(1.5),
+#'   offset = log(exposure), data = policies)
+#' fit$coefficients
 #' @export
 act_tweedie <- function(power = NULL) {
   if (!is.null(power) &&

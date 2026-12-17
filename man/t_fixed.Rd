@@ -23,3 +23,11 @@ includes its relativities, as they are a rating factor of the tariff.
 \description{
 A fixed term: relativities set outside the model
 }
+\examples{
+# Region relativities set from outside the model
+region_rel <- c(north = 1, south = 1, east = 1.3, west = 1,
+  central = 0.75, islands = 1)
+fit <- act_fit(claims ~ t_fixed(region, region_rel) + t_linear(bonus_malus),
+  family = poisson(), offset = log(exposure), data = policies)
+fit$coefficients
+}

@@ -17,3 +17,8 @@ Integer fold ids in \verb{1..k}; a pure function of the key.
 \description{
 Cross-validation folds by group
 }
+\examples{
+act_folds(c("A1", "B2", "C3", "A1"), k = 2)
+folds <- act_folds(policies$policy_id, k = 5)
+table(folds)
+}

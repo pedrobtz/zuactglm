@@ -36,3 +36,10 @@ Numeric vector of predictions, one per row of \code{newdata}.
 \description{
 Predict from an act_fit model
 }
+\examples{
+fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
+  family = poisson(), offset = log(exposure), data = policies)
+new <- head(policies)
+predict(fit, new, type = "response")
+predict(fit, new, type = "relativity")
+}

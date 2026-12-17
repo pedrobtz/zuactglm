@@ -16,6 +16,10 @@ act_key_hash <- function(key) {
 #' @param group a vector of group keys, one per row.
 #' @param k number of folds (>= 2).
 #' @return Integer fold ids in `1..k`; a pure function of the key.
+#' @examples
+#' act_folds(c("A1", "B2", "C3", "A1"), k = 2)
+#' folds <- act_folds(policies$policy_id, k = 5)
+#' table(folds)
 #' @export
 act_folds <- function(group, k = 10L) {
   k <- act_check_count(k, "k", 2L)
@@ -30,6 +34,13 @@ act_folds <- function(group, k = 10L) {
 #'   \eqn{\lambda}{lambda}, as [stats::glm()] reports it), `objective` (the penalised objective
 #'   the fit minimises, the deviance plus twice the penalty) and the
 #'   coefficient matrix (rows = coefficients, columns = \eqn{\lambda}{lambda}), class `act_path`.
+#' @examples
+#' fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+#'   family = poisson(), offset = log(exposure), data = policies,
+#'   lambda = "path", nlambda = 10)
+#' path <- act_path(fit)
+#' path$lambda
+#' path$deviance
 #' @export
 act_path <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_path() needs an act_fit object")
@@ -167,6 +178,11 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
 #' @return An `act_refit` object: `coefficients`, `se`, `vcov` (named by the
 #'   coefficients), the `dispersion`, `at_bound` (one flag per coefficient),
 #'   the underlying `fit`, and the `groups` the structure was fixed from.
+#' @examples
+#' fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+#' refit <- act_refit(fit)
+#' cbind(estimate = refit$coefficients, se = refit$se)
 #' @export
 act_refit <- function(fit, data = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_refit() needs an act_fit object")

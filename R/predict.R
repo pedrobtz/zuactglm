@@ -20,6 +20,12 @@
 #'   `"relativity"` includes the fixed factor's relativity) (D29).
 #' @param ... unused.
 #' @return Numeric vector of predictions, one per row of `newdata`.
+#' @examples
+#' fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
+#'   family = poisson(), offset = log(exposure), data = policies)
+#' new <- head(policies)
+#' predict(fit, new, type = "response")
+#' predict(fit, new, type = "relativity")
 #' @export
 predict.act_fit <- function(object, newdata, type = c("link", "response", "relativity"), ...) {
   type <- act_check_choice(type, c("link", "response", "relativity"), "type")

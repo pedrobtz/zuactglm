@@ -19,6 +19,10 @@ act_check_weight <- function(weight) act_check_real(weight, "weight", ">= 0", 0)
 #' @param bound `"none"` (default), `"positive"` (coefficient >= 0) or
 #'   `"negative"` (coefficient <= 0).
 #' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @examples
+#' fit <- act_fit(claims ~ t_linear(bonus_malus), family = poisson(),
+#'   offset = log(exposure), data = policies)
+#' fit$coefficients
 #' @export
 t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
                        bound = c("none", "positive", "negative")) {
@@ -43,6 +47,11 @@ t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
 #' @param base base level; the most-exposed level other than `(missing)` by
 #'   default. It must have rows in the fit.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @examples
+#' # The lasso merges regions with the base, north
+#' fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+#' fit$coefficients
 #' @export
 t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
   penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
@@ -61,6 +70,10 @@ t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
 #' @param weight penalty multiplier for the term: one finite number >= 0,
 #'   0 leaving the term unpenalised.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @examples
+#' fit <- act_fit(claims ~ t_inter(region, driver_age, penalty = "ridge"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 5)
+#' head(fit$coefficients)
 #' @export
 t_inter <- function(f, g, penalty = "none", weight = 1) {
   penalty <- act_check_choice(penalty, c("none", "lasso", "ridge"), "penalty")
@@ -80,6 +93,13 @@ t_inter <- function(f, g, penalty = "none", weight = 1) {
 #'   the model as an offset of `log(relativities)`, never as estimated
 #'   columns, so it adds no coefficient and no penalty. [predict.act_fit()]
 #'   includes its relativities, as they are a rating factor of the tariff.
+#' @examples
+#' # Region relativities set from outside the model
+#' region_rel <- c(north = 1, south = 1, east = 1.3, west = 1,
+#'   central = 0.75, islands = 1)
+#' fit <- act_fit(claims ~ t_fixed(region, region_rel) + t_linear(bonus_malus),
+#'   family = poisson(), offset = log(exposure), data = policies)
+#' fit$coefficients
 #' @export
 t_fixed <- function(f, relativities) {
   structure(list(kind = "fixed", f = substitute(f), relativities = relativities),
@@ -112,6 +132,10 @@ t_fixed <- function(f, relativities) {
 #' @param base base level; the most-exposed level other than `(missing)` by
 #'   default. It must have rows in the fit, and cannot be `(missing)`.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @examples
+#' fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+#' act_groups(fit)
 #' @export
 t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
                     penalty = c("lasso", "none"), weight = 1, base = NULL) {
@@ -157,6 +181,10 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #'   missing value is placed at the lower boundary knot, where the curve is
 #'   0, so the indicator is the whole of its effect.
 #' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @examples
+#' fit <- act_fit(claims ~ t_spline(vehicle_age, monotone = "decreasing"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 1)
+#' fit$coefficients
 #' @export
 t_spline <- function(x, df = 5, monotone = c("none", "increasing", "decreasing"),
                      penalty = c("ridge", "none"), weight = 1, knots = NULL,
