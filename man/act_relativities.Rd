@@ -38,3 +38,8 @@ The \code{fit} of an \code{\link[=act_refit]{act_refit()}} estimates its collaps
 its table still has a row per raw level, with the fit's base and empty
 levels, so it is the table of the fit it was refitted from.
 }
+\examples{
+fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+act_relativities(fit, "region")
+}

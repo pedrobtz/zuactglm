@@ -40,3 +40,8 @@ coefficient and group of the level it joined (see \code{\link[=act_fit]{act_fit(
 that joins it is typed \code{"empty"}, as the data, not the penalty, put the
 two levels together.
 }
+\examples{
+fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+act_groups(fit)
+}

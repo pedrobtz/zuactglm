@@ -46,3 +46,8 @@ no level, and no monotone bound applies to it. When the fit's data has no
 missing value, \code{(missing)} is not a level of the fit and \code{\link[=predict]{predict()}}
 refuses a missing value with \code{zuactglm_error_data}.
 }
+\examples{
+fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+act_groups(fit)
+}

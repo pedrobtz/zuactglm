@@ -44,8 +44,17 @@ It depends on base R only.
 
 ## Installation
 
-You can install the development version of zuactglm from
-[GitHub](https://github.com/pedrobtz/zuactglm) with:
+Install zuactglm from [r-universe](https://pedrobtz.r-universe.dev):
+
+``` r
+install.packages(
+  "zuactglm",
+  repos = c("https://pedrobtz.r-universe.dev", "https://cloud.r-project.org")
+)
+```
+
+or the development version from
+[GitHub](https://github.com/pedrobtz/zuactglm):
 
 ``` r
 # install.packages("pak")

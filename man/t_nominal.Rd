@@ -26,3 +26,9 @@ An \code{act_term} object for use inside \code{act_fit()} formulas.
 \description{
 A nominal (unordered) factor term
 }
+\examples{
+# The lasso merges regions with the base, north
+fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+fit$coefficients
+}

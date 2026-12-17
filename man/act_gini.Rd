@@ -29,3 +29,10 @@ out costlier higher, and negative when it ranks them the wrong way. Rows
 tied on the prediction count as one block. Exposure is as in
 \code{\link[=act_lift]{act_lift()}}.
 }
+\examples{
+train <- policies[policies$policy_id \%\% 5 != 0, ]
+test <- policies[policies$policy_id \%\% 5 == 0, ]
+fit <- act_fit(claims ~ t_fused(driver_age) + t_nominal(region),
+  family = poisson(), offset = log(exposure), data = train)
+act_gini(fit, test)
+}

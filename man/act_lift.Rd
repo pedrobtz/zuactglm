@@ -46,3 +46,10 @@ response \code{cbind(successes, failures)} that total is the successes and
 \code{predicted} the trials times the predicted probability; pass
 \code{exposure = successes + failures} for rates per trial.
 }
+\examples{
+train <- policies[policies$policy_id \%\% 5 != 0, ]
+test <- policies[policies$policy_id \%\% 5 == 0, ]
+fit <- act_fit(claims ~ t_fused(driver_age) + t_nominal(region),
+  family = poisson(), offset = log(exposure), data = train)
+act_lift(fit, test, g = 5)$lift
+}

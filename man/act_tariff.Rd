@@ -23,7 +23,7 @@ Invisibly, a list with the written \code{files} and the JSON \code{document}.
 Writes one CSV table per factor term of the fit (variable, level, merged
 group, relativity, s.e. and refit interval — exactly what
 \code{\link[=act_relativities]{act_relativities()}} returns), a \code{base_rate.csv}, and one JSON document
-\code{tariff.json}. The table of the k-th term of the formula is
+\code{tariff.json}. The table of term k of the formula is
 \verb{tariff_<k>_<label>.csv}, its label the term's expression with every byte
 outside \verb{A-Za-z0-9_.-} replaced by \verb{_} and cut to 32 bytes, so the names
 are distinct on a case-insensitive filesystem and valid on every one
@@ -60,4 +60,14 @@ place, so \code{path} never holds a partial export or a mix of two: a write
 that fails is \code{zuactglm_error_data} and leaves \code{path} as it was. A
 previous tariff at \code{path} is moved aside, then removed once the new one
 is in place, so for that moment \code{path} does not exist.
+}
+\examples{
+fit <- act_fit(
+  claims ~ t_fused(driver_age, monotone = "decreasing") +
+    t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20
+)
+out <- act_tariff(fit, file.path(tempdir(), "tariff"))
+basename(out$files)
+read.csv(out$files[2])
 }

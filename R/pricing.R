@@ -37,6 +37,10 @@ act_term_var <- function(fit, i) {
 #' @return A data frame with one row per level: `variable`, `level`,
 #'   `relativity`, `se`, `lower`, `upper`, `group`, `base`,
 #'   `merged_with_base`, `empty`.
+#' @examples
+#' fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+#' act_relativities(fit, "region")
 #' @export
 act_relativities <- function(fit, term, interval = "refit") {
   if (!identical(interval, "refit"))
@@ -187,6 +191,12 @@ act_exposure_arg <- function(expr, data, env) {
 #' @return A list: `lift`, a data frame with `group`, `n`, `exposure`,
 #'   `observed`, `predicted` and `lift`; and `double_lift`, a `g` x levels
 #'   matrix of cell lifts (`NA` where a cell has no exposure).
+#' @examples
+#' train <- policies[policies$policy_id %% 5 != 0, ]
+#' test <- policies[policies$policy_id %% 5 == 0, ]
+#' fit <- act_fit(claims ~ t_fused(driver_age) + t_nominal(region),
+#'   family = poisson(), offset = log(exposure), data = train)
+#' act_lift(fit, test, g = 5)$lift
 #' @export
 act_lift <- function(fit, data, g = 10L, exposure = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_lift() needs an act_fit object")
@@ -255,6 +265,12 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
 #'
 #' @inheritParams act_lift
 #' @return The Gini index, a single number in (-1, 1).
+#' @examples
+#' train <- policies[policies$policy_id %% 5 != 0, ]
+#' test <- policies[policies$policy_id %% 5 == 0, ]
+#' fit <- act_fit(claims ~ t_fused(driver_age) + t_nominal(region),
+#'   family = poisson(), offset = log(exposure), data = train)
+#' act_gini(fit, test)
 #' @export
 act_gini <- function(fit, data, exposure = NULL) {
   if (!inherits(fit, "act_fit")) abort_data("act_gini() needs an act_fit object")
@@ -291,6 +307,12 @@ act_gini_of <- function(h) {
 #' @return A list: `changes`, a data frame with `variable`, `level`, `old`,
 #'   `new`, `ratio` and `status`; and `gini`, the named pair of [act_gini()]
 #'   values on `data`.
+#' @examples
+#' old <- act_fit(claims ~ t_nominal(region), family = poisson(),
+#'   offset = log(exposure), data = policies)
+#' new <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+#' act_compare(old, new, policies)
 #' @export
 act_compare <- function(old, new, data, exposure = NULL) {
   if (!inherits(old, "act_fit")) abort_data("act_compare() needs act_fit objects")
@@ -480,7 +502,7 @@ act_tariff_replace <- function(path, write) {
 #' Writes one CSV table per factor term of the fit (variable, level, merged
 #' group, relativity, s.e. and refit interval — exactly what
 #' [act_relativities()] returns), a `base_rate.csv`, and one JSON document
-#' `tariff.json`. The table of the k-th term of the formula is
+#' `tariff.json`. The table of term k of the formula is
 #' `tariff_<k>_<label>.csv`, its label the term's expression with every byte
 #' outside `A-Za-z0-9_.-` replaced by `_` and cut to 32 bytes, so the names
 #' are distinct on a case-insensitive filesystem and valid on every one
@@ -525,6 +547,15 @@ act_tariff_replace <- function(path, write) {
 #'   `base_rate.csv` and tables named by the rule above) is refused with
 #'   `zuactglm_error_data` and left as it is.
 #' @return Invisibly, a list with the written `files` and the JSON `document`.
+#' @examples
+#' fit <- act_fit(
+#'   claims ~ t_fused(driver_age, monotone = "decreasing") +
+#'     t_nominal(region, penalty = "lasso"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20
+#' )
+#' out <- act_tariff(fit, file.path(tempdir(), "tariff"))
+#' basename(out$files)
+#' read.csv(out$files[2])
 #' @export
 act_tariff <- function(fit, path) {
   if (!inherits(fit, "act_fit")) abort_data("act_tariff() needs an act_fit object")

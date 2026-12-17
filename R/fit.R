@@ -759,6 +759,10 @@ act_map_matrix <- function(enc, mapped) {
 #'   `first_diff` (the step from the previous B-spline coefficient, the first
 #'   from the dropped first coefficient, 0) and `type` (`"constraint"` where
 #'   the bound holds the step at zero, else `"free"`).
+#' @examples
+#' fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+#'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+#' act_groups(fit)
 #' @export
 act_groups <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_groups() needs an act_fit object")
@@ -977,15 +981,15 @@ act_term_groups <- function(tm, st, coef) {
 #'   `zuactglm_error_data`. With `TRUE` a penalty acts on the standardised
 #'   coefficient \eqn{u \beta}{u beta}, so that one \eqn{\lambda}{lambda} means the same on every term: the lasso
 #'   multiplier is `lambda * weight * u` and a ridge's `lambda * weight * u^2`.
-#'   u is a linear column's sd under the intercept-only fit's IRLS weights;
+#'   `u` is a linear column's standard deviation under the intercept-only fit's IRLS weights;
 #'   `sqrt(p * (1 - p))` for a nominal level or interaction cell holding the
 #'   share p of those weights; `sqrt(p1 + p2)` for a fused step between
 #'   levels with shares p1 and p2; and, for a spline, one scale for the term,
 #'   the root mean of its basis columns' variances, its ridge being
 #'   `lambda * weight * u^2` times the squared second differences of its
-#'   coefficients. `FALSE` sets every u to 1, the multipliers then being
+#'   coefficients. `FALSE` sets every `u` to 1, the multipliers then being
 #'   `lambda * weight`, as `glmnet`'s `standardize = FALSE`. Either way the
-#'   u are computed once on the whole data, held fixed across
+#'   `u` are computed once on the whole data, held fixed across
 #'   cross-validation folds, and stored in `scale_weights`.
 #' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
 #'   the path and CV results (see [act_path()]). Its `deviance` is the model's
@@ -999,6 +1003,20 @@ act_term_groups <- function(tm, st, coef) {
 #'   `scale_weights` record the penalty's scaling, and `lasso` and `ridge`
 #'   the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
 #'   fused term).
+#' @examples
+#' # Unpenalised: the fit stats::glm() gives
+#' fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
+#'   family = poisson(), offset = log(exposure), data = policies)
+#' fit$coefficients
+#'
+#' # Penalised, with the penalty chosen by cross-validation grouped by policy
+#' fit <- act_fit(
+#'   claims ~ t_fused(driver_age, monotone = "decreasing") +
+#'     t_nominal(region, penalty = "lasso") + t_linear(bonus_malus),
+#'   family = poisson(), offset = log(exposure), data = policies,
+#'   lambda = "cv", group = policy_id, k = 3, nlambda = 5
+#' )
+#' fit$lambda
 #' @export
 act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, weights = NULL,
                     max_coef = 4000, lambda = 0, maxit = 100, tol = 1e-12,

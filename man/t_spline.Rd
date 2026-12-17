@@ -58,3 +58,8 @@ one: \code{\link[=predict]{predict()}} prices a value above the fit's range as t
 maximum and one below it as its minimum, so a monotone curve stays
 monotone.
 }
+\examples{
+fit <- act_fit(claims ~ t_spline(vehicle_age, monotone = "decreasing"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 1)
+fit$coefficients
+}

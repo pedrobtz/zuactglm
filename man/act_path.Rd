@@ -18,3 +18,11 @@ coefficient matrix (rows = coefficients, columns = \eqn{\lambda}{lambda}), class
 \description{
 The penalty path of a fit
 }
+\examples{
+fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies,
+  lambda = "path", nlambda = 10)
+path <- act_path(fit)
+path$lambda
+path$deviance
+}

@@ -23,3 +23,8 @@ An \code{act_term} object for use inside \code{act_fit()} formulas.
 \description{
 An interaction of two factors
 }
+\examples{
+fit <- act_fit(claims ~ t_inter(region, driver_age, penalty = "ridge"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 5)
+head(fit$coefficients)
+}
