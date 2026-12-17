@@ -42,6 +42,18 @@ test_that("act_path returns the stored path", {
   expect_length(pth$lambda, 7L)
   expect_equal(ncol(pth$coefficients), 7L)
   expect_equal(nrow(pth$coefficients), length(p$coefficients))
+  # The fit's own path, unchanged, and each column the single-λ fit at its λ
+  # (#64).
+  expect_identical(pth$lambda, p$path$lambda)
+  expect_identical(pth$coefficients, p$path$coefficients)
+  expect_identical(pth$deviance, p$path$deviance)
+  for (i in c(1L, 4L, 7L)) {
+    one <- act_fit(y ~ t_linear(x1, penalty = "lasso") + t_linear(x2),
+                   family = poisson(), offset = log(exposure), data = d, lambda = pth$lambda[i])
+    expect_equal(unname(pth$coefficients[, i]), unname(coef(one)), tolerance = 1e-8,
+                 label = sprintf("path column %d", i))
+    expect_equal(pth$deviance[i], one$deviance, tolerance = 1e-12)
+  }
   expect_error(act_path(act_fit(y ~ t_linear(x2), family = poisson(),
                                offset = log(exposure), data = d)),
                class = "zuactglm_error_data")

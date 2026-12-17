@@ -103,4 +103,16 @@ test_that("zuactglm_info reports the threading build facts", {
   expect_type(info$omp_max_threads, "integer")
   expect_gte(info$omp_max_threads, 1L)
   expect_type(info$threads, "integer")
+  # A serial build has one thread to offer (#64).
+  if (!info$openmp) expect_identical(info$omp_max_threads, 1L)
+  # threads is what the last fit ran with: one when asked for one, and the
+  # fit's own resolved count when left to the default.
+  d <- stream_fixture(150L)
+  one <- act_fit(thread_form, poisson(), offset = log(exposure), data = d, lambda = 0.01,
+                 threads = 1L)
+  expect_identical(one$threads, 1L)
+  expect_identical(zuactglm_info()$threads, 1L)
+  free <- act_fit(thread_form, poisson(), offset = log(exposure), data = d, lambda = 0.01)
+  expect_identical(zuactglm_info()$threads, free$threads)
+  expect_lte(free$threads, info$omp_max_threads)
 })

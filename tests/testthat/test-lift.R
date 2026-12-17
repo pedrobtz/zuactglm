@@ -113,6 +113,12 @@ test_that("the Gini reads the observed losses, not only the predictions", {
   shuffled$y <- sample(d$y)
   expect_false(isTRUE(all.equal(act_gini(fit, d), act_gini(fit, shuffled))))
   expect_gt(act_gini(fit, d), act_gini(fit, shuffled))
+  # Each against the Lorenz curve written out from the same rates and the
+  # losses each data set holds (#64).
+  rate <- predict(fit, d, type = "response")
+  expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, d$y, d$exposure), tolerance = 1e-12)
+  expect_equal(act_gini(fit, shuffled), direct_lorenz_gini(rate, shuffled$y, d$exposure),
+               tolerance = 1e-12)
 })
 
 test_that("lift and Gini arguments are validated", {

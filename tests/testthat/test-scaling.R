@@ -91,6 +91,33 @@ test_that("a Poisson fit's weights are its exposure shares (#120)", {
   expect_gt(max(abs(sqrt(rf * (1 - rf)) - sqrt(pf[lev_f] * (1 - pf[lev_f])))), 1e-3)
 })
 
+test_that("the weights come from the intercept-only fit at its optimum (#64)", {
+  withr::local_seed(64)
+  n <- 600
+  # A binomial fit with an offset: its null IRLS weights mu (1 - mu) change
+  # with the intercept row by row, so the shares do too, unlike a log link's.
+  d <- data.frame(f = factor(sample(c("A", "B", "C"), n, TRUE, c(0.5, 0.3, 0.2))),
+                  o = rnorm(n, 0, 1.5))
+  d$y <- rbinom(n, 1, stats::plogis(-0.5 + d$o + 0.4 * (d$f == "B")))
+  fit <- act_fit(y ~ t_nominal(f, penalty = "lasso"), family = binomial(), offset = o,
+                 data = d, lambda = 0.01)
+  # The intercept solves sum(y - plogis(a + o)) = 0, found by bisection to
+  # the last bit; its weights are mu (1 - mu).
+  score <- function(a) sum(d$y - stats::plogis(a + d$o))
+  lo <- -10; hi <- 10
+  repeat {
+    mid <- (lo + hi) / 2
+    if (mid == lo || mid == hi) break
+    if (score(mid) > 0) lo <- mid else hi <- mid
+  }
+  mu <- stats::plogis(mid + d$o)
+  w <- mu * (1 - mu)
+  pi <- c(tapply(w, d$f, sum)) / sum(w)
+  lev <- setdiff(levels(d$f), fit$structure[[1]]$base)
+  expect_equal(unname(fit$scale_weights[match(paste0("f ", lev), names(coef(fit)))]),
+               unname(sqrt(pi[lev] * (1 - pi[lev]))), tolerance = 1e-12)
+})
+
 test_that("weights are computed once and do not depend on lambda", {
   withr::local_seed(5)
   n <- 60
