@@ -481,6 +481,15 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
           interior <- if (n_int > 0L)
             stats::quantile(xo, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
                             type = 7) else numeric(0)
+          # Values tied on a few points (most of them 0, say) put several
+          # quantiles on one value, and a knot repeated there leaves the
+          # basis rank-deficient: a data problem, refused as one, not a
+          # Hessian that fails later as non-convergence (#113).
+          if (any(diff(c(range(xo)[1], interior, range(xo)[2])) <= 0))
+            abort_data(sprintf(paste(
+              "the quantile knots of %s repeat: its values are tied on too few points for",
+              "df = %d; give a smaller df, or knots = at distinct values"),
+              act_term_label(tm$x), tm$df))
           c(rep(range(xo)[1], ord), interior, rep(range(xo)[2], ord))
         }
       } else st$knots

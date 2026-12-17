@@ -1340,6 +1340,19 @@ Marked **(M)** when the maintainer decided it in the conversation and
   its order (§4.2), and a factor is how R declares one; `t_nominal()` has
   no chain and keeps accepting character vectors.
 
+- **D50 (C, 2026-12-17).** Repeated default spline knots (#113, extends
+  D40). A `t_spline()` without `knots =` whose boundary and interior
+  quantile knots are not strictly increasing is `zuactglm_error_data`,
+  naming the term and pointing to a smaller `df` or `knots =`. Reason: with
+  70 % of the values at 0 the quantiles repeat at the lower boundary, the
+  basis is rank-deficient, and the fit failed as
+  `zuactglm_error_converge` ("the weighted Hessian is not positive
+  definite"), or as a zero column with a message about user knots. Taking
+  unique quantiles and lowering `df` with a note was the alternative, but
+  it changes the number of coefficients the call asked for and the fit has
+  no place for a note; a refusal says what to change, as D40 refuses other
+  columns with nothing to estimate them from.
+
 ## 14. Later versions, in the order they are expected
 
 - **Penalty mixes** (an elastic net on one term), deferred by D43:
