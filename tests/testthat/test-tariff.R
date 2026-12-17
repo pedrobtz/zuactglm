@@ -438,14 +438,16 @@ test_that("a directory that is not a previous tariff is refused and left untouch
   dir.create(other)
   writeLines("keep me", file.path(other, "notes.txt"))
   before <- dir_snapshot(other)
-  expect_error(act_tariff(f$fit, other), "not a tariff", class = "zuactglm_error_data")
+  expect_error(act_tariff(f$fit, other), class = "zuactglm_error_data")
+  expect_snapshot(act_tariff(f$fit, other), error = TRUE, transform = scrub_tempdir)
   expect_identical(dir_snapshot(other), before)
   # A previous tariff with a file added beside it.
   mixed <- file.path(parent, "mixed")
   act_tariff(f$fit, mixed)
   writeLines("keep me", file.path(mixed, "notes.txt"))
   before <- dir_snapshot(mixed)
-  expect_error(act_tariff(f$fit, mixed), "not a tariff", class = "zuactglm_error_data")
+  expect_error(act_tariff(f$fit, mixed), class = "zuactglm_error_data")
+  expect_snapshot(act_tariff(f$fit, mixed), error = TRUE, transform = scrub_tempdir)
   expect_identical(dir_snapshot(mixed), before)
   # A tariff.json that zuactglm did not write.
   foreign <- file.path(parent, "foreign")
@@ -453,7 +455,8 @@ test_that("a directory that is not a previous tariff is refused and left untouch
   writeLines("{}", file.path(foreign, "tariff.json"))
   writeLines("x", file.path(foreign, "base_rate.csv"))
   before <- dir_snapshot(foreign)
-  expect_error(act_tariff(f$fit, foreign), "not a tariff", class = "zuactglm_error_data")
+  expect_error(act_tariff(f$fit, foreign), class = "zuactglm_error_data")
+  expect_snapshot(act_tariff(f$fit, foreign), error = TRUE, transform = scrub_tempdir)
   expect_identical(dir_snapshot(foreign), before)
   # A file where the directory should be.
   file <- file.path(parent, "file")
@@ -480,16 +483,23 @@ test_that("a write failure part-way leaves the earlier export intact (#80)", {
     if (calls > 1L) stop("disk full")
     real(df, file)
   })
-  expect_error(act_tariff(fit2, out), "disk full", class = "zuactglm_error_data")
+  expect_error(act_tariff(fit2, out), class = "zuactglm_error_data")
   expect_identical(calls, 2L) # one table written, then the failure
   expect_identical(dir_snapshot(out), before)
   expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
   # Into a directory that did not exist: nothing is left behind.
   calls <- 0L
   fresh <- file.path(parent, "fresh")
-  expect_error(act_tariff(fit2, fresh), "disk full", class = "zuactglm_error_data")
+  expect_error(act_tariff(fit2, fresh), class = "zuactglm_error_data")
   expect_false(file.exists(fresh))
   expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
+  # The wording of each refusal, the write failing on its second call again.
+  calls <- 0L
+  expect_snapshot(act_tariff(fit2, out), error = TRUE, transform = scrub_tempdir)
+  calls <- 0L
+  expect_snapshot(act_tariff(fit2, fresh), error = TRUE, transform = scrub_tempdir)
+  expect_identical(dir_snapshot(out), before)
+  expect_false(file.exists(fresh))
 })
 
 test_that("tables and empty_levels are JSON objects even when the tariff has none (#111)", {

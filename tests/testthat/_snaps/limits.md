@@ -1,3 +1,11 @@
+# act_fit()'s integer controls are whole numbers, straddled at their limits (#82)
+
+    Code
+      fit_with(lambda = "cv", group = g, k = .Machine$integer.max, nlambda = 3)
+    Condition
+      Error:
+      ! k = 2147483647 cross-validation folds leave a fold with no rows: the group key has 58 kept groups; use a smaller k
+
 # the max_coef refusal names the largest terms by coefficient count (§4.5, #131)
 
     Code

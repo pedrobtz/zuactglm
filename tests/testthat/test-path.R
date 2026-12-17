@@ -231,8 +231,8 @@ test_that("a Tweedie profile with no finite log-likelihood is refused as such (#
   # Two rows and two coefficients: every grid fit is exact, so Pearson's
   # dispersion is 0 / 0 at every power.
   d <- data.frame(x = c(0, 1), y = c(1, 2))
-  expect_error(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d),
-               class = "zuactglm_error_data", regexp = "profile log-likelihood")
+  expect_error(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d), error = TRUE)
 })
 
 test_that("fit$deviance and act_path()$deviance are the model's deviance, the objective apart (#72)", {

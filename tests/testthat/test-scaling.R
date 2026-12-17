@@ -281,11 +281,13 @@ test_that("cross-validation with scale = FALSE equals fits on each training fold
 
 test_that("scale must be TRUE or FALSE (#85)", {
   d <- path_fixture(100L)
-  for (bad in list(NA, NA_integer_, 1, 0L, "TRUE", c(TRUE, FALSE), logical(0), NULL, list(TRUE)))
+  for (bad in list(NA, NA_integer_, 1, 0L, "TRUE", c(TRUE, FALSE), logical(0), NULL, list(TRUE))) {
     expect_error(act_fit(y ~ t_linear(x1, penalty = "lasso"), poisson(), data = d,
                          lambda = 1, scale = bad),
-                 class = "zuactglm_error_data", regexp = "scale",
-                 label = deparse(bad))
+                 class = "zuactglm_error_data", label = deparse(bad))
+    expect_snapshot(act_fit(y ~ t_linear(x1, penalty = "lasso"), poisson(), data = d,
+                            lambda = 1, scale = bad), error = TRUE)
+  }
   expect_true(act_fit(y ~ t_linear(x1, penalty = "lasso"), poisson(), data = d, lambda = 1)$scale)
 })
 
@@ -294,8 +296,8 @@ test_that("matrix data is refused with a pointer to as.data.frame() (#85)", {
   # t_spline() needs; the data-frame fit is the same model (D43).
   d <- path_fixture(100L)
   m <- as.matrix(d)
-  expect_error(act_fit(y ~ t_linear(x1), poisson(), data = m),
-               class = "zuactglm_error_data", regexp = "as.data.frame()", fixed = TRUE)
+  expect_error(act_fit(y ~ t_linear(x1), poisson(), data = m), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(x1), poisson(), data = m), error = TRUE)
   expect_identical(coef(act_fit(y ~ t_linear(x1), poisson(), data = as.data.frame(m))),
                    coef(act_fit(y ~ t_linear(x1), poisson(), data = d)))
 })

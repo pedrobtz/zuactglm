@@ -126,7 +126,9 @@ test_that("act_fit()'s integer controls are whole numbers, straddled at their li
   # k = integer.max is a whole number, refused only because its folds are
   # empty (D39).
   expect_error(fit_with(lambda = "cv", group = g, k = .Machine$integer.max, nlambda = 3),
-               class = "zuactglm_error_data", regexp = "no rows")
+               class = "zuactglm_error_data")
+  expect_snapshot(fit_with(lambda = "cv", group = g, k = .Machine$integer.max, nlambda = 3),
+                  error = TRUE)
   expect_error(act_folds(d$g, k = big), class = "zuactglm_error_data")
 })
 
@@ -229,9 +231,12 @@ test_that("term arguments are refused with zuactglm_error_data (#82)", {
   bad_weight <- list(-1e-300, -1, Inf, NA, NaN, "1", c(1, 2), numeric(0), TRUE)
   for (w in bad_weight) {
     lab <- deparse(w)
-    expect_error(t_linear(x, penalty = "lasso", weight = w), class = "zuactglm_error_data", label = lab)
-    expect_error(t_nominal(f, penalty = "lasso", weight = w), class = "zuactglm_error_data", label = lab)
-    expect_error(t_inter(f, o, penalty = "lasso", weight = w), class = "zuactglm_error_data", label = lab)
+    expect_error(t_linear(x, penalty = "lasso", weight = w),
+                 class = "zuactglm_error_data", label = lab)
+    expect_error(t_nominal(f, penalty = "lasso", weight = w),
+                 class = "zuactglm_error_data", label = lab)
+    expect_error(t_inter(f, o, penalty = "lasso", weight = w),
+                 class = "zuactglm_error_data", label = lab)
     expect_error(t_fused(o, weight = w), class = "zuactglm_error_data", label = lab)
     expect_error(t_spline(x, weight = w), class = "zuactglm_error_data", label = lab)
   }

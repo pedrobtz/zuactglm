@@ -191,7 +191,8 @@ test_that("without a missing value in the fit, predict() refuses one, naming the
   fit <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), data = d)
   expect_false("(missing)" %in% fit$structure[[1]]$levels)
   nd <- data.frame(f = factor(NA, levels = levels(d$f), ordered = TRUE), exposure = 1)
-  expect_error(predict(fit, nd), class = "zuactglm_error_data", regexp = "f")
+  expect_error(predict(fit, nd), class = "zuactglm_error_data")
+  expect_snapshot(predict(fit, nd), error = TRUE)
   # With missing values in the fit, an NA in newdata prices as (missing).
   d2 <- missing_fixture(miss = 0.4)
   fit2 <- act_fit(y ~ t_fused(f), family = poisson(), offset = log(exposure), data = d2)
@@ -307,11 +308,13 @@ test_that("predict() gives a numeric term the fit's indicator, one NA term (#58)
   # A missing value of x2, which had none in the fit, is refused by name;
   # it used to shift the columns.
   expect_error(predict(fit, data.frame(x1 = c(0.5, 1), x2 = c(NA, 0.3))),
-               class = "zuactglm_error_data", regexp = "x2")
+               class = "zuactglm_error_data")
+  expect_snapshot(predict(fit, data.frame(x1 = c(0.5, 1), x2 = c(NA, 0.3))), error = TRUE)
   # The columns are checked by name, not only by count.
   renamed <- fit
   names(renamed$coefficients)[2:3] <- c("x1", "x1(missing)")
-  expect_error(predict(renamed, nd), class = "zuactglm_error_data", regexp = "terms")
+  expect_error(predict(renamed, nd), class = "zuactglm_error_data")
+  expect_snapshot(predict(renamed, nd), error = TRUE)
 })
 
 test_that("predict() gives numeric terms the fit's indicators, two NA terms and a spline (#58)", {
@@ -361,7 +364,8 @@ test_that("act_refit() keeps a live indicator whose slope the lasso dropped (#58
   # A tariff has no table for the indicator, so it refuses rather than
   # pricing the missing rows at the base rate.
   dir <- tempfile("tariff")
-  expect_error(act_tariff(fit, dir), class = "zuactglm_error_data", regexp = "indicator of x")
+  expect_error(act_tariff(fit, dir), class = "zuactglm_error_data")
+  expect_snapshot(act_tariff(fit, dir), error = TRUE)
   expect_false(dir.exists(dir))
   # A streamed fit's refit is the in-memory one (D23).
   f_str <- act_fit(form, family = poisson(), data = stream_of(d), lambda = 1000)
@@ -401,7 +405,8 @@ test_that("a spline with missing values takes its knots from the observed values
   expect_identical(f_str$structure, fit$structure)
   # A spline with no observed value has no knots to take.
   expect_error(act_fit(form, family = poisson(), data = d[is.na(d$x), ]),
-               class = "zuactglm_error_data", regexp = "x")
+               class = "zuactglm_error_data")
+  expect_snapshot(act_fit(form, family = poisson(), data = d[is.na(d$x), ]), error = TRUE)
 })
 
 test_that("a numeric indicator with no kept rows is dropped and recorded (#68)", {
