@@ -29,6 +29,15 @@ estimated columns, so it adds no coefficient and no penalty.
 [`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
 includes its relativities, as they are a rating factor of the tariff.
 
+## See also
+
+Other terms:
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md),
+[`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md),
+[`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
+[`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md),
+[`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
+
 ## Examples
 
 ``` r

@@ -80,6 +80,15 @@ one: [`predict()`](https://rdrr.io/r/stats/predict.html) prices a value
 above the fit's range as the range's maximum and one below it as its
 minimum, so a monotone curve stays monotone.
 
+## See also
+
+Other terms:
+[`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md),
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md),
+[`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md),
+[`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
+[`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md)
+
 ## Examples
 
 ``` r

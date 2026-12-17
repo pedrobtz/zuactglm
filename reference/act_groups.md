@@ -7,7 +7,7 @@ is a `"lasso"` merge, a step held at zero by a monotone bound is a
 `"constraint"` tie. Monotone
 [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
 terms report coefficient pairs tied by the bound. The two are shown
-apart because they mean different things to a reviewer (§6.6).
+apart because they mean different things to a reviewer.
 
 ## Usage
 
@@ -46,8 +46,8 @@ levels with equal coefficients; `type` says how a level relates to its
 neighbour toward the base (`"base"` for the base itself).
 
 A missing value is the level `(missing)`, the last row. It is not on the
-chain of adjacent levels (D28): its step is the difference from the
-base, which no monotone bound holds. With that step at zero it is in the
+chain of adjacent levels: its step is the difference from the base,
+which no monotone bound holds. With that step at zero it is in the
 base's group, so a group is then not only a run of adjacent levels;
 otherwise it is a group of its own, numbered after the runs.
 
@@ -56,6 +56,16 @@ coefficient and group of the level it joined (see
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md));
 the step that joins it is typed `"empty"`, as the data, not the penalty,
 put the two levels together.
+
+## See also
+
+Other fitting:
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md),
+[`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md),
+[`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md),
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+[`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md),
+[`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
 
 ## Examples
 

@@ -68,7 +68,7 @@ monotone and sign constraints), with no pass over the data; a line search
 on the penalised deviance then takes the step. Fused levels and spline
 smoothness are penalties on reparametrised coefficients, so every term is
 solved by that one engine. With <code>lambda = 0</code> and no binding bound the fit
-is the one <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">stats::glm()</a></code> gives for the corresponding <code>stats</code> family.</p>
+is the one <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">stats::glm()</a></code> gives for the corresponding stats family.</p>
     </div>
 
     <div class="section level2">
@@ -110,9 +110,9 @@ same environments.</p></dd>
 
 
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
-<dd><p>a <code>stats</code> family (<code><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial()</a></code>,
+<dd><p>a stats family (<code><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial()</a></code>,
 <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma()</a></code>) or <code><a href="act_tweedie.html">act_tweedie()</a></code>. A Tweedie power of <code>NULL</code> is chosen by
-profile likelihood over a grid on (1, 2) (D9).</p></dd>
+profile likelihood over a grid on (1, 2).</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
@@ -213,7 +213,7 @@ against the intercept (\(\sqrt{H_{11} / H_{jj}}\)
 in the inner system's curvature). A coefficient of a covariate on a
 wide or narrow scale is so held to the same precision whatever its
 units, and the intercept, factor levels, fused steps and spline
-columns to <code>inner_tol</code> times their size plus 1 (D26).</p></dd>
+columns to <code>inner_tol</code> times their size plus 1.</p></dd>
 
 
 <dt id="arg-nlambda">nlambda<a class="anchor" aria-label="anchor" href="#arg-nlambda"></a></dt>
@@ -247,7 +247,7 @@ one value per coefficient.</p></dd>
 
 
 <dt id="arg-threads">threads<a class="anchor" aria-label="anchor" href="#arg-threads"></a></dt>
-<dd><p>worker threads for the C accumulation (D14); defaults to
+<dd><p>OpenMP worker threads for the C accumulation; defaults to
 the option <code>zuactglm.threads</code>, else the OpenMP maximum capped by
 <code>OMP_THREAD_LIMIT</code>, <code>_R_CHECK_LIMIT_CORES_</code> and forked children. Results
 are bit-identical at any thread count.</p></dd>
@@ -336,7 +336,7 @@ objects from the frame, before saving such a fit.</p>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>A declared factor level with no kept rows (after rows with zero weight or
 a non-finite offset are dropped) stays in the fit and is priced as
-another level, by a fixed rule (D25): an empty <code><a href="t_fused.html">t_fused()</a></code> level joins
+another level, by a fixed rule: an empty <code><a href="t_fused.html">t_fused()</a></code> level joins
 the more exposed of its nearest levels with rows (exposure being the
 prior weights, ties toward the base), and a run of empty levels joins
 one of them together; an empty <code><a href="t_nominal.html">t_nominal()</a></code> level or <code><a href="t_inter.html">t_inter()</a></code> cell
@@ -350,8 +350,8 @@ rule in that fold; a fold whose training rows lack a term's base is
 refused.</p>
 <p>A missing value in a factor is a level of its own, <code>(missing)</code>, added
 after the declared levels, which keep their order and include those
-with no rows (§6.7). In a <code><a href="t_fused.html">t_fused()</a></code> term it is off the chain of
-adjacent levels (D28): it joins the base, never a neighbouring band, when
+with no rows. In a <code><a href="t_fused.html">t_fused()</a></code> term it is off the chain of
+adjacent levels: it joins the base, never a neighbouring band, when
 its step is zero, when it has no kept rows, or in a cross-validation fold
 whose training rows have no missing value.</p>
 <p>A numeric term with <code>na = "level"</code> follows the same rule: when every row
@@ -374,7 +374,8 @@ type or length, <code>NA</code>, or outside its range (a count above
 Counts written as doubles, <code>maxit = 50</code>, are taken as integers. The
 option <code>zuactglm.batch_size</code> (rows per accumulation batch, 4096 by
 default) is a whole number &gt;= 1 too.</p>
-<p>Every iteration limit that runs out is <code>zuactglm_error_converge</code> (D12):
+<p>Every iteration limit that runs out is an error, <code>zuactglm_error_converge</code>,
+never a warning:
 IRLS steps (<code>maxit</code>), coordinate-descent sweeps per inner step
 (<code>inner_maxit</code>), and the line search when no step lowers the penalised
 deviance. A step to a non-finite deviance, or to means outside the
@@ -386,6 +387,16 @@ a non-finite coefficient, is <code>zuactglm_error_converge</code> too. A
 basis column whose span holds no value, has nothing to estimate it from
 and is refused with <code>zuactglm_error_data</code>; in a cross-validation fold
 whose training rows have such a linear column, it is held at 0.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p>Other fitting:
+<code><a href="act_folds.html">act_folds()</a></code>,
+<code><a href="act_groups.html">act_groups()</a></code>,
+<code><a href="act_path.html">act_path()</a></code>,
+<code><a href="act_refit.html">act_refit()</a></code>,
+<code><a href="act_tweedie.html">act_tweedie()</a></code>,
+<code><a href="predict.act_fit.html">predict.act_fit()</a></code></p></div>
     </div>
 
     <div class="section level2">

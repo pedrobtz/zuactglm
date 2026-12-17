@@ -27,7 +27,17 @@ act_folds(group, k = 10L)
 
 ## Value
 
-Integer fold ids in `1..k`; a pure function of the key.
+Integer fold ids from 1 to `k`; a pure function of the key.
+
+## See also
+
+Other fitting:
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md),
+[`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md),
+[`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md),
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+[`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md),
+[`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
 
 ## Examples
 

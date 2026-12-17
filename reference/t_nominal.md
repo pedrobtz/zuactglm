@@ -39,6 +39,15 @@ An `act_term` object for use inside
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
 formulas.
 
+## See also
+
+Other terms:
+[`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md),
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md),
+[`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md),
+[`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
+[`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
+
 ## Examples
 
 ``` r

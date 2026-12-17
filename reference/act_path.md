@@ -22,6 +22,16 @@ reports it), `objective` (the penalised objective the fit minimises, the
 deviance plus twice the penalty) and the coefficient matrix (rows =
 coefficients, columns = \\\lambda\\), class `act_path`.
 
+## See also
+
+Other fitting:
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md),
+[`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md),
+[`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md),
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+[`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md),
+[`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
+
 ## Examples
 
 ``` r

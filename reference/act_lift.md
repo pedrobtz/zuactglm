@@ -63,6 +63,14 @@ response `cbind(successes, failures)` that total is the successes and
 `predicted` the trials times the predicted probability; pass
 `exposure = successes + failures` for rates per trial.
 
+## See also
+
+Other pricing:
+[`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md),
+[`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md),
+[`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md),
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+
 ## Examples
 
 ``` r

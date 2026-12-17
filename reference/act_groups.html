@@ -3,11 +3,11 @@
 the lasso is a &quot;lasso&quot; merge, a step held at zero by a monotone bound
 is a &quot;constraint&quot; tie. Monotone t_spline() terms report coefficient
 pairs tied by the bound. The two are shown apart because they mean
-different things to a reviewer (§6.6)."><meta property="og:description" content="For each t_fused() term, the adjacent level merges: a \(\delta\) set to zero by
+different things to a reviewer."><meta property="og:description" content="For each t_fused() term, the adjacent level merges: a \(\delta\) set to zero by
 the lasso is a &quot;lasso&quot; merge, a step held at zero by a monotone bound
 is a &quot;constraint&quot; tie. Monotone t_spline() terms report coefficient
 pairs tied by the bound. The two are shown apart because they mean
-different things to a reviewer (§6.6)."></head><body>
+different things to a reviewer."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -47,7 +47,7 @@ different things to a reviewer (§6.6)."></head><body>
 the lasso is a <code>"lasso"</code> merge, a step held at zero by a monotone bound
 is a <code>"constraint"</code> tie. Monotone <code><a href="t_spline.html">t_spline()</a></code> terms report coefficient
 pairs tied by the bound. The two are shown apart because they mean
-different things to a reviewer (§6.6).</p>
+different things to a reviewer.</p>
     </div>
 
     <div class="section level2">
@@ -82,7 +82,7 @@ the bound holds the step at zero, else <code>"free"</code>).</p>
 levels with equal coefficients; <code>type</code> says how a level relates to its
 neighbour toward the base (<code>"base"</code> for the base itself).</p>
 <p>A missing value is the level <code>(missing)</code>, the last row. It is not on the
-chain of adjacent levels (D28): its step is the difference from the base,
+chain of adjacent levels: its step is the difference from the base,
 which no monotone bound holds. With that step at zero it is in the base's
 group, so a group is then not only a run of adjacent levels; otherwise
 it is a group of its own, numbered after the runs.</p>
@@ -90,6 +90,16 @@ it is a group of its own, numbered after the runs.</p>
 coefficient and group of the level it joined (see <code><a href="act_fit.html">act_fit()</a></code>); the step
 that joins it is typed <code>"empty"</code>, as the data, not the penalty, put the
 two levels together.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p>Other fitting:
+<code><a href="act_fit.html">act_fit()</a></code>,
+<code><a href="act_folds.html">act_folds()</a></code>,
+<code><a href="act_path.html">act_path()</a></code>,
+<code><a href="act_refit.html">act_refit()</a></code>,
+<code><a href="act_tweedie.html">act_tweedie()</a></code>,
+<code><a href="predict.act_fit.html">predict.act_fit()</a></code></p></div>
     </div>
 
     <div class="section level2">

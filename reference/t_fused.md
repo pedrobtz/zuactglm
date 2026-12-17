@@ -1,8 +1,8 @@
 # A fused (ordered) factor term
 
 Adjacent levels in level order are coded as cumulative differences
-\\\delta\\, so a lasso penalty on \\\delta\\ merges adjacent levels
-(split coding, §4.2).
+\\\delta\\, so a lasso penalty on \\\delta\\ merges adjacent levels: a
+step set to zero gives the two levels one relativity.
 
 ## Usage
 
@@ -61,12 +61,21 @@ formulas.
 
 A missing value is not a value of the order. It becomes a `(missing)`
 level placed after the declared levels but kept out of the chain of
-adjacent levels (D28): its own step \\\gamma\\, the difference from the
-base, is lassoed like the other steps, so `(missing)` merges with the
-base or with no level, and no monotone bound applies to it. When the
-fit's data has no missing value, `(missing)` is not a level of the fit
-and [`predict()`](https://rdrr.io/r/stats/predict.html) refuses a
-missing value with `zuactglm_error_data`.
+adjacent levels: its own step \\\gamma\\, the difference from the base,
+is lassoed like the other steps, so `(missing)` merges with the base or
+with no level, and no monotone bound applies to it. When the fit's data
+has no missing value, `(missing)` is not a level of the fit and
+[`predict()`](https://rdrr.io/r/stats/predict.html) refuses a missing
+value with `zuactglm_error_data`.
+
+## See also
+
+Other terms:
+[`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md),
+[`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md),
+[`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
+[`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md),
+[`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
 
 ## Examples
 

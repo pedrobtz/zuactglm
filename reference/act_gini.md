@@ -41,6 +41,14 @@ act_gini(fit, data, exposure = NULL)
 
 The Gini index, a single number in (-1, 1).
 
+## See also
+
+Other pricing:
+[`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md),
+[`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md),
+[`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md),
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+
 ## Examples
 
 ``` r

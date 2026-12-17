@@ -29,13 +29,13 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>Predict from an act_fit model</h1>
+      <h1>Predict from an <code>act_fit</code> model</h1>
       <small class="dont-index">Source: <a href="https://github.com/pedrobtz/zuactglm/blob/main/R/predict.R" class="external-link"><code>R/predict.R</code></a></small>
       <div class="d-none name"><code>predict.act_fit.Rd</code></div>
     </div>
 
     <div class="ref-description section level2">
-    <p>Predict from an act_fit model</p>
+    <p>Predict from an <code>act_fit</code> model</p>
     </div>
 
     <div class="section level2">
@@ -67,14 +67,14 @@ column a term reads that <code>newdata</code> lacks is refused with
 <dd><p><code>"link"</code> (default), <code>"response"</code> or <code>"relativity"</code>. The
 relativity scale is the response prediction divided by the base rate
 <code>exp(intercept)</code>, so a rate is the base rate times the product of the
-term relativities (§5.3). It needs a log link: under another link the
+term relativities. It needs a log link: under another link the
 ratio is not a product of relativities, and <code>"relativity"</code> is refused
-with <code>zuactglm_error_data</code> (D22); <code>"link"</code> and <code>"response"</code> serve every
+with <code>zuactglm_error_data</code>; <code>"link"</code> and <code>"response"</code> serve every
 link.</p>
 <p>The prediction is the rate per unit exposure: the call's <code>offset</code> is left
 out, but a <code><a href="t_fixed.html">t_fixed()</a></code> term is a rating factor of the tariff, so its
 relativities are included in every type (<code>"link"</code> adds their logs,
-<code>"relativity"</code> includes the fixed factor's relativity) (D29).</p></dd>
+<code>"relativity"</code> includes the fixed factor's relativity).</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -84,6 +84,16 @@ relativities are included in every type (<code>"link"</code> adds their logs,
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>Numeric vector of predictions, one per row of <code>newdata</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p>Other fitting:
+<code><a href="act_fit.html">act_fit()</a></code>,
+<code><a href="act_folds.html">act_folds()</a></code>,
+<code><a href="act_groups.html">act_groups()</a></code>,
+<code><a href="act_path.html">act_path()</a></code>,
+<code><a href="act_refit.html">act_refit()</a></code>,
+<code><a href="act_tweedie.html">act_tweedie()</a></code></p></div>
     </div>
 
     <div class="section level2">

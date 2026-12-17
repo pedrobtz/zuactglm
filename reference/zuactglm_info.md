@@ -34,7 +34,7 @@ A named list:
 - `openmp`:
 
   `TRUE` when the shared library was built with OpenMP, so the
-  accumulation can run on several worker threads (D14);
+  accumulation can run on several worker threads;
 
 - `omp_max_threads`:
 

@@ -1,8 +1,8 @@
 # Relativities per level of a factor term
 
 The published relativities come from the unpenalised refit on the
-selected structure (D5), so `relativity` is
-[`exp()`](https://rdrr.io/r/base/Log.html) of the refit coefficient
+selected structure, not from the shrunken penalised fit, so `relativity`
+is [`exp()`](https://rdrr.io/r/base/Log.html) of the refit coefficient
 against the base level. A relativity needs a log link: under any other
 link `linkinv(intercept + coef) / linkinv(intercept)` changes with the
 other terms' levels and the offset, so it is not a relativity, and its
@@ -12,7 +12,7 @@ refused with `zuactglm_error_data`, as
 refuses it;
 [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
 gives its link-scale Wald coefficients, `se` and `vcov`.
-`interval = "refit"`, the only value in v0.1.0 (D15), gives Wald
+`interval = "refit"`, the only value this version offers, gives Wald
 intervals from the refit's standard errors, conditional on the selected
 structure. Levels merged with the base carry `merged_with_base = TRUE`
 and `NA` intervals — a flag, not a zero-width interval. A level with no
@@ -48,7 +48,8 @@ act_relativities(fit, term, interval = "refit")
 
 - interval:
 
-  `"refit"` only, in v0.1.0 (D15).
+  `"refit"`, the only value this version offers: Wald intervals from the
+  refit.
 
 ## Value
 
@@ -62,6 +63,14 @@ The `fit` of an
 estimates its collapsed terms on groups; its table still has a row per
 raw level, with the fit's base and empty levels, so it is the table of
 the fit it was refitted from.
+
+## See also
+
+Other pricing:
+[`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md),
+[`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md),
+[`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md),
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
 
 ## Examples
 

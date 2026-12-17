@@ -19,7 +19,7 @@ spline smoothness are penalties on reparametrised coefficients, so every
 term is solved by that one engine. With `lambda = 0` and no binding
 bound the fit is the one
 [`stats::glm()`](https://rdrr.io/r/stats/glm.html) gives for the
-corresponding `stats` family.
+corresponding stats family.
 
 ## Usage
 
@@ -62,13 +62,13 @@ act_fit(
 
 - family:
 
-  a `stats` family ([`poisson()`](https://rdrr.io/r/stats/family.html),
+  a stats family ([`poisson()`](https://rdrr.io/r/stats/family.html),
   [`gaussian()`](https://rdrr.io/r/stats/family.html),
   [`binomial()`](https://rdrr.io/r/stats/family.html),
   [`Gamma()`](https://rdrr.io/r/stats/family.html)) or
   [`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md).
   A Tweedie power of `NULL` is chosen by profile likelihood over a grid
-  on (1, 2) (D9).
+  on (1, 2).
 
 - data:
 
@@ -185,7 +185,7 @@ act_fit(
   curvature). A coefficient of a covariate on a wide or narrow scale is
   so held to the same precision whatever its units, and the intercept,
   factor levels, fused steps and spline columns to `inner_tol` times
-  their size plus 1 (D26).
+  their size plus 1.
 
 - nlambda:
 
@@ -219,7 +219,7 @@ act_fit(
 
 - threads:
 
-  worker threads for the C accumulation (D14); defaults to the option
+  OpenMP worker threads for the C accumulation; defaults to the option
   `zuactglm.threads`, else the OpenMP maximum capped by
   `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children.
   Results are bit-identical at any thread count.
@@ -326,7 +326,7 @@ such a fit.
 
 A declared factor level with no kept rows (after rows with zero weight
 or a non-finite offset are dropped) stays in the fit and is priced as
-another level, by a fixed rule (D25): an empty
+another level, by a fixed rule: an empty
 [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
 level joins the more exposed of its nearest levels with rows (exposure
 being the prior weights, ties toward the base), and a run of empty
@@ -348,12 +348,11 @@ a fold whose training rows lack a term's base is refused.
 
 A missing value in a factor is a level of its own, `(missing)`, added
 after the declared levels, which keep their order and include those with
-no rows (§6.7). In a
+no rows. In a
 [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
-term it is off the chain of adjacent levels (D28): it joins the base,
-never a neighbouring band, when its step is zero, when it has no kept
-rows, or in a cross-validation fold whose training rows have no missing
-value.
+term it is off the chain of adjacent levels: it joins the base, never a
+neighbouring band, when its step is zero, when it has no kept rows, or
+in a cross-validation fold whose training rows have no missing value.
 
 A numeric term with `na = "level"` follows the same rule: when every row
 with a missing value is dropped, it has no indicator column, and a
@@ -384,21 +383,31 @@ Counts written as doubles, `maxit = 50`, are taken as integers. The
 option `zuactglm.batch_size` (rows per accumulation batch, 4096 by
 default) is a whole number \>= 1 too.
 
-Every iteration limit that runs out is `zuactglm_error_converge` (D12):
-IRLS steps (`maxit`), coordinate-descent sweeps per inner step
-(`inner_maxit`), and the line search when no step lowers the penalised
-deviance. A step to a non-finite deviance, or to means outside the
-family's domain (a negative Poisson mean under the identity link, a
-probability above 1 under a log link), is halved, as
-[`stats::glm()`](https://rdrr.io/r/stats/glm.html) halves it; a fit
-whose steps never return to the domain, or that reaches a non-finite
-coefficient, is `zuactglm_error_converge` too. A
+Every iteration limit that runs out is an error,
+`zuactglm_error_converge`, never a warning: IRLS steps (`maxit`),
+coordinate-descent sweeps per inner step (`inner_maxit`), and the line
+search when no step lowers the penalised deviance. A step to a
+non-finite deviance, or to means outside the family's domain (a negative
+Poisson mean under the identity link, a probability above 1 under a log
+link), is halved, as [`stats::glm()`](https://rdrr.io/r/stats/glm.html)
+halves it; a fit whose steps never return to the domain, or that reaches
+a non-finite coefficient, is `zuactglm_error_converge` too. A
 [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md)
 term that is zero on every kept row, or a
 [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
 basis column whose span holds no value, has nothing to estimate it from
 and is refused with `zuactglm_error_data`; in a cross-validation fold
 whose training rows have such a linear column, it is held at 0.
+
+## See also
+
+Other fitting:
+[`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md),
+[`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md),
+[`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md),
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+[`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md),
+[`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
 
 ## Examples
 

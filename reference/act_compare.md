@@ -52,6 +52,14 @@ fit's default (see
 [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md)),
 so the pair differs only by the fits' rankings.
 
+## See also
+
+Other pricing:
+[`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md),
+[`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md),
+[`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md),
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+
 ## Examples
 
 ``` r

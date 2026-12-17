@@ -6,7 +6,7 @@ are merged with the base, terms whose coefficients are all zero are
 dropped, and a numeric term whose own coefficients are zero but whose
 missing-value indicator (`na = "level"`) is not keeps the indicator
 alone — and refits without penalty, so the published relativities are
-unshrunk maximum-likelihood estimates on the chosen grouping (D5).
+unshrunk maximum-likelihood estimates on the chosen grouping.
 
 ## Usage
 
@@ -52,8 +52,8 @@ published relativities keep the declared order; a step the bound holds
 at zero, or a signed
 [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md)
 coefficient held at its bound, is a constraint that binds, part of the
-selected structure (§6.5). It is held fixed in the covariance and not
-counted in k, so the standard errors are those of
+selected structure. It is held fixed in the covariance and not counted
+in k, so the standard errors are those of
 [`glm()`](https://rdrr.io/r/stats/glm.html) with the tied basis columns
 merged, and `at_bound` flags the coefficient.
 
@@ -63,7 +63,7 @@ limits and tolerances, thread count and batch size.
 The refit's collapsed terms map each raw level to its group, so
 [`predict()`](https://rdrr.io/r/stats/predict.html) on the refit's `fit`
 scores raw data. For a streamed fit the batch source is called again and
-read through the same path as the fit (D6); a source that cannot be read
+read through the same path as the fit; a source that cannot be read
 again, or that no longer gives the fit's kept rows, is refused with
 `zuactglm_error_data`. The fit keeps a fingerprint (a 64-bit hash) of
 its kept rows' encoded terms, response, weights and offset, and the
@@ -71,6 +71,16 @@ training data re-read must match it: data that kept its row count but
 changed a value the model reads, or a stream that yields the same rows
 in another order, is refused too. Columns the model does not read may
 change.
+
+## See also
+
+Other fitting:
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md),
+[`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md),
+[`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md),
+[`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md),
+[`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md),
+[`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
 
 ## Examples
 

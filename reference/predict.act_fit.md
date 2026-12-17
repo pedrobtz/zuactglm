@@ -1,6 +1,6 @@
-# Predict from an act_fit model
+# Predict from an `act_fit` model
 
-Predict from an act_fit model
+Predict from an `act_fit` model
 
 ## Usage
 
@@ -32,17 +32,16 @@ predict(object, newdata, type = c("link", "response", "relativity"), ...)
   `"link"` (default), `"response"` or `"relativity"`. The relativity
   scale is the response prediction divided by the base rate
   `exp(intercept)`, so a rate is the base rate times the product of the
-  term relativities (§5.3). It needs a log link: under another link the
-  ratio is not a product of relativities, and `"relativity"` is refused
-  with `zuactglm_error_data` (D22); `"link"` and `"response"` serve
-  every link.
+  term relativities. It needs a log link: under another link the ratio
+  is not a product of relativities, and `"relativity"` is refused with
+  `zuactglm_error_data`; `"link"` and `"response"` serve every link.
 
   The prediction is the rate per unit exposure: the call's `offset` is
   left out, but a
   [`t_fixed()`](https://pedrobtz.github.io/zuactglm/reference/t_fixed.md)
   term is a rating factor of the tariff, so its relativities are
   included in every type (`"link"` adds their logs, `"relativity"`
-  includes the fixed factor's relativity) (D29).
+  includes the fixed factor's relativity).
 
 - ...:
 
@@ -51,6 +50,16 @@ predict(object, newdata, type = c("link", "response", "relativity"), ...)
 ## Value
 
 Numeric vector of predictions, one per row of `newdata`.
+
+## See also
+
+Other fitting:
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md),
+[`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md),
+[`act_groups()`](https://pedrobtz.github.io/zuactglm/reference/act_groups.md),
+[`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md),
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
+[`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md)
 
 ## Examples
 
