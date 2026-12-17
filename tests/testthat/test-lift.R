@@ -265,14 +265,25 @@ test_that("the double lift is linear in the rows: one group per row stays fast (
   # a wall clock, so a slow machine or valgrind's 20 to 50 times changes
   # nothing (#133). A cell loop over g groups and the levels costs
   # O(g x levels x n), 16 times as much at 4n; one tabulation, sorting
-  # included, about 4 times, less with the fixed costs. Each time is the
-  # least of three runs.
+  # included, about 4 times, less with the fixed costs. Each time is per
+  # call over as many calls as take a quarter of a second, so that a clock
+  # that ticks every 16 ms, as Windows' does, cannot round it to zero, the
+  # less of two such runs, after a first call that warms up.
   timed <- function(d) {
     fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
                    offset = log(exposure), data = d)
-    t <- min(vapply(1:3, function(i)
-      system.time(act_lift(fit, d, g = nrow(d)))[["elapsed"]], 0))
-    list(t = max(t, 1e-3), fit = fit, L = act_lift(fit, d, g = nrow(d)))
+    L <- act_lift(fit, d, g = nrow(d))
+    per_call <- function() {
+      start <- proc.time()[["elapsed"]]
+      calls <- 0L
+      repeat {
+        act_lift(fit, d, g = nrow(d))
+        calls <- calls + 1L
+        t <- proc.time()[["elapsed"]] - start
+        if (t >= 0.25) return(t / calls)
+      }
+    }
+    list(t = min(per_call(), per_call()), fit = fit, L = L)
   }
   small <- timed(make(1500L))
   d <- make(6000L)
