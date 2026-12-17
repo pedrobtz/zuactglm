@@ -91,10 +91,10 @@ test_that("a fork is detected by its process id, not by parallel's internals (#1
   child <- parallel::mccollect(p)[[1]]
   expect_true(child$forked)
   expect_false(child$pid == Sys.getpid())
-  # The thread resolution no longer names parallel's unexported isChild();
-  # covr adds its own ::: calls to the body, so only the name is checked.
-  expect_false(any(c("isChild", "parallel") %in%
-                     all.names(body(zuactglm:::act_resolve_threads))))
+  # The thread resolution no longer reaches parallel's unexported isChild();
+  # covr adds its own ::: calls to the body, so only that name is looked for.
+  expect_false(any(grepl("isChild", deparse(body(zuactglm:::act_resolve_threads)),
+                         fixed = TRUE)))
 })
 
 test_that("zuactglm_info reports the threading build facts", {
