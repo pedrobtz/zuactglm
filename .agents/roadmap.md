@@ -22,7 +22,7 @@ with one sub-issue per stage.
 | 9 | [Assurance](#stage-9--assurance) | quick | [#11](https://github.com/pedrobtz/zuactglm/issues/11) | [#50](https://github.com/pedrobtz/zuactglm/pull/50) | 2026-12-16 |
 | 10 | [Full CI](#stage-10--full-ci) | full | [#12](https://github.com/pedrobtz/zuactglm/issues/12) | [#53](https://github.com/pedrobtz/zuactglm/pull/53) | 2026-12-16 |
 | 11 | [v0.1.0 readiness](#stage-11--v010-readiness) | full | [#13](https://github.com/pedrobtz/zuactglm/issues/13) | [#54](https://github.com/pedrobtz/zuactglm/pull/54) | 2026-12-16 |
-| 12 | [Review](#stage-12--review) | full | [#14](https://github.com/pedrobtz/zuactglm/issues/14) | [#125](https://github.com/pedrobtz/zuactglm/pull/125), [#127](https://github.com/pedrobtz/zuactglm/pull/127) | |
+| 12 | [Review](#stage-12--review) | full | [#14](https://github.com/pedrobtz/zuactglm/issues/14) | [#125](https://github.com/pedrobtz/zuactglm/pull/125), [#127](https://github.com/pedrobtz/zuactglm/pull/127) | 2026-12-17 |
 
 The comparisons the family rule keeps out of the package (`statmod`,
 `glmnet`, `smurf`, freMTPL2) run in one Linux workflow of the package's own,
