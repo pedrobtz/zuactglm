@@ -4,7 +4,8 @@ Per level of every factor term the two fits share, the relativity under
 each model (from
 [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md))
 and a status: `"unchanged"` when they agree, `"moved"` otherwise.
-Identical models report no change.
+Identical models report no change. A shared term whose two tables have
+no level in common has no rows.
 
 ## Usage
 

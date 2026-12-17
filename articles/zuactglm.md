@@ -114,13 +114,13 @@ fit <- act_fit(
   nlambda = 10
 )
 fit$lambda
-#> [1] 24.21647
+#> [1] 24.24438
 act_relativities(fit, "driver_age")[, c("level", "relativity", "lower", "upper", "group")]
 #>    level relativity     lower     upper group
-#> 1  18-20  2.1617300 1.8568846 2.5166221     1
-#> 2  21-23  2.1617300 1.8568846 2.5166221     1
-#> 3  24-26  1.6973559 1.4822182 1.9437200     2
-#> 4  27-29  1.6973559 1.4822182 1.9437200     2
+#> 1  18-20  2.1617300 1.8568845 2.5166222     1
+#> 2  21-23  2.1617300 1.8568845 2.5166222     1
+#> 3  24-26  1.6973559 1.4822181 1.9437200     2
+#> 4  27-29  1.6973559 1.4822181 1.9437200     2
 #> 5  30-34  1.0000000        NA        NA     3
 #> 6  35-39  1.0000000        NA        NA     3
 #> 7  40-44  1.0000000        NA        NA     3
@@ -168,13 +168,14 @@ tariff_fit <- act_fit(
 )
 out <- act_tariff(tariff_fit, file.path(tempdir(), "tariff"))
 basename(out$files)
-#> [1] "tariff_driver_age.csv" "tariff_region.csv"     "base_rate.csv"        
-#> [4] "tariff.json"
+#> [1] "tariff_1_driver_age.csv" "tariff_2_region.csv"    
+#> [3] "base_rate.csv"           "tariff.json"
 ```
 
-There is one CSV table per term and the base rate. The JSON form also
-records the formula, penalty, data size and a hash of the coefficients,
-for the reviewer.
+There is one CSV table per term, named by the term’s position and
+variable, and the base rate. `tariff.json` maps each term to its table
+and also records the formula, penalty, data size and a hash of the
+coefficients, for the reviewer.
 
 ## Where next
 

@@ -1,6 +1,6 @@
-# The λ path of a fit
+# The penalty path of a fit
 
-The λ path of a fit
+The penalty path of a fit
 
 ## Usage
 
@@ -16,5 +16,8 @@ act_path(fit)
 
 ## Value
 
-A list with `lambda`, `deviance` and the coefficient matrix (rows =
-coefficients, columns = λ), class `act_path`.
+A list with `lambda`, `deviance` (the model's deviance at each
+\\\lambda\\, as [`stats::glm()`](https://rdrr.io/r/stats/glm.html)
+reports it), `objective` (the penalised objective the fit minimises, the
+deviance plus twice the penalty) and the coefficient matrix (rows =
+coefficients, columns = \\\lambda\\), class `act_path`.

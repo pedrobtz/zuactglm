@@ -53,11 +53,14 @@
 
 
 <dt id="arg-penalty">penalty<a class="anchor" aria-label="anchor" href="#arg-penalty"></a></dt>
-<dd><p><code>"none"</code> in v0.1.0's unpenalised path.</p></dd>
+<dd><p><code>"none"</code> (default), <code>"lasso"</code> or <code>"ridge"</code>, towards the
+base: one of them, a mix of the two is not offered. Both act on the
+standardised coefficient unless <code><a href="act_fit.html">act_fit()</a></code> says <code>scale = FALSE</code>.</p></dd>
 
 
 <dt id="arg-weight">weight<a class="anchor" aria-label="anchor" href="#arg-weight"></a></dt>
-<dd><p>penalty multiplier for the term.</p></dd>
+<dd><p>penalty multiplier for the term: one finite number &gt;= 0,
+0 leaving the term unpenalised.</p></dd>
 
 
 <dt id="arg-base">base<a class="anchor" aria-label="anchor" href="#arg-base"></a></dt>

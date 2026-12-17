@@ -27,7 +27,9 @@ act_gini(fit, data, exposure = NULL)
 
   data frame scored with
   [`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md);
-  the response and offset are taken from the fit's call.
+  the response and offset are taken from the fit's call and evaluated in
+  `data`, and an offset that does not give one number per row is
+  refused, never recycled.
 
 - exposure:
 

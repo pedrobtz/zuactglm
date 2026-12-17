@@ -29,11 +29,14 @@ act_relativities(fit, term, interval = "refit")
 
 - term:
 
-  name (as deparsed in the formula) or index of a
+  name or index of a
   [`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md)
   or
   [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
-  term of the fit.
+  term of the fit. The name is the term's expression as one line of text
+  (as in the coefficient names), matched among the fit's nominal and
+  fused terms only, so an interaction of the same variable does not hide
+  it.
 
 - interval:
 
@@ -43,3 +46,11 @@ act_relativities(fit, term, interval = "refit")
 
 A data frame with one row per level: `variable`, `level`, `relativity`,
 `se`, `lower`, `upper`, `group`, `base`, `merged_with_base`, `empty`.
+
+## Details
+
+The `fit` of an
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
+estimates its collapsed terms on groups; its table still has a row per
+raw level, with the fit's base and empty levels, so it is the table of
+the fit it was refitted from.

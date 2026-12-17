@@ -74,7 +74,8 @@ tied on the prediction count as one block. Exposure is as in
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
 <dd><p>data frame scored with <code><a href="predict.act_fit.html">predict.act_fit()</a></code>; the response and
-offset are taken from the fit's call.</p></dd>
+offset are taken from the fit's call and evaluated in <code>data</code>, and an
+offset that does not give one number per row is refused, never recycled.</p></dd>
 
 
 <dt id="arg-exposure">exposure<a class="anchor" aria-label="anchor" href="#arg-exposure"></a></dt>

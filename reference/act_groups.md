@@ -2,8 +2,8 @@
 
 For each
 [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
-term, the adjacent level merges: a δ set to zero by the lasso is a
-`"lasso"` merge, a step held at zero by a monotone bound is a
+term, the adjacent level merges: a \\\delta\\ set to zero by the lasso
+is a `"lasso"` merge, a step held at zero by a monotone bound is a
 `"constraint"` tie. Monotone
 [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
 terms report coefficient pairs tied by the bound. The two are shown
@@ -27,6 +27,10 @@ act_groups(fit)
 
 A list with one data frame per fused or monotone-spline term. A fused
 term's has `term`, `level`, `coefficient`, `group`, `type` and `empty`.
+A monotone spline's has `term`, `index`, `coefficient`, `first_diff`
+(the step from the previous B-spline coefficient, the first from the
+dropped first coefficient, 0) and `type` (`"constraint"` where the bound
+holds the step at zero, else `"free"`).
 
 ## Details
 

@@ -107,14 +107,14 @@
 <div class="section level2">
 <h2 id="case-study-french-motor-claims">Case study: French motor claims<a class="anchor" aria-label="anchor" href="#case-study-french-motor-claims"></a>
 </h2>
-<p>freMTPL2 holds 677 991 French motor third-party liability policies with their claims, from the CASdatasets collection by Dutang and Charpentier (<a href="https://doi.org/10.57745/P0KHAG" class="external-link">doi:10.57745/P0KHAG</a>). It is downloaded at a pinned commit and checked against its md5 sums; it is not part of the package. <a href="https://github.com/pedrobtz/zuactglm/blob/main/tools/fremtpl2-data.R" class="external-link">tools/fremtpl2-data.R</a> holds the download and the column preparation: exposure capped at one year, driver age split at 30, vehicle age capped at 20 years, and the hand bands of a traditional model.</p>
+<p>freMTPL2 holds 677 991 French motor third-party liability policies with their claims, from the CASdatasets collection by Dutang and Charpentier (<a href="https://doi.org/10.57745/P0KHAG" class="external-link">doi:10.57745/P0KHAG</a>). It is downloaded at a pinned commit and checked against its md5 sums; it is not part of the package. <a href="https://github.com/pedrobtz/zuactglm/blob/main/tools/fremtpl2-data.R" class="external-link">tools/fremtpl2-data.R</a> holds the download and the column preparation: exposure capped at one year, driver age split at 30, vehicle age capped at 20 years, and the hand bands of a traditional model. A fifth of the policies is held out, drawn by a key of its own so that it is not one of the cross-validation folds below, which would then have no rows.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/source.html" class="external-link">source</a></span><span class="op">(</span><span class="st">"tools/fremtpl2-data.R"</span><span class="op">)</span></span>
 <span><span class="va">raw</span> <span class="op">&lt;-</span> <span class="fu">fremtpl2_load</span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">fremtpl2_prepare</span><span class="op">(</span><span class="va">raw</span><span class="op">$</span><span class="va">freq</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] 677991     19</span></span>
-<span><span class="va">holdout</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_folds.html">act_folds</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span><span class="op">)</span> <span class="op">==</span> <span class="fl">1</span></span>
+<span><span class="va">holdout</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_folds.html">act_folds</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"holdout"</span>, <span class="va">d</span><span class="op">$</span><span class="va">IDpol</span><span class="op">)</span>, k <span class="op">=</span> <span class="fl">5</span><span class="op">)</span> <span class="op">==</span> <span class="fl">1</span></span>
 <span><span class="va">train</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">[</span><span class="op">!</span><span class="va">holdout</span>, <span class="op">]</span></span>
 <span><span class="va">test</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">[</span><span class="va">holdout</span>, <span class="op">]</span></span></code></pre></div>
 <div class="section level3">
@@ -132,7 +132,7 @@
 <span>                data <span class="op">=</span> <span class="va">train</span>, lambda <span class="op">=</span> <span class="st">"cv"</span>, group <span class="op">=</span> <span class="va">IDpol</span>, k <span class="op">=</span> <span class="fl">5</span>, nlambda <span class="op">=</span> <span class="fl">30</span>,</span>
 <span>                lambda.min.ratio <span class="op">=</span> <span class="fl">1e-3</span><span class="op">)</span></span>
 <span><span class="va">freq</span><span class="op">$</span><span class="va">lambda</span></span>
-<span><span class="co">#&gt; [1] 34.44863</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 34.59886</span></span></code></pre></div>
 <p>The fit chose these bands, with no manual banding:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">bands</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">g</span><span class="op">)</span> <span class="op">{</span></span>
@@ -143,25 +143,25 @@
 <span><span class="va">groups</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_groups.html">act_groups</a></span><span class="op">(</span><span class="va">freq</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">groups</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">groups</span>, <span class="kw">function</span><span class="op">(</span><span class="va">g</span><span class="op">)</span> <span class="va">g</span><span class="op">$</span><span class="va">term</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="st">""</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">groups</span>, <span class="va">bands</span>, <span class="st">""</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                                                                                 AgeYoung </span></span>
-<span><span class="co">#&gt;                             "18 | 19 | 20 | 21 | 22-23 | 24 | 25 | 26 | 27 | 28 | 29-30" </span></span>
-<span><span class="co">#&gt;                                                                                   AgeOld </span></span>
-<span><span class="co">#&gt; "30-31 | 32 | 33-34 | 35-36 | 37-39 | 40 | 41 | 42 | 43 | 44-77 | 78-85 | 86-88 | 89-90" </span></span>
-<span><span class="co">#&gt;                                                                                     Area </span></span>
-<span><span class="co">#&gt;                                                                    "A | B | C | D-E | F" </span></span>
-<span><span class="co">#&gt;                                                                                    Power </span></span>
-<span><span class="co">#&gt;                                                   "4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12"</span></span></code></pre></div>
+<span><span class="co">#&gt;                                                                                    AgeYoung </span></span>
+<span><span class="co">#&gt;                                  "18 | 19 | 20 | 21 | 22-23 | 24 | 25 | 26 | 27-28 | 29-30" </span></span>
+<span><span class="co">#&gt;                                                                                      AgeOld </span></span>
+<span><span class="co">#&gt; "30-31 | 32 | 33-34 | 35-36 | 37 | 38-39 | 40 | 41-42 | 43 | 44-77 | 78-85 | 86-88 | 89-90" </span></span>
+<span><span class="co">#&gt;                                                                                        Area </span></span>
+<span><span class="co">#&gt;                                                                         "A | B-C | D-E | F" </span></span>
+<span><span class="co">#&gt;                                                                                       Power </span></span>
+<span><span class="co">#&gt;                                                        "4 | 5 | 6-7 | 8 | 9 | 10 | 11 | 12"</span></span></code></pre></div>
 <p>Their relativities come from the unpenalised refit, with Wald intervals:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">area</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"Area"</span><span class="op">)</span></span>
 <span><span class="va">area</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"level"</span>, <span class="st">"relativity"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"group"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   level relativity     lower    upper group</span></span>
-<span><span class="co">#&gt; 1     A  0.9506701 0.8889239 1.016705     1</span></span>
-<span><span class="co">#&gt; 2     B  0.9851303 0.9313393 1.042028     2</span></span>
-<span><span class="co">#&gt; 3     C  1.0000000        NA       NA     3</span></span>
-<span><span class="co">#&gt; 4     D  1.0809488 1.0212939 1.144088     4</span></span>
-<span><span class="co">#&gt; 5     E  1.0809488 1.0212939 1.144088     4</span></span>
-<span><span class="co">#&gt; 6     F  1.0423192 0.9121275 1.191094     5</span></span></code></pre></div>
+<span><span class="co">#&gt; 1     A  0.9465301 0.8934119 1.002807     1</span></span>
+<span><span class="co">#&gt; 2     B  1.0000000        NA       NA     2</span></span>
+<span><span class="co">#&gt; 3     C  1.0000000        NA       NA     2</span></span>
+<span><span class="co">#&gt; 4     D  1.0984417 1.0383164 1.162049     3</span></span>
+<span><span class="co">#&gt; 5     E  1.0984417 1.0383164 1.162049     3</span></span>
+<span><span class="co">#&gt; 6     F  1.0623843 0.9331904 1.209464     4</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="severity">Severity<a class="anchor" aria-label="anchor" href="#severity"></a>
@@ -187,8 +187,8 @@
 <code class="sourceCode R"><span><span class="va">premium</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">freq</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span>, <span class="va">test</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span> <span class="op">*</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">sev</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span>, <span class="va">test</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">premium</span><span class="op">)</span></span>
-<span><span class="co">#&gt;     Min.  1st Qu.   Median     Mean  3rd Qu.     Max. </span></span>
-<span><span class="co">#&gt;    28.71    97.78   124.86   180.11   172.04 11320.96</span></span></code></pre></div>
+<span><span class="co">#&gt;    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. </span></span>
+<span><span class="co">#&gt;   29.76   99.17  127.04  182.47  174.98 8735.26</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="against-hand-bands">Against hand bands<a class="anchor" aria-label="anchor" href="#against-hand-bands"></a>
@@ -200,12 +200,12 @@
 <span><span class="va">cmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_compare.html">act_compare</a></span><span class="op">(</span><span class="va">hand</span>, <span class="va">freq</span>, <span class="va">test</span><span class="op">)</span></span>
 <span><span class="va">cmp</span><span class="op">$</span><span class="va">gini</span></span>
 <span><span class="co">#&gt;       old       new </span></span>
-<span><span class="co">#&gt; 0.2794667 0.2844787</span></span>
+<span><span class="co">#&gt; 0.2829179 0.2868993</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>hand <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">hand</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span>,</span>
 <span>  fused <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">freq</span><span class="op">)</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  hand fused </span></span>
-<span><span class="co">#&gt;    54    71</span></span></code></pre></div>
-<p>On the holdout the fused model ranks the risks a little better, with a Gini of 0.284 against 0.279. It spends more coefficients, 71 against 54, because cross-validation kept fine steps in driver age and vehicle power. Its age curve follows the data instead of fixed band edges:</p>
+<span><span class="co">#&gt;    54    67</span></span></code></pre></div>
+<p>On the holdout the fused model ranks the risks a little better, with a Gini of 0.287 against 0.283. It spends more coefficients, 67 against 54, because cross-validation kept fine steps in driver age and vehicle power. Its age curve follows the data instead of fixed band edges:</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ages</span> <span class="op">&lt;-</span> <span class="fl">18</span><span class="op">:</span><span class="fl">90</span></span>
 <span><span class="va">young</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"AgeYoung"</span><span class="op">)</span></span>

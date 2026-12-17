@@ -21,6 +21,11 @@ predict(object, newdata, type = c("link", "response", "relativity"), ...)
   the fit are refused with `zuactglm_error_data`; a declared level that
   had no rows in the fit is predicted as the level it joined (see
   [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)).
+  A numeric term with `na = "level"` keeps the fit's missing-value
+  indicator whether or not `newdata` has a missing value, and a missing
+  value of a term whose fit had none is refused. A column a term reads
+  that `newdata` lacks is refused with `zuactglm_error_data` naming the
+  term; zero rows give `numeric(0)`.
 
 - type:
 

@@ -17,11 +17,16 @@ t_inter(f, g, penalty = "none", weight = 1)
 
 - penalty:
 
-  `"none"` in v0.1.0's unpenalised path.
+  `"none"` (default), `"lasso"` or `"ridge"`, towards the base: one of
+  them, a mix of the two is not offered. Both act on the standardised
+  coefficient unless
+  [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+  says `scale = FALSE`.
 
 - weight:
 
-  penalty multiplier for the term.
+  penalty multiplier for the term: one finite number \>= 0, 0 leaving
+  the term unpenalised.
 
 ## Value
 

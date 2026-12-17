@@ -22,16 +22,22 @@ t_linear(
 
 - penalty:
 
-  `"none"`, `"lasso"` or `"ridge"`.
+  `"none"` (default), `"lasso"` or `"ridge"`: one of them, a mix of the
+  two is not offered. Both act on the standardised coefficient unless
+  [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+  says `scale = FALSE`.
 
 - weight:
 
-  penalty multiplier for the term.
+  penalty multiplier for the term: one finite number \>= 0, 0 leaving
+  the term unpenalised.
 
 - na:
 
   `"error"` (default) refuses missing values; `"level"` adds an
-  indicator column for them.
+  indicator column for them when the fit's data has one, priced for
+  every later missing value; the term's own column takes such a row as
+  0.
 
 - bound:
 

@@ -156,13 +156,13 @@ relativities of a refit without the penalty on the chosen grouping
 <span>  nlambda <span class="op">=</span> <span class="fl">10</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">fit</span><span class="op">$</span><span class="va">lambda</span></span>
-<span><span class="co">#&gt; [1] 24.21647</span></span>
+<span><span class="co">#&gt; [1] 24.24438</span></span>
 <span><span class="fu"><a href="../reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"driver_age"</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"level"</span>, <span class="st">"relativity"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"group"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;    level relativity     lower     upper group</span></span>
-<span><span class="co">#&gt; 1  18-20  2.1617300 1.8568846 2.5166221     1</span></span>
-<span><span class="co">#&gt; 2  21-23  2.1617300 1.8568846 2.5166221     1</span></span>
-<span><span class="co">#&gt; 3  24-26  1.6973559 1.4822182 1.9437200     2</span></span>
-<span><span class="co">#&gt; 4  27-29  1.6973559 1.4822182 1.9437200     2</span></span>
+<span><span class="co">#&gt; 1  18-20  2.1617300 1.8568845 2.5166222     1</span></span>
+<span><span class="co">#&gt; 2  21-23  2.1617300 1.8568845 2.5166222     1</span></span>
+<span><span class="co">#&gt; 3  24-26  1.6973559 1.4822181 1.9437200     2</span></span>
+<span><span class="co">#&gt; 4  27-29  1.6973559 1.4822181 1.9437200     2</span></span>
 <span><span class="co">#&gt; 5  30-34  1.0000000        NA        NA     3</span></span>
 <span><span class="co">#&gt; 6  35-39  1.0000000        NA        NA     3</span></span>
 <span><span class="co">#&gt; 7  40-44  1.0000000        NA        NA     3</span></span>
@@ -204,11 +204,12 @@ chose.</p>
 <span><span class="op">)</span></span>
 <span><span class="va">out</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/act_tariff.html">act_tariff</a></span><span class="op">(</span><span class="va">tariff_fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"tariff"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/basename.html" class="external-link">basename</a></span><span class="op">(</span><span class="va">out</span><span class="op">$</span><span class="va">files</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] "tariff_driver_age.csv" "tariff_region.csv"     "base_rate.csv"        </span></span>
-<span><span class="co">#&gt; [4] "tariff.json"</span></span></code></pre></div>
-<p>There is one CSV table per term and the base rate. The JSON form also
-records the formula, penalty, data size and a hash of the coefficients,
-for the reviewer.</p>
+<span><span class="co">#&gt; [1] "tariff_1_driver_age.csv" "tariff_2_region.csv"    </span></span>
+<span><span class="co">#&gt; [3] "base_rate.csv"           "tariff.json"</span></span></code></pre></div>
+<p>There is one CSV table per term, named by the term’s position and
+variable, and the base rate. <code>tariff.json</code> maps each term to
+its table and also records the formula, penalty, data size and a hash of
+the coefficients, for the reviewer.</p>
 </div>
 <div class="section level2">
 <h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>

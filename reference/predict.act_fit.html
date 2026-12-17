@@ -56,7 +56,11 @@
 <dd><p>data frame with the same variables as the fit. Factor
 levels unseen in the fit are refused with <code>zuactglm_error_data</code>; a
 declared level that had no rows in the fit is predicted as the level it
-joined (see <code><a href="act_fit.html">act_fit()</a></code>).</p></dd>
+joined (see <code><a href="act_fit.html">act_fit()</a></code>). A numeric term with <code>na = "level"</code> keeps the
+fit's missing-value indicator whether or not <code>newdata</code> has a missing
+value, and a missing value of a term whose fit had none is refused. A
+column a term reads that <code>newdata</code> lacks is refused with
+<code>zuactglm_error_data</code> naming the term; zero rows give <code>numeric(0)</code>.</p></dd>
 
 
 <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>

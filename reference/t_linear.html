@@ -58,16 +58,20 @@
 
 
 <dt id="arg-penalty">penalty<a class="anchor" aria-label="anchor" href="#arg-penalty"></a></dt>
-<dd><p><code>"none"</code>, <code>"lasso"</code> or <code>"ridge"</code>.</p></dd>
+<dd><p><code>"none"</code> (default), <code>"lasso"</code> or <code>"ridge"</code>: one of them, a
+mix of the two is not offered. Both act on the standardised coefficient
+unless <code><a href="act_fit.html">act_fit()</a></code> says <code>scale = FALSE</code>.</p></dd>
 
 
 <dt id="arg-weight">weight<a class="anchor" aria-label="anchor" href="#arg-weight"></a></dt>
-<dd><p>penalty multiplier for the term.</p></dd>
+<dd><p>penalty multiplier for the term: one finite number &gt;= 0,
+0 leaving the term unpenalised.</p></dd>
 
 
 <dt id="arg-na">na<a class="anchor" aria-label="anchor" href="#arg-na"></a></dt>
 <dd><p><code>"error"</code> (default) refuses missing values; <code>"level"</code> adds an
-indicator column for them.</p></dd>
+indicator column for them when the fit's data has one, priced for every
+later missing value; the term's own column takes such a row as 0.</p></dd>
 
 
 <dt id="arg-bound">bound<a class="anchor" aria-label="anchor" href="#arg-bound"></a></dt>

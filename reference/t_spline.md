@@ -1,7 +1,13 @@
 # A P-spline term on a numeric variable
 
 A cubic B-spline basis (default knots at quantiles) with a
-second-difference ridge penalty.
+second-difference ridge penalty on the B-spline coefficients. The first
+basis column is dropped, its coefficient 0, as the basis sums to one and
+the intercept carries the level. The ridge is scaled for the whole term
+by the mean variance of its basis columns in the fit's data, so that one
+`lambda` means a similar strength on every spline, unless
+[`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
+says `scale = FALSE`.
 
 ## Usage
 
@@ -38,21 +44,35 @@ t_spline(
 
 - weight:
 
-  penalty multiplier for the term.
+  penalty multiplier for the term: one finite number \>= 0, 0 leaving
+  the term unpenalised.
 
 - knots:
 
   optional full knot vector passed to
-  [`splines::splineDesign()`](https://rdrr.io/r/splines/splineDesign.html);
-  default places interior knots at quantiles.
+  [`splines::splineDesign()`](https://rdrr.io/r/splines/splineDesign.html),
+  finite and taken in sorted order; the default places the boundary
+  knots at the range of the fit's values and the interior knots at their
+  quantiles. Every value of the fit must lie within the boundary knots,
+  or the fit is refused with `zuactglm_error_data`.
 
 - na:
 
   `"error"` (default) refuses missing values; `"level"` adds an
-  indicator column for them.
+  indicator column for them when the fit's data has one, priced for
+  every later missing value. The knots come from the observed values,
+  and a missing value is placed at the lower boundary knot, where the
+  curve is 0, so the indicator is the whole of its effect.
 
 ## Value
 
 An `act_term` object for use inside
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
 formulas.
+
+## Details
+
+Beyond the boundary knots the curve is held at its value at the nearer
+one: [`predict()`](https://rdrr.io/r/stats/predict.html) prices a value
+above the fit's range as the range's maximum and one below it as its
+minimum, so a monotone curve stays monotone.

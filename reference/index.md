@@ -15,7 +15,7 @@
 - [`act_lift()`](https://pedrobtz.github.io/zuactglm/reference/act_lift.md)
   : Lift and double-lift tables
 - [`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md)
-  : The λ path of a fit
+  : The penalty path of a fit
 - [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
   : Refit on the selected structure
 - [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
