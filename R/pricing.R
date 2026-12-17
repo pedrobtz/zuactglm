@@ -369,8 +369,9 @@ act_coef_hash <- function(coef) {
   act_fnv1a64(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
 }
 
-# Minimal JSON serializer for the tariff document: named lists are objects,
-# unnamed lists and data frames are arrays (a data frame as an array of row
+# Minimal JSON serializer for the tariff document: named lists are objects
+# (an empty one with a names attribute, act_json_object(), too), unnamed
+# lists and data frames are arrays (a data frame as an array of row
 # objects), atomic vectors are scalars or arrays, NA/NULL become null.
 act_json_str <- function(s) {
   s <- enc2utf8(s)
@@ -384,6 +385,10 @@ act_json_str <- function(s) {
   }
   paste0("\"", s, "\"")
 }
+act_json_object <- function(x) {
+  if (is.null(names(x))) names(x) <- character(length(x))
+  x
+}
 act_json_serialize <- function(x) {
   if (is.null(x)) return("null")
   if (is.data.frame(x)) {
@@ -394,7 +399,10 @@ act_json_serialize <- function(x) {
     return(paste0("[", paste(rows, collapse = ","), "]"))
   }
   if (is.list(x)) {
-    if (length(x) && !is.null(names(x)) && all(nzchar(names(x))))
+    # A named list is an object, an empty one too, so a field keyed by term
+    # has one JSON type whether or not the tariff has terms (#111).
+    if (!is.null(names(x)) && !length(x)) return("{}")
+    if (!is.null(names(x)) && all(nzchar(names(x))))
       return(paste0("{", paste(paste0(act_json_str(names(x)), ":",
                                       vapply(x, act_json_serialize, character(1))),
                                collapse = ","), "}"))
@@ -515,7 +523,9 @@ act_tariff_replace <- function(path, write) {
 #' `exp(offset)` over them, so the row count when there is no offset), the
 #' base rate, the exported coefficients and a hash of the
 #' coefficient vector, and per term the levels that had no rows in the fit
-#' (`empty_levels`). Each table has a row for every level of the factor, an
+#' (`empty_levels`). `tables` and `empty_levels` are JSON objects keyed by
+#' variable, `{}` for a tariff with no factor term left, and `files` an
+#' array. Each table has a row for every level of the factor, an
 #' empty one priced as the level it joined (see [act_fit()]) and flagged in
 #' its `empty` column, also for the `fit` of an [act_refit()], whose
 #' collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
@@ -605,11 +615,11 @@ act_tariff <- function(fit, path) {
     coefficient_hash = act_coef_hash(rf$coefficients),
     coefficient_hash_algorithm = "FNV-1a-64 over the little-endian IEEE-754 doubles of the coefficients, in order",
     coefficients = as.list(rf$coefficients),
-    empty_levels = lapply(tables, function(t) as.list(t$level[t$empty])),
+    empty_levels = act_json_object(lapply(tables, function(t) as.list(t$level[t$empty]))),
     file_naming = act_tariff_file_rule,
     files = lapply(seq_along(factor_idx), function(j)
       list(term = factor_idx[j], variable = names(tables)[j], file = table_files[j])),
-    tables = tables
+    tables = act_json_object(tables)
   )
   # The whole tariff is written into a new directory beside path and renamed
   # into place, so path never holds a mix of two exports or a partial one;

@@ -66,7 +66,8 @@ Initial release.
   differ on a case-insensitive filesystem and are valid on Windows,
   `base_rate.csv` and a `tariff.json` with each term's file, the
   package version, family, formula, λ, whether the penalty was scaled, row
-  count, exposure and a coefficient hash. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
+  count, exposure and a coefficient hash; its `tables` and `empty_levels`
+  are objects keyed by variable, `{}` when no factor term is left. Fits with a non-log link or a `t_linear()`, `t_spline()`, `t_inter()`
   or `t_fixed()` term are refused by `act_tariff()`, as the tables price as
   a base rate times a product of relativities. The export is written
   beside its directory and renamed into place, so a failed write leaves the

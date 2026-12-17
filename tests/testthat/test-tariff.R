@@ -491,3 +491,29 @@ test_that("a write failure part-way leaves the earlier export intact (#80)", {
   expect_false(file.exists(fresh))
   expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
 })
+
+test_that("tables and empty_levels are JSON objects even when the tariff has none (#111)", {
+  withr::local_seed(111)
+  d <- data.frame(x = rnorm(300), exposure = runif(300, 0.5, 1))
+  d$y <- rpois(300, d$exposure)
+  # The lasso drops the only term, so the tariff is the base rate alone.
+  fit <- act_fit(y ~ t_linear(x, penalty = "lasso"), poisson(), offset = log(exposure),
+                 data = d, lambda = 1e3)
+  expect_identical(unname(fit$coefficients[["x"]]), 0)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  json <- readLines(file.path(dir, "tariff.json"), warn = FALSE)
+  expect_match(json, "\"empty_levels\":{}", fixed = TRUE)
+  expect_match(json, "\"tables\":{}", fixed = TRUE)
+  expect_match(json, "\"files\":[]", fixed = TRUE)
+  # With a table, both are objects keyed by the variable, as before.
+  fit2 <- tariff_fixture_fit()$fit
+  dir2 <- tempfile("tariff")
+  act_tariff(fit2, dir2)
+  json2 <- readLines(file.path(dir2, "tariff.json"), warn = FALSE)
+  expect_match(json2, "\"empty_levels\":{\"a\":[],\"b\":[]}", fixed = TRUE)
+  expect_match(json2, "\"tables\":{\"a\":[{", fixed = TRUE)
+  # The serializer writes any named list as an object, an empty one too.
+  expect_identical(zuactglm:::act_json_serialize(stats::setNames(list(), character(0))), "{}")
+  expect_identical(zuactglm:::act_json_serialize(list()), "[]")
+})
