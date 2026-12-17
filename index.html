@@ -10,8 +10,8 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Penalised Generalised Linear Models for Insurance Pricing">
-<meta name="description" content="Tools for fitting generalised linear models to claim frequency, severity and pure premium. The model design uses penalties to group adjacent factor levels and smooth rating curves for an insurance tariff.">
-<meta property="og:description" content="Tools for fitting generalised linear models to claim frequency, severity and pure premium. The model design uses penalties to group adjacent factor levels and smooth rating curves for an insurance tariff.">
+<meta name="description" content="Fits penalised generalised linear models for insurance pricing: Poisson claim frequency, gamma severity and Tweedie pure premium, as well as binomial and Gaussian responses, with offsets and weights, in memory or streamed in batches. Penalties fuse adjacent levels of ordered factors (Tibshirani et al. (2005) &lt;doi:10.1111/j.1467-9868.2005.00490.x&gt;), merge nominal levels with their base, smooth spline rating curves (Eilers and Marx (1996) &lt;doi:10.1214/ss/1038425655&gt;), keep relativities monotone and drop terms, as in Devriendt et al. (2021) &lt;doi:10.1016/j.insmatheco.2020.11.010&gt;. One bounded coordinate descent solver (Friedman et al. (2010) &lt;doi:10.18637/jss.v033.i01&gt;) fits them all, and the Tweedie power can be chosen by profile likelihood (Dunn and Smyth (2005) &lt;doi:10.1007/s11222-005-4070-y&gt;). The penalty is chosen by grouped cross-validation, and an unpenalised refit on the chosen grouping gives the published relativities with Wald intervals. The result is a tariff: relativities, merged-level maps, lift and Gini statistics, and an export of the tables.">
+<meta property="og:description" content="Fits penalised generalised linear models for insurance pricing: Poisson claim frequency, gamma severity and Tweedie pure premium, as well as binomial and Gaussian responses, with offsets and weights, in memory or streamed in batches. Penalties fuse adjacent levels of ordered factors (Tibshirani et al. (2005) &lt;doi:10.1111/j.1467-9868.2005.00490.x&gt;), merge nominal levels with their base, smooth spline rating curves (Eilers and Marx (1996) &lt;doi:10.1214/ss/1038425655&gt;), keep relativities monotone and drop terms, as in Devriendt et al. (2021) &lt;doi:10.1016/j.insmatheco.2020.11.010&gt;. One bounded coordinate descent solver (Friedman et al. (2010) &lt;doi:10.18637/jss.v033.i01&gt;) fits them all, and the Tweedie power can be chosen by profile likelihood (Dunn and Smyth (2005) &lt;doi:10.1007/s11222-005-4070-y&gt;). The penalty is chosen by grouped cross-validation, and an unpenalised refit on the chosen grouping gives the published relativities with Wald intervals. The result is a tariff: relativities, merged-level maps, lift and Gini statistics, and an export of the tables.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -66,19 +66,25 @@
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>You can install the development version of zuactglm from <a href="https://github.com/pedrobtz/zuactglm" class="external-link">GitHub</a> with:</p>
+<p>Install zuactglm from <a href="https://pedrobtz.r-universe.dev" class="external-link">r-universe</a>:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span></span>
+<span>  <span class="st">"zuactglm"</span>,</span>
+<span>  repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://pedrobtz.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>or the development version from <a href="https://github.com/pedrobtz/zuactglm" class="external-link">GitHub</a>:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"pedrobtz/zuactglm"</span><span class="op">)</span></span></code></pre></div>
 <p>zuarrow, which lets <code><a href="reference/act_fit.html">act_fit()</a></code> read Arrow record batches, is optional and is on <a href="https://pedrobtz.r-universe.dev" class="external-link">r-universe</a>:</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"zuarrow"</span>, repos <span class="op">=</span> <span class="st">"https://pedrobtz.r-universe.dev"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
 </h2>
 <p><code>policies</code> is a simulated portfolio that ships with the package, with known bands. A fused term merges the twelve driver-age levels into bands:</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/pedrobtz/zuactglm" class="external-link">zuactglm</a></span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span></span>
 <span>  <span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="reference/t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age</span>, monotone <span class="op">=</span> <span class="st">"decreasing"</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span>
@@ -108,7 +114,7 @@
 <h2 id="case-study-french-motor-claims">Case study: French motor claims<a class="anchor" aria-label="anchor" href="#case-study-french-motor-claims"></a>
 </h2>
 <p>freMTPL2 holds 677 991 French motor third-party liability policies with their claims, from the CASdatasets collection by Dutang and Charpentier (<a href="https://doi.org/10.57745/P0KHAG" class="external-link">doi:10.57745/P0KHAG</a>). It is downloaded at a pinned commit and checked against its md5 sums; it is not part of the package. <a href="https://github.com/pedrobtz/zuactglm/blob/main/tools/fremtpl2-data.R" class="external-link">tools/fremtpl2-data.R</a> holds the download and the column preparation: exposure capped at one year, driver age split at 30, vehicle age capped at 20 years, and the hand bands of a traditional model. A fifth of the policies is held out, drawn by a key of its own so that it is not one of the cross-validation folds below, which would then have no rows.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/source.html" class="external-link">source</a></span><span class="op">(</span><span class="st">"tools/fremtpl2-data.R"</span><span class="op">)</span></span>
 <span><span class="va">raw</span> <span class="op">&lt;-</span> <span class="fu">fremtpl2_load</span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">fremtpl2_prepare</span><span class="op">(</span><span class="va">raw</span><span class="op">$</span><span class="va">freq</span><span class="op">)</span></span>
@@ -121,7 +127,7 @@
 <h3 id="frequency">Frequency<a class="anchor" aria-label="anchor" href="#frequency"></a>
 </h3>
 <p>Driver age is free below 30 and monotone increasing above it, vehicle age is a spline, regions and brands are nominal with a lasso, bonus-malus and log density are linear, and area and vehicle power are fused. Five-fold cross-validation by policy picks the penalty.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fremtpl2_formula</span></span>
 <span><span class="co">#&gt; ClaimNb ~ t_fused(AgeYoung, base = "30") + t_fused(AgeOld, base = "30", </span></span>
 <span><span class="co">#&gt;     monotone = "increasing") + t_spline(VehAge) + t_linear(BonusMalus) + </span></span>
@@ -134,7 +140,7 @@
 <span><span class="va">freq</span><span class="op">$</span><span class="va">lambda</span></span>
 <span><span class="co">#&gt; [1] 34.59886</span></span></code></pre></div>
 <p>The fit chose these bands, with no manual banding:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">bands</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">g</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">runs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/split.html" class="external-link">split</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">level</span>, <span class="va">g</span><span class="op">$</span><span class="va">group</span><span class="op">)</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">runs</span>, <span class="kw">function</span><span class="op">(</span><span class="va">l</span><span class="op">)</span> <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">l</span><span class="op">)</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span> <span class="va">l</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="kw">else</span></span>
@@ -152,7 +158,7 @@
 <span><span class="co">#&gt;                                                                                       Power </span></span>
 <span><span class="co">#&gt;                                                        "4 | 5 | 6-7 | 8 | 9 | 10 | 11 | 12"</span></span></code></pre></div>
 <p>Their relativities come from the unpenalised refit, with Wald intervals:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">area</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"Area"</span><span class="op">)</span></span>
 <span><span class="va">area</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"level"</span>, <span class="st">"relativity"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"group"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   level relativity     lower    upper group</span></span>
@@ -167,7 +173,7 @@
 <h3 id="severity">Severity<a class="anchor" aria-label="anchor" href="#severity"></a>
 </h3>
 <p>The claim amounts are joined to the policies. A gamma model of the average claim amount, weighted by the number of claims, has fewer terms, as fewer than 30 000 policies have a claim.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">amount</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">raw</span><span class="op">$</span><span class="va">sev</span><span class="op">$</span><span class="va">ClaimAmount</span>, <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">raw</span><span class="op">$</span><span class="va">sev</span><span class="op">$</span><span class="va">IDpol</span><span class="op">)</span>, <span class="va">sum</span><span class="op">)</span></span>
 <span><span class="va">claimed</span> <span class="op">&lt;-</span> <span class="va">train</span><span class="op">[</span><span class="va">train</span><span class="op">$</span><span class="va">ClaimNb</span> <span class="op">&gt;</span> <span class="fl">0</span>, <span class="op">]</span></span>
 <span><span class="va">claimed</span><span class="op">$</span><span class="va">Severity</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">amount</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">claimed</span><span class="op">$</span><span class="va">IDpol</span><span class="op">)</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="va">claimed</span><span class="op">$</span><span class="va">ClaimNb</span></span>
@@ -183,7 +189,7 @@
 <h3 id="pure-premium">Pure premium<a class="anchor" aria-label="anchor" href="#pure-premium"></a>
 </h3>
 <p>The pure premium per policy-year is the product of the two refits’ predictions.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">premium</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">freq</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span>, <span class="va">test</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span> <span class="op">*</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="fu"><a href="reference/act_refit.html">act_refit</a></span><span class="op">(</span><span class="va">sev</span><span class="op">)</span><span class="op">$</span><span class="va">fit</span>, <span class="va">test</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">premium</span><span class="op">)</span></span>
@@ -194,7 +200,7 @@
 <h3 id="against-hand-bands">Against hand bands<a class="anchor" aria-label="anchor" href="#against-hand-bands"></a>
 </h3>
 <p>The traditional model bands driver age, vehicle age and power by hand and fits without a penalty, as <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> does. <code><a href="reference/act_compare.html">act_compare()</a></code> scores both on the holdout.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">hand</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">fremtpl2_hand_formula</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">Exposure</span><span class="op">)</span>,</span>
 <span>                data <span class="op">=</span> <span class="va">train</span><span class="op">)</span></span>
 <span><span class="va">cmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_compare.html">act_compare</a></span><span class="op">(</span><span class="va">hand</span>, <span class="va">freq</span>, <span class="va">test</span><span class="op">)</span></span>
@@ -206,7 +212,7 @@
 <span><span class="co">#&gt;  hand fused </span></span>
 <span><span class="co">#&gt;    54    67</span></span></code></pre></div>
 <p>On the holdout the fused model ranks the risks a little better, with a Gini of 0.287 against 0.283. It spends more coefficients, 67 against 54, because cross-validation kept fine steps in driver age and vehicle power. Its age curve follows the data instead of fixed band edges:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ages</span> <span class="op">&lt;-</span> <span class="fl">18</span><span class="op">:</span><span class="fl">90</span></span>
 <span><span class="va">young</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"AgeYoung"</span><span class="op">)</span></span>
 <span><span class="va">old</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/act_relativities.html">act_relativities</a></span><span class="op">(</span><span class="va">freq</span>, <span class="st">"AgeOld"</span><span class="op">)</span></span>

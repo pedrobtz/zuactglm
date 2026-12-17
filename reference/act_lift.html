@@ -114,6 +114,21 @@ response <code>cbind(successes, failures)</code> that total is the successes and
 <code>exposure = successes + failures</code> for rates per trial.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">train</span> <span class="op">&lt;-</span> <span class="va">policies</span><span class="op">[</span><span class="va">policies</span><span class="op">$</span><span class="va">policy_id</span> <span class="op"><a href="https://rdrr.io/r/base/Arithmetic.html" class="external-link">%%</a></span> <span class="fl">5</span> <span class="op">!=</span> <span class="fl">0</span>, <span class="op">]</span></span></span>
+<span class="r-in"><span><span class="va">test</span> <span class="op">&lt;-</span> <span class="va">policies</span><span class="op">[</span><span class="va">policies</span><span class="op">$</span><span class="va">policy_id</span> <span class="op"><a href="https://rdrr.io/r/base/Arithmetic.html" class="external-link">%%</a></span> <span class="fl">5</span> <span class="op">==</span> <span class="fl">0</span>, <span class="op">]</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="t_fused.html">t_fused</a></span><span class="op">(</span><span class="va">driver_age</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">train</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">act_lift</span><span class="op">(</span><span class="va">fit</span>, <span class="va">test</span>, g <span class="op">=</span> <span class="fl">5</span><span class="op">)</span><span class="op">$</span><span class="va">lift</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   group   n exposure observed predicted      lift</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     1 795   442.01      117 114.09987 1.7717751</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     2 817   453.63       66  73.47316 0.9738611</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     3 768   423.52       40  56.84298 0.6321802</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4     4 820   448.47       59  54.38598 0.8805894</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5     5 811   454.62       50  44.92375 0.7361669</span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

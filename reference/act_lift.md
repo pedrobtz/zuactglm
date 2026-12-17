@@ -62,3 +62,19 @@ response is taken as each row's total (a claim count or amount), and
 response `cbind(successes, failures)` that total is the successes and
 `predicted` the trials times the predicted probability; pass
 `exposure = successes + failures` for rates per trial.
+
+## Examples
+
+``` r
+train <- policies[policies$policy_id %% 5 != 0, ]
+test <- policies[policies$policy_id %% 5 == 0, ]
+fit <- act_fit(claims ~ t_fused(driver_age) + t_nominal(region),
+  family = poisson(), offset = log(exposure), data = train)
+act_lift(fit, test, g = 5)$lift
+#>   group   n exposure observed predicted      lift
+#> 1     1 795   442.01      117 114.09987 1.7717751
+#> 2     2 817   453.63       66  73.47316 0.9738611
+#> 3     3 768   423.52       40  56.84298 0.6321802
+#> 4     4 820   448.47       59  54.38598 0.8805894
+#> 5     5 811   454.62       50  44.92375 0.7361669
+```

@@ -59,6 +59,20 @@ the fit minimises, the deviance plus twice the penalty) and the
 coefficient matrix (rows = coefficients, columns = \(\lambda\)), class <code>act_path</code>.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span>, penalty <span class="op">=</span> <span class="st">"lasso"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">policies</span>,</span></span>
+<span class="r-in"><span>  lambda <span class="op">=</span> <span class="st">"path"</span>, nlambda <span class="op">=</span> <span class="fl">10</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu">act_path</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">path</span><span class="op">$</span><span class="va">lambda</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [1] 213.352429 127.901421  76.674888  45.965387  27.555526  16.519104</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [7]   9.902943   5.936658   3.558933   2.133524</span>
+<span class="r-in"><span><span class="va">path</span><span class="op">$</span><span class="va">deviance</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [1] 8143.458 8122.076 8111.278 8107.300 8105.208 8104.355 8104.049 8103.938</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [9] 8103.898 8103.879</span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

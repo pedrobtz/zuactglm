@@ -40,3 +40,14 @@ act_gini(fit, data, exposure = NULL)
 ## Value
 
 The Gini index, a single number in (-1, 1).
+
+## Examples
+
+``` r
+train <- policies[policies$policy_id %% 5 != 0, ]
+test <- policies[policies$policy_id %% 5 == 0, ]
+fit <- act_fit(claims ~ t_fused(driver_age) + t_nominal(region),
+  family = poisson(), offset = log(exposure), data = train)
+act_gini(fit, test)
+#> [1] 0.1785983
+```

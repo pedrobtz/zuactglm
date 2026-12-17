@@ -102,6 +102,27 @@ its table still has a row per raw level, with the fit's base and empty
 levels, so it is the table of the fit it was refitted from.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">claims</span> <span class="op">~</span> <span class="fu"><a href="t_nominal.html">t_nominal</a></span><span class="op">(</span><span class="va">region</span>, penalty <span class="op">=</span> <span class="st">"lasso"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">policies</span>, lambda <span class="op">=</span> <span class="fl">20</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">act_relativities</span><span class="op">(</span><span class="va">fit</span>, <span class="st">"region"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   variable   level relativity         se     lower     upper group  base</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   region   north  1.0000000 0.00000000        NA        NA     1  TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   region   south  1.0000000 0.00000000        NA        NA     1 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   region    east  1.3478772 0.08670684 1.1882118 1.5289976     2 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4   region    west  1.0778796 0.07535495 0.9398585 1.2361696     3 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5   region central  0.7497809 0.06633515 0.6304146 0.8917487     4 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6   region islands  1.0000000 0.00000000        NA        NA     1 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   merged_with_base empty</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2             TRUE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3            FALSE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4            FALSE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5            FALSE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6             TRUE FALSE</span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

@@ -28,3 +28,16 @@ formulas. Enters the model as an offset of `log(relativities)`, never as
 estimated columns, so it adds no coefficient and no penalty.
 [`predict.act_fit()`](https://pedrobtz.github.io/zuactglm/reference/predict.act_fit.md)
 includes its relativities, as they are a rating factor of the tariff.
+
+## Examples
+
+``` r
+# Region relativities set from outside the model
+region_rel <- c(north = 1, south = 1, east = 1.3, west = 1,
+  central = 0.75, islands = 1)
+fit <- act_fit(claims ~ t_fixed(region, region_rel) + t_linear(bonus_malus),
+  family = poisson(), offset = log(exposure), data = policies)
+fit$coefficients
+#>  (Intercept)  bonus_malus 
+#> -2.512196671  0.008973251 
+```

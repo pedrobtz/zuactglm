@@ -49,3 +49,26 @@ coefficient and group of the level it joined (see
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md));
 the step that joins it is typed `"empty"`, as the data, not the penalty,
 put the two levels together.
+
+## Examples
+
+``` r
+fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+act_groups(fit)
+#> [[1]]
+#>             term level coefficient group       type empty
+#> 18-20 driver_age 18-20   0.7431728     1 constraint FALSE
+#> 21-23 driver_age 21-23   0.7431728     1       free FALSE
+#> 24-26 driver_age 24-26   0.5141135     2 constraint FALSE
+#> 27-29 driver_age 27-29   0.5141135     2       free FALSE
+#> 30-34 driver_age 30-34   0.0000000     3 constraint FALSE
+#> 35-39 driver_age 35-39   0.0000000     3 constraint FALSE
+#> 40-44 driver_age 40-44   0.0000000     3       base FALSE
+#> 45-49 driver_age 45-49   0.0000000     3 constraint FALSE
+#> 50-54 driver_age 50-54  -0.1559175     4       free FALSE
+#> 55-59 driver_age 55-59  -0.1676380     5       free FALSE
+#> 60-64 driver_age 60-64  -0.2068104     6       free FALSE
+#> 65+   driver_age   65+  -0.2068104     6 constraint FALSE
+#> 
+```

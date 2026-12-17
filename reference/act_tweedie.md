@@ -26,3 +26,18 @@ act_tweedie(power = NULL)
 
 A family object in
 [`stats::family`](https://rdrr.io/r/stats/family.html) shape.
+
+## Examples
+
+``` r
+act_tweedie(1.5)
+#> 
+#> Family: Tweedie 
+#> Link function: log 
+#> 
+fit <- act_fit(claims ~ t_linear(bonus_malus), family = act_tweedie(1.5),
+  offset = log(exposure), data = policies)
+fit$coefficients
+#>  (Intercept)  bonus_malus 
+#> -2.521808516  0.009257511 
+```

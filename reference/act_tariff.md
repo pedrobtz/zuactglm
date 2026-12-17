@@ -4,15 +4,14 @@ Writes one CSV table per factor term of the fit (variable, level, merged
 group, relativity, s.e. and refit interval — exactly what
 [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
 returns), a `base_rate.csv`, and one JSON document `tariff.json`. The
-table of the k-th term of the formula is `tariff_<k>_<label>.csv`, its
-label the term's expression with every byte outside `A-Za-z0-9_.-`
-replaced by `_` and cut to 32 bytes, so the names are distinct on a
-case-insensitive filesystem and valid on every one
-(`t_nominal(relevel(region, "west"))` as the fourth term writes
-`tariff_4_relevel_region___west__.csv`); `tariff.json` maps each term to
-its file in `files` and states the rule in `file_naming`. It also
-records the package version, family, formula, \\\lambda\\, whether the
-penalty was scaled (`scale`, see
+table of term k of the formula is `tariff_<k>_<label>.csv`, its label
+the term's expression with every byte outside `A-Za-z0-9_.-` replaced by
+`_` and cut to 32 bytes, so the names are distinct on a case-insensitive
+filesystem and valid on every one (`t_nominal(relevel(region, "west"))`
+as the fourth term writes `tariff_4_relevel_region___west__.csv`);
+`tariff.json` maps each term to its file in `files` and states the rule
+in `file_naming`. It also records the package version, family, formula,
+\\\lambda\\, whether the penalty was scaled (`scale`, see
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)),
 the kept training rows' count and total exposure (the sum of
 `exp(offset)` over them, so the row count when there is no offset), the
@@ -78,3 +77,32 @@ into place, so `path` never holds a partial export or a mix of two: a
 write that fails is `zuactglm_error_data` and leaves `path` as it was. A
 previous tariff at `path` is moved aside, then removed once the new one
 is in place, so for that moment `path` does not exist.
+
+## Examples
+
+``` r
+fit <- act_fit(
+  claims ~ t_fused(driver_age, monotone = "decreasing") +
+    t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20
+)
+out <- act_tariff(fit, file.path(tempdir(), "tariff"))
+basename(out$files)
+#> [1] "tariff_1_driver_age.csv" "tariff_2_region.csv"    
+#> [3] "base_rate.csv"           "tariff.json"            
+read.csv(out$files[2])
+#>   variable   level relativity         se     lower     upper group  base
+#> 1   region   north  1.0000000 0.00000000        NA        NA     1  TRUE
+#> 2   region   south  1.0000000 0.00000000        NA        NA     1 FALSE
+#> 3   region    east  1.3555800 0.08721339 1.1949831 1.5377600     2 FALSE
+#> 4   region    west  1.0747483 0.07514235 0.9371173 1.2325926     3 FALSE
+#> 5   region central  0.7466484 0.06606791 0.6277645 0.8880462     4 FALSE
+#> 6   region islands  1.0000000 0.00000000        NA        NA     1 FALSE
+#>   merged_with_base empty
+#> 1            FALSE FALSE
+#> 2             TRUE FALSE
+#> 3            FALSE FALSE
+#> 4            FALSE FALSE
+#> 5            FALSE FALSE
+#> 6             TRUE FALSE
+```

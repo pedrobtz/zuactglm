@@ -68,6 +68,19 @@ standardised coefficient unless <code><a href="act_fit.html">act_fit()</a></code
     <p>An <code>act_term</code> object for use inside <code><a href="act_fit.html">act_fit()</a></code> formulas.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">claims</span> <span class="op">~</span> <span class="fu">t_inter</span><span class="op">(</span><span class="va">region</span>, <span class="va">driver_age</span>, penalty <span class="op">=</span> <span class="st">"ridge"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">policies</span>, lambda <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                   (Intercept) region:driver_age south:18-20 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                   -1.93954090                    0.88115101 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> region:driver_age south:21-23 region:driver_age south:24-26 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                    0.59944870                    0.78385450 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> region:driver_age south:27-29 region:driver_age south:30-34 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                    0.42774218                    0.03075304 </span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

@@ -38,3 +38,16 @@ t_nominal(f, penalty = "none", weight = 1, base = NULL)
 An `act_term` object for use inside
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
 formulas.
+
+## Examples
+
+``` r
+# The lasso merges regions with the base, north
+fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+fit$coefficients
+#>    (Intercept)   region south    region east    region west region central 
+#>    -1.90933181     0.00000000     0.26815639     0.03908334    -0.25292522 
+#> region islands 
+#>     0.00000000 
+```

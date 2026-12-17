@@ -54,3 +54,25 @@ The `fit` of an
 estimates its collapsed terms on groups; its table still has a row per
 raw level, with the fit's base and empty levels, so it is the table of
 the fit it was refitted from.
+
+## Examples
+
+``` r
+fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+act_relativities(fit, "region")
+#>   variable   level relativity         se     lower     upper group  base
+#> 1   region   north  1.0000000 0.00000000        NA        NA     1  TRUE
+#> 2   region   south  1.0000000 0.00000000        NA        NA     1 FALSE
+#> 3   region    east  1.3478772 0.08670684 1.1882118 1.5289976     2 FALSE
+#> 4   region    west  1.0778796 0.07535495 0.9398585 1.2361696     3 FALSE
+#> 5   region central  0.7497809 0.06633515 0.6304146 0.8917487     4 FALSE
+#> 6   region islands  1.0000000 0.00000000        NA        NA     1 FALSE
+#>   merged_with_base empty
+#> 1            FALSE FALSE
+#> 2             TRUE FALSE
+#> 3            FALSE FALSE
+#> 4            FALSE FALSE
+#> 5            FALSE FALSE
+#> 6             TRUE FALSE
+```

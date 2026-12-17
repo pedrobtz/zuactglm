@@ -66,6 +66,18 @@ columns, so it adds no coefficient and no penalty. <code><a href="predict.act_fi
 includes its relativities, as they are a rating factor of the tariff.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Region relativities set from outside the model</span></span></span>
+<span class="r-in"><span><span class="va">region_rel</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>north <span class="op">=</span> <span class="fl">1</span>, south <span class="op">=</span> <span class="fl">1</span>, east <span class="op">=</span> <span class="fl">1.3</span>, west <span class="op">=</span> <span class="fl">1</span>,</span></span>
+<span class="r-in"><span>  central <span class="op">=</span> <span class="fl">0.75</span>, islands <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="act_fit.html">act_fit</a></span><span class="op">(</span><span class="va">claims</span> <span class="op">~</span> <span class="fu">t_fixed</span><span class="op">(</span><span class="va">region</span>, <span class="va">region_rel</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="t_linear.html">t_linear</a></span><span class="op">(</span><span class="va">bonus_malus</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">exposure</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">policies</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">coefficients</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  (Intercept)  bonus_malus </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -2.512196671  0.008973251 </span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

@@ -49,3 +49,13 @@ t_linear(
 An `act_term` object for use inside
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
 formulas.
+
+## Examples
+
+``` r
+fit <- act_fit(claims ~ t_linear(bonus_malus), family = poisson(),
+  offset = log(exposure), data = policies)
+fit$coefficients
+#> (Intercept) bonus_malus 
+#>  -2.4997993   0.0090015 
+```

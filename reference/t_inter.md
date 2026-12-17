@@ -33,3 +33,17 @@ t_inter(f, g, penalty = "none", weight = 1)
 An `act_term` object for use inside
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
 formulas.
+
+## Examples
+
+``` r
+fit <- act_fit(claims ~ t_inter(region, driver_age, penalty = "ridge"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 5)
+head(fit$coefficients)
+#>                   (Intercept) region:driver_age south:18-20 
+#>                   -1.93954090                    0.88115101 
+#> region:driver_age south:21-23 region:driver_age south:24-26 
+#>                    0.59944870                    0.78385450 
+#> region:driver_age south:27-29 region:driver_age south:30-34 
+#>                    0.42774218                    0.03075304 
+```

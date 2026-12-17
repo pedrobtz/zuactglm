@@ -71,3 +71,19 @@ training data re-read must match it: data that kept its row count but
 changed a value the model reads, or a stream that yields the same rows
 in another order, is refused too. Columns the model does not read may
 change.
+
+## Examples
+
+``` r
+fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 20)
+refit <- act_refit(fit)
+cbind(estimate = refit$coefficients, se = refit$se)
+#>                estimate         se
+#> (Intercept)  -1.9690689 0.03801430
+#> driver_age 1  0.7693242 0.07753255
+#> driver_age 2  0.5199328 0.06912612
+#> driver_age 4 -0.1624379 0.09408769
+#> driver_age 5 -0.1751065 0.10264500
+#> driver_age 6 -0.2453487 0.07821754
+```

@@ -48,3 +48,15 @@ predict(object, newdata, type = c("link", "response", "relativity"), ...)
 ## Value
 
 Numeric vector of predictions, one per row of `newdata`.
+
+## Examples
+
+``` r
+fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
+  family = poisson(), offset = log(exposure), data = policies)
+new <- head(policies)
+predict(fit, new, type = "response")
+#> [1] 0.1347787 0.1240106 0.1240106 0.2125873 0.2136947 0.1347787
+predict(fit, new, type = "relativity")
+#> [1] 1.703052 1.566987 1.566987 2.686235 2.700227 1.703052
+```

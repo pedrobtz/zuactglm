@@ -76,3 +76,13 @@ Beyond the boundary knots the curve is held at its value at the nearer
 one: [`predict()`](https://rdrr.io/r/stats/predict.html) prices a value
 above the fit's range as the range's maximum and one below it as its
 minimum, so a monotone curve stays monotone.
+
+## Examples
+
+``` r
+fit <- act_fit(claims ~ t_spline(vehicle_age, monotone = "decreasing"),
+  family = poisson(), offset = log(exposure), data = policies, lambda = 1)
+fit$coefficients
+#>    (Intercept) vehicle_age[1] vehicle_age[2] vehicle_age[3] vehicle_age[4] 
+#>    -1.48711223    -0.06973715    -0.52582255    -0.69141753    -0.94567054 
+```
