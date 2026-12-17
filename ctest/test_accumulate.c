@@ -1,4 +1,5 @@
 #include "zag_accumulate.h"
+#include "zag_hessian.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -152,6 +153,14 @@ static int workspace(void)
     }
     CHECK(requested(2, 4, 80, &bytes, &used) == 0 && used == 1 &&
           bytes == workspace_cells(2, 1) * sizeof(double) && bytes > 80);
+    /* A Hessian that fits a size_t and a workspace of 64 threads that does
+     * not: the threads are capped as by a budget, down to two, rather than
+     * the request wrapping round to a small one (#63). */
+    if (sizeof(size_t) == 8) {
+        const size_t big = 1000000000u;
+        CHECK(requested(big, ZAG_MAX_THREADS, SIZE_MAX, &bytes, &used) == 0);
+        CHECK(used == 2 && bytes == workspace_cells(big, 2) * sizeof(double));
+    }
     /* The thread count is clamped to 1..ZAG_MAX_THREADS. */
     const unsigned asked[] = {0, 1, 2, ZAG_MAX_THREADS - 1, ZAG_MAX_THREADS,
                               ZAG_MAX_THREADS + 1, (unsigned)-1};

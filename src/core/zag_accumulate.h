@@ -37,8 +37,8 @@ unsigned zag_omp_max_threads(void);
 
 /* Each term covers disjoint consecutive columns starting at offset.
  * stride -1: one numeric column; 0: one factor; positive: the number of
- * non-reference right levels of an interaction; -2: a dense row-major
- * block of `width` columns (block[r * width + c]). Integer code 0 is the
+ * non-reference right levels of an interaction; -2: a dense column-major
+ * block of `width` columns (block[r + c * nrows]). Integer code 0 is the
  * base. Pointers are borrowed from the current batch only. */
 typedef struct {
     size_t offset, width;
@@ -78,14 +78,5 @@ void zag_finish(const zag_accumulator *state, double *dense, double *rhs);
  * ZAG_DATA, writing nothing, when a level code lies outside its term. */
 zag_status zag_eta(const zag_term *terms, size_t nterms, const double *beta,
                    const double *base, double *eta, size_t rows);
-
-typedef struct {
-    size_t k;
-    const double *values;  /* borrowed column-major dense matrix */
-} zag_hessian;
-
-const double *zag_column(const zag_hessian *h, size_t j);
-double zag_diagonal(const zag_hessian *h, size_t j);
-void zag_update_gradient(const zag_hessian *h, size_t j, double step, double *g);
 
 #endif

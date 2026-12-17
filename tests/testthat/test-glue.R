@@ -12,6 +12,10 @@ test_that("zag_accumulate refuses malformed thread counts, budgets and layouts",
   # An integer budget is bytes as a double one is; 2 columns need 80.
   expect_identical(acc(budget = 80L), acc())
   expect_error(acc(budget = 79L), class = "zuactglm_error_size")
+  # A budget of 2^64, (double)SIZE_MAX, or more is no limit, as Inf is: no
+  # size_t holds it (#63).
+  for (budget in list(2^64, 2^70, .Machine$double.xmax))
+    expect_identical(acc(budget = budget), acc())
   for (budget in list(c(80, 80), "80", NA_integer_, NA_real_, NaN, -1))
     expect_error(acc(budget = budget), class = "zuactglm_error_data")
   layouts <- list(
@@ -105,7 +109,9 @@ test_that("zag_solve and zag_inner refuse malformed systems and controls", {
     list(quad = diag(3)), list(maxit = 0L), list(maxit = 1), list(maxit = c(1L, 1L)),
     list(tol = 0), list(tol = Inf), list(tol = 1L), list(la = c(-1, 0)),
     list(ri = c(0, Inf)), list(lo = c(1, NA)), list(lo = c(2, 0), hi = c(1, 0)),
-    list(la = 0)
+    list(la = 0),
+    # A NaN bound, which orders against nothing, is refused as NA is (#63).
+    list(lo = c(NaN, 0)), list(hi = c(0, NaN))
   )
   for (b in bad) expect_error(do.call(inner, b), class = "zuactglm_error_data")
 })

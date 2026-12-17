@@ -18,7 +18,7 @@ standardised coefficient unless \code{\link[=act_fit]{act_fit()}} says \code{sca
 0 leaving the term unpenalised.}
 }
 \value{
-An \code{act_term} object for use inside \code{act_fit()} formulas.
+An \code{act_term} object for use inside \code{\link[=act_fit]{act_fit()}} formulas.
 }
 \description{
 An interaction of two factors
@@ -28,3 +28,12 @@ fit <- act_fit(claims ~ t_inter(region, driver_age, penalty = "ridge"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 5)
 head(fit$coefficients)
 }
+\seealso{
+Other terms:
+\code{\link[=t_fixed]{t_fixed()}},
+\code{\link[=t_fused]{t_fused()}},
+\code{\link[=t_linear]{t_linear()}},
+\code{\link[=t_nominal]{t_nominal()}},
+\code{\link[=t_spline]{t_spline()}}
+}
+\concept{terms}

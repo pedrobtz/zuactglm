@@ -26,3 +26,13 @@ path <- act_path(fit)
 path$lambda
 path$deviance
 }
+\seealso{
+Other fitting:
+\code{\link[=act_fit]{act_fit()}},
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_tweedie]{act_tweedie()}},
+\code{\link[=predict.act_fit]{predict.act_fit()}}
+}
+\concept{fitting}

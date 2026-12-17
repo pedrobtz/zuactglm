@@ -30,7 +30,7 @@ later missing value; the term's own column takes such a row as 0.}
 \code{"negative"} (coefficient <= 0).}
 }
 \value{
-An \code{act_term} object for use inside \code{act_fit()} formulas.
+An \code{act_term} object for use inside \code{\link[=act_fit]{act_fit()}} formulas.
 }
 \description{
 A linear term
@@ -40,3 +40,12 @@ fit <- act_fit(claims ~ t_linear(bonus_malus), family = poisson(),
   offset = log(exposure), data = policies)
 fit$coefficients
 }
+\seealso{
+Other terms:
+\code{\link[=t_fixed]{t_fixed()}},
+\code{\link[=t_fused]{t_fused()}},
+\code{\link[=t_inter]{t_inter()}},
+\code{\link[=t_nominal]{t_nominal()}},
+\code{\link[=t_spline]{t_spline()}}
+}
+\concept{terms}

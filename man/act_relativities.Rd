@@ -14,7 +14,8 @@ fit. The name is the term's expression as one line of text (as in the
 coefficient names), matched among the fit's nominal and fused terms
 only, so an interaction of the same variable does not hide it.}
 
-\item{interval}{\code{"refit"} only, in v0.1.0 (D15).}
+\item{interval}{\code{"refit"}, the only value this version offers: Wald
+intervals from the refit.}
 }
 \value{
 A data frame with one row per level: \code{variable}, \code{level},
@@ -23,7 +24,8 @@ A data frame with one row per level: \code{variable}, \code{level},
 }
 \description{
 The published relativities come from the unpenalised refit on the selected
-structure (D5), so \code{relativity} is \code{exp()} of the refit coefficient against
+structure, not from the shrunken penalised fit, so \code{relativity} is \code{exp()}
+of the refit coefficient against
 the base level. A relativity needs a log link: under any other link
 \code{linkinv(intercept + coef) / linkinv(intercept)} changes with the other
 terms' levels and the offset, so it is not a relativity, and its
@@ -31,7 +33,7 @@ delta-method interval can be reversed. A fit with another link is refused
 with \code{zuactglm_error_data}, as \code{\link[=act_tariff]{act_tariff()}} refuses it; \code{\link[=act_refit]{act_refit()}}
 gives its link-scale Wald coefficients, \code{se} and \code{vcov}.
 \code{interval = "refit"}, the
-only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
+only value this version offers, gives Wald intervals from the refit's standard
 errors, conditional on the selected structure. Levels merged with the
 base carry \code{merged_with_base = TRUE} and \code{NA} intervals — a flag, not a
 zero-width interval. A level with no rows in the fit has \code{empty = TRUE}
@@ -48,3 +50,11 @@ fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 act_relativities(fit, "region")
 }
+\seealso{
+Other pricing:
+\code{\link[=act_compare]{act_compare()}},
+\code{\link[=act_gini]{act_gini()}},
+\code{\link[=act_lift]{act_lift()}},
+\code{\link[=act_tariff]{act_tariff()}}
+}
+\concept{pricing}

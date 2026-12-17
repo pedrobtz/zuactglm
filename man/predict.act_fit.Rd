@@ -2,7 +2,7 @@
 % Please edit documentation in R/predict.R
 \name{predict.act_fit}
 \alias{predict.act_fit}
-\title{Predict from an act_fit model}
+\title{Predict from an \code{act_fit} model}
 \usage{
 \method{predict}{act_fit}(object, newdata, type = c("link", "response", "relativity"), ...)
 }
@@ -21,15 +21,15 @@ column a term reads that \code{newdata} lacks is refused with
 \item{type}{\code{"link"} (default), \code{"response"} or \code{"relativity"}. The
 relativity scale is the response prediction divided by the base rate
 \code{exp(intercept)}, so a rate is the base rate times the product of the
-term relativities (§5.3). It needs a log link: under another link the
+term relativities. It needs a log link: under another link the
 ratio is not a product of relativities, and \code{"relativity"} is refused
-with \code{zuactglm_error_data} (D22); \code{"link"} and \code{"response"} serve every
+with \code{zuactglm_error_data}; \code{"link"} and \code{"response"} serve every
 link.
 
 The prediction is the rate per unit exposure: the call's \code{offset} is left
 out, but a \code{\link[=t_fixed]{t_fixed()}} term is a rating factor of the tariff, so its
 relativities are included in every type (\code{"link"} adds their logs,
-\code{"relativity"} includes the fixed factor's relativity) (D29).}
+\code{"relativity"} includes the fixed factor's relativity).}
 
 \item{...}{unused.}
 }
@@ -37,7 +37,7 @@ relativities are included in every type (\code{"link"} adds their logs,
 Numeric vector of predictions, one per row of \code{newdata}.
 }
 \description{
-Predict from an act_fit model
+Predict from an \code{act_fit} model
 }
 \examples{
 fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
@@ -46,3 +46,13 @@ new <- head(policies)
 predict(fit, new, type = "response")
 predict(fit, new, type = "relativity")
 }
+\seealso{
+Other fitting:
+\code{\link[=act_fit]{act_fit()}},
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_tweedie]{act_tweedie()}}
+}
+\concept{fitting}

@@ -76,7 +76,7 @@ test_that("batch windows over the columns equal the cut batches to the bit (#39)
           as.integer(size), budget, as.integer(threads))
   for (size in c(1L, 7L, 1023L, 1024L, 1025L, 4096L, 1e6L)) {
     cut <- split(rows, (rows - 1L) %/% size)
-    ref <- accumulate_blocks(fx$widths, fx$strides, lapply(cut, fx$batch))
+    ref <- act_accumulate_blocks(fx$widths, fx$strides, lapply(cut, fx$batch))
     expect_identical(rows_acc(size), ref)
     expect_identical(rows_acc(size, threads = 3L), ref)
   }

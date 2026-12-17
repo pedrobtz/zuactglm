@@ -46,7 +46,9 @@ static size_t zag_budget(SEXP budget)
     }
     if (R_IsNA(value) || R_IsNaN(value) || value < 0)
         zag_abort("abort_data", "budget must not be NA, NaN or negative");
-    if (isinf(value) || value > (double)SIZE_MAX) return SIZE_MAX;
+    /* (double)SIZE_MAX rounds up to 2^64, which no size_t holds: converting
+     * it would be undefined, so it is no limit too (#63). */
+    if (isinf(value) || value >= (double)SIZE_MAX) return SIZE_MAX;
     return (size_t)value;
 }
 
@@ -70,8 +72,9 @@ static zag_term *zag_column_terms(SEXP terms, const int *widths, const int *stri
         term->block = NULL;
         term->nrows = (size_t)rows;
         if (term->stride == -2) {
-            if (!Rf_isMatrix(value) || !Rf_isReal(value) || Rf_nrows(value) != (int)rows ||
-                Rf_ncols(value) != (int)term->width)
+            /* Compared in R_xlen_t and size_t, never cut to int (#63). */
+            if (!Rf_isMatrix(value) || !Rf_isReal(value) || (R_xlen_t)Rf_nrows(value) != rows ||
+                (size_t)Rf_ncols(value) != term->width)
                 zag_abort("abort_data", "a block term is a real matrix with one row per batch row and one column per term width");
             term->block = REAL(value);
         } else if (term->stride == -1) {
@@ -449,7 +452,8 @@ SEXP zag_family_dev(SEXP code, SEXP y, SEXP mu, SEXP wt, SEXP threads)
  * zero, so a product is the same on every run of one build. */
 static const double *zag_square(SEXP x, R_xlen_t k, const char *message)
 {
-    if (!Rf_isMatrix(x) || !Rf_isReal(x) || Rf_nrows(x) != (int)k || Rf_ncols(x) != (int)k)
+    if (!Rf_isMatrix(x) || !Rf_isReal(x) || (R_xlen_t)Rf_nrows(x) != k ||
+        (R_xlen_t)Rf_ncols(x) != k)
         zag_abort("abort_data", message);
     return REAL(x);
 }
@@ -538,7 +542,7 @@ SEXP zag_solve(SEXP hessian, SEXP rhs)
     if (!Rf_isMatrix(hessian) || !Rf_isReal(hessian) || !Rf_isReal(rhs))
         zag_abort("abort_data", "zag_solve needs a real matrix and vector");
     R_xlen_t k = Rf_xlength(rhs);
-    if (Rf_nrows(hessian) != (int)k || Rf_ncols(hessian) != (int)k)
+    if ((R_xlen_t)Rf_nrows(hessian) != k || (R_xlen_t)Rf_ncols(hessian) != k)
         zag_abort("abort_data", "zag_solve needs a square matrix matching the vector");
     SEXP h = PROTECT(Rf_duplicate(hessian));
     SEXP b = PROTECT(Rf_duplicate(rhs));
@@ -571,11 +575,12 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
     if (!Rf_isMatrix(hessian) || !Rf_isReal(hessian) || !Rf_isReal(rhs))
         zag_abort("abort_data", "zag_inner needs a real matrix and vector");
     R_xlen_t k = Rf_xlength(rhs);
-    if (Rf_nrows(hessian) != (int)k || Rf_ncols(hessian) != (int)k)
+    if ((R_xlen_t)Rf_nrows(hessian) != k || (R_xlen_t)Rf_ncols(hessian) != k)
         zag_abort("abort_data", "zag_inner needs a square matrix matching the vector");
     double *quad_data = NULL;
     if (!Rf_isNull(quad)) {
-        if (!Rf_isMatrix(quad) || !Rf_isReal(quad) || Rf_nrows(quad) != (int)k || Rf_ncols(quad) != (int)k)
+        if (!Rf_isMatrix(quad) || !Rf_isReal(quad) || (R_xlen_t)Rf_nrows(quad) != k ||
+            (R_xlen_t)Rf_ncols(quad) != k)
             zag_abort("abort_data", "quad must be NULL or a square real matrix matching the Hessian");
         quad_data = REAL(quad);
     }
@@ -589,7 +594,7 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
     double *hib = zag_real_vector(hi, k, "upper bounds must be one real per coefficient");
     for (R_xlen_t j = 0; j < k; ++j)
         if (!R_FINITE(la[j]) || !R_FINITE(ri[j]) || la[j] < 0 || ri[j] < 0 ||
-            R_IsNA(lob[j]) || R_IsNA(hib[j]) || lob[j] > hib[j])
+            ISNAN(lob[j]) || ISNAN(hib[j]) || lob[j] > hib[j])
             zag_abort("abort_data", "penalty weights are non-negative and bounds are ordered");
     double *st = NULL;
     if (!Rf_isNull(start)) {
@@ -614,7 +619,8 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
         memset(REAL(beta), 0, (size_t)k * sizeof(double));
     size_t sweeps = 0;
     int converged = 0;
-    double kkt = zag_cd((size_t)k, h, REAL(rhs), la, ri, lob, hib,
+    zag_hessian store = {(size_t)k, h};
+    double kkt = zag_cd(&store, REAL(rhs), la, ri, lob, hib,
                        REAL(beta), REAL(r), scale, (size_t)INTEGER(maxit)[0], REAL(tol)[0],
                        &sweeps, &converged);
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 4));

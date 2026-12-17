@@ -1,4 +1,4 @@
-# Stage 5: folds, λ path accessor, refit, and the Tweedie profile likelihood.
+# Folds, the λ path accessor, the refit, and the Tweedie profile likelihood.
 
 # Folds by group: a pure function of the key, so all rows of a policy land in
 # one fold and the assignment does not depend on row order or a seed (§6.5).
@@ -29,15 +29,18 @@ act_fold_keys <- function(group) {
 #'
 #' @param group a vector of group keys, one per row.
 #' @param k number of folds (>= 2).
-#' @return Integer fold ids in `1..k`; a pure function of the key.
+#' @return Integer fold ids from 1 to `k`; a pure function of the key.
 #' @examples
 #' act_folds(c("A1", "B2", "C3", "A1"), k = 2)
 #' folds <- act_folds(policies$policy_id, k = 5)
 #' table(folds)
+#' @family fitting
 #' @export
 act_folds <- function(group, k = 10L) {
   k <- act_check_count(k, "k", 2L)
-  if (length(group) == 0L) abort_data("group must not be empty")
+  if (length(group) == 0L) {
+    abort_data("group must not be empty")
+  }
   # Each distinct key is hashed once, in C (#107).
   keys <- act_fold_keys(group)
   u <- unique(keys)
@@ -58,13 +61,22 @@ act_folds <- function(group, k = 10L) {
 #' path <- act_path(fit)
 #' path$lambda
 #' path$deviance
+#' @family fitting
 #' @export
 act_path <- function(fit) {
-  if (!inherits(fit, "act_fit")) abort_data("act_path() needs an act_fit object")
-  if (is.null(fit$path)) abort_data("the fit has no path; use lambda = \"path\" or \"cv\"")
-  structure(list(lambda = fit$path$lambda, deviance = fit$path$deviance,
-                 objective = fit$path$objective, coefficients = fit$path$coefficients),
-            class = "act_path")
+  act_check_fit(fit, "act_path()")
+  if (is.null(fit$path)) {
+    abort_data("the fit has no path; use lambda = \"path\" or \"cv\"")
+  }
+  structure(
+    list(
+      lambda = fit$path$lambda,
+      deviance = fit$path$deviance,
+      objective = fit$path$objective,
+      coefficients = fit$path$coefficients
+    ),
+    class = "act_path"
+  )
 }
 
 # Log density of the Tweedie distribution with power p in (1, 2), mean mu
@@ -93,8 +105,13 @@ act_tweedie_logdens <- function(y, mu, phi, p) {
   top <- lw(jm, cc)
   bad <- !is.finite(top)
   out[i[bad]] <- NaN
-  i <- i[!bad]; cc <- cc[!bad]; jm <- jm[!bad]; top <- top[!bad]
-  if (!length(i)) return(out)
+  i <- i[!bad]
+  cc <- cc[!bad]
+  jm <- jm[!bad]
+  top <- top[!bad]
+  if (!length(i)) {
+    return(out)
+  }
   yi <- y[i]
   s <- rep(1, length(i)) # the terms over the top one's, the top one itself first
   for (dir in c(1, -1)) {
@@ -104,11 +121,15 @@ act_tweedie_logdens <- function(y, mu, phi, p) {
       j <- jm[act] + dir * k
       act <- act[j >= 1]
       j <- j[j >= 1]
-      if (!length(act)) break
-      t <- lw(j, cc[act]) - top[act]
-      s[act] <- s[act] + exp(t)
-      act <- act[t > -40]
-      if (!length(act)) break
+      if (!length(act)) {
+        break
+      }
+      rel <- lw(j, cc[act]) - top[act]
+      s[act] <- s[act] + exp(rel)
+      act <- act[rel > -40]
+      if (!length(act)) {
+        break
+      }
       k <- k + 1
     }
   }
@@ -144,10 +165,21 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
     raw_base <- tm$raw_base
     raw_empty <- tm$raw_empty
   }
-  structure(list(kind = kind, f = tm$f, monotone = if (is.null(tm$monotone)) "none" else tm$monotone,
-                 penalty = "none", weight = 1, base = base, map = map,
-                 map_levels = map_levels, raw_base = raw_base, raw_empty = raw_empty),
-            class = "act_term")
+  structure(
+    list(
+      kind = kind,
+      f = tm$f,
+      monotone = if (is.null(tm$monotone)) "none" else tm$monotone,
+      penalty = "none",
+      weight = 1,
+      base = base,
+      map = map,
+      map_levels = map_levels,
+      raw_base = raw_base,
+      raw_empty = raw_empty
+    ),
+    class = "act_term"
+  )
 }
 
 #' Refit on the selected structure
@@ -158,7 +190,7 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
 #' dropped, and a numeric term whose own coefficients are zero but whose
 #' missing-value indicator (`na = "level"`) is not keeps the indicator alone
 #' — and refits without penalty, so the published relativities are
-#' unshrunk maximum-likelihood estimates on the chosen grouping (D5).
+#' unshrunk maximum-likelihood estimates on the chosen grouping.
 #'
 #' Standard errors are Wald, from the refit's Hessian, as
 #' [stats::summary.glm()] gives them: the dispersion is 1 for [poisson()]
@@ -169,7 +201,7 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
 #' on its groups in level order, so its published relativities keep the
 #' declared order; a step the bound holds at zero, or a signed [t_linear()]
 #' coefficient held at its bound, is a constraint that binds, part of the
-#' selected structure (§6.5). It is held fixed in the covariance and not
+#' selected structure. It is held fixed in the covariance and not
 #' counted in k, so the standard errors are those of `glm()` with the tied
 #' basis columns merged, and `at_bound` flags the coefficient.
 #'
@@ -178,8 +210,8 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
 #'
 #' The refit's collapsed terms map each raw level to its group, so
 #' `predict()` on the refit's `fit` scores raw data. For a streamed fit the
-#' batch source is called again and read through the same path as the fit
-#' (D6); a source that cannot be read again, or that no longer gives the
+#' batch source is called again and read through the same path as the
+#' fit; a source that cannot be read again, or that no longer gives the
 #' fit's kept rows, is refused with `zuactglm_error_data`. The fit keeps a
 #' fingerprint (a 64-bit hash) of its kept rows' encoded terms, response,
 #' weights and offset, and the training data re-read must match it: data
@@ -200,52 +232,98 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
 #'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 #' refit <- act_refit(fit)
 #' cbind(estimate = refit$coefficients, se = refit$se)
+#' @family fitting
 #' @export
 act_refit <- function(fit, data = NULL) {
-  if (!inherits(fit, "act_fit")) abort_data("act_refit() needs an act_fit object")
+  act_check_fit(fit, "act_refit()")
   # The call's arguments are evaluated where the fit was called, the terms
   # and the response in the formula's environment (#75).
   call_env <- if (is.null(fit$call_env)) environment() else fit$call_env
   env <- act_formula_env(fit$formula, call_env)
   own <- is.null(data)
   if (own) {
-    if (is.null(fit$call_env)) abort_data("the fit carries no training data; pass data =")
-    data <- act_eval(fit$call$data, NULL, call_env, paste(
-      "the fit's data", act_term_label(fit$call$data), "(pass data =)"))
+    if (is.null(fit$call_env)) {
+      abort_data("the fit carries no training data; pass data =")
+    }
+    data <- act_eval(
+      fit$call$data,
+      NULL,
+      call_env,
+      paste(
+        "the fit's data",
+        act_term_label(fit$call$data),
+        "(pass data =)"
+      )
+    )
     # A streamed fit's source is read again through the same assembly as the
     # fit (D6, #30); a source that cannot be read again is a data error.
-    if (is.function(data)) data <- tryCatch(
-      act_collect_batches(data),
-      zuactglm_error_data = function(e) abort_data(paste0(
-        "the fit's batch source could not be read again (", conditionMessage(e),
-        "); pass data =")))
-    if (!is.data.frame(data))
-      abort_data("the fit's data is not a data frame or a batch source; pass data =")
+    if (is.function(data)) {
+      data <- tryCatch(
+        act_collect_batches(data),
+        zuactglm_error_data = function(e) {
+          abort_data(paste0(
+            "the fit's batch source could not be read again (",
+            conditionMessage(e),
+            "); pass data ="
+          ))
+        }
+      )
+    }
+    if (!is.data.frame(data)) {
+      abort_data(
+        "the fit's data is not a data frame or a batch source; pass data ="
+      )
+    }
   }
   offset <- act_offset(fit$call$offset, data, call_env, nrow(data))
-  weights <- if (is.null(fit$call$weights)) rep(1, nrow(data)) else
-    act_prior_weights(act_eval(fit$call$weights, data, call_env, "the weights"), nrow(data))
+  weights <- if (is.null(fit$call$weights)) {
+    rep(1, nrow(data))
+  } else {
+    act_prior_weights(
+      act_eval(fit$call$weights, data, call_env, "the weights"),
+      nrow(data)
+    )
+  }
   # The response and weights as the fit read them: a cbind() response's
   # trials in the weights (#59).
-  resp <- act_response(act_eval(fit$formula[[2]], data, env, "the response"), weights,
-                       fit$family, quiet = TRUE)
+  resp <- act_response(
+    act_eval(fit$formula[[2]], data, env, "the response"),
+    weights,
+    fit$family,
+    quiet = TRUE
+  )
   y <- resp$y
   weights <- resp$weights
-  if (own && sum(is.finite(offset) & is.finite(weights) & weights > 0) != fit$nobs)
+  if (
+    own && sum(is.finite(offset) & is.finite(weights) & weights > 0) != fit$nobs
+  ) {
     abort_data("the fit's data no longer gives its kept rows; pass data =")
+  }
   # The same count is not the same rows: the data re-read must give the fit
   # the design, response, weights and offset it was fitted on (#74, D37).
   if (own && !is.null(fit$fingerprint)) {
     enc0 <- tryCatch(
       act_encode(fit$terms, fit$structure, data, env, offset, weights),
-      zuactglm_error_data = function(e) abort_data(paste0(
-        "the fit's data no longer gives its training rows (", conditionMessage(e),
-        "); pass data =")))
+      zuactglm_error_data = function(e) {
+        abort_data(paste0(
+          "the fit's data no longer gives its training rows (",
+          conditionMessage(e),
+          "); pass data ="
+        ))
+      }
+    )
     k0 <- enc0$keep
-    if (!identical(act_design_fingerprint(enc0, y[k0], weights[k0], offset[k0]),
-                   fit$fingerprint))
-      abort_data(paste("the fit's data is not the data it was fitted on: its response,",
-                       "weights, offset or term variables changed; pass data ="))
+    if (
+      !identical(
+        act_design_fingerprint(enc0, y[k0], weights[k0], offset[k0]),
+        fit$fingerprint
+      )
+    ) {
+      abort_data(paste(
+        "the fit's data is not the data it was fitted on: its response,",
+        "weights, offset or term variables changed; pass data ="
+      ))
+    }
   }
 
   groups <- act_groups(fit)
@@ -257,7 +335,10 @@ act_refit <- function(fit, data = NULL) {
     nms <- act_term_names(tm, st)
     if (tm$kind == "fused") {
       g <- act_term_groups(tm, st, coef)
-      if (length(unique(g$group)) <= 1L) { terms2[i] <- list(NULL); next } # fully fused: drop (#38: keep the slot)
+      if (length(unique(g$group)) <= 1L) {
+        terms2[i] <- list(NULL)
+        next
+      } # fully fused: drop (#38: keep the slot)
       # The term is refitted on its groups; its map takes each raw level to
       # its group at encode time, so the data is never recoded (#30). A
       # monotone term stays a fused term on the groups, in level order, so
@@ -265,18 +346,36 @@ act_refit <- function(fit, data = NULL) {
       # groups as a binding constraint (#78, D38); any other becomes
       # nominal.
       lab <- act_fused_group_labels(g)
-      terms2[[i]] <- act_refit_term(tm, st, if (tm$monotone == "none") "nominal" else "fused",
-                                    stats::setNames(lab, g$level), lab[g$level == st$base],
-                                    unique(lab))
+      terms2[[i]] <- act_refit_term(
+        tm,
+        st,
+        if (tm$monotone == "none") "nominal" else "fused",
+        stats::setNames(lab, g$level),
+        lab[g$level == st$base],
+        unique(lab)
+      )
     } else if (length(nms) && all(abs(coef[nms]) <= act_zero_tol)) {
       terms2[i] <- list(NULL) # lasso dropped the whole term; the slot stays (#38)
-    } else if (tm$kind %in% c("linear", "spline") && identical(st$na, "level") &&
-               all(abs(coef[nms[-1L]]) <= act_zero_tol)) {
+    } else if (
+      tm$kind %in%
+        c("linear", "spline") &&
+        identical(st$na, "level") &&
+        all(abs(coef[nms[-1L]]) <= act_zero_tol)
+    ) {
       # The term's own coefficients are zero and its missing-value indicator
       # is not: the selected structure keeps the indicator alone (#58).
-      terms2[[i]] <- structure(list(kind = "linear", x = tm$x, penalty = "none", weight = 1,
-                                    na = "level", bound = "none", indicator_only = TRUE),
-                               class = "act_term")
+      terms2[[i]] <- structure(
+        list(
+          kind = "linear",
+          x = tm$x,
+          penalty = "none",
+          weight = 1,
+          na = "level",
+          bound = "none",
+          indicator_only = TRUE
+        ),
+        class = "act_term"
+      )
     } else if (tm$kind == "nominal" && !identical(tm$penalty, "none")) {
       # A level the lasso set to zero is merged with the base (#25), through
       # the term's level map (#30), as is an empty level (#36).
@@ -284,25 +383,54 @@ act_refit <- function(fit, data = NULL) {
       zero <- setdiff(est, st$base)[abs(coef[nms]) <= act_zero_tol]
       if (length(zero)) {
         join <- act_join(st)
-        lab <- stats::setNames(ifelse(st$levels %in% zero, st$base, unname(join)), st$levels)
-        terms2[[i]] <- act_refit_term(tm, st, "nominal", lab, st$base, setdiff(est, zero))
+        lab <- stats::setNames(
+          ifelse(st$levels %in% zero, st$base, unname(join)),
+          st$levels
+        )
+        terms2[[i]] <- act_refit_term(
+          tm,
+          st,
+          "nominal",
+          lab,
+          st$base,
+          setdiff(est, zero)
+        )
       }
     }
   }
-  terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
+  terms2 <- terms2[!vapply(terms2, is.null, logical(1))]
   # The refit runs under the fit's own iteration limits, so a fit that
   # needed more sweeps than the default does not fail in its refit (#37),
   # and under its coefficient limit, threads and batch size (#71).
-  ctl <- list(maxit = 100, tol = 1e-12, inner_maxit = 100000L, inner_tol = 1e-12,
-              max_coef = 4000)
+  ctl <- list(
+    maxit = 100,
+    tol = 1e-12,
+    inner_maxit = 100000L,
+    inner_tol = 1e-12,
+    max_coef = 4000
+  )
   ctl[names(fit$control)] <- fit$control
-  fit2 <- act_engine(terms2, fit$family, y, data, offset, weights, env,
-                      lambda = 0, max_coef = ctl$max_coef, maxit = ctl$maxit, tol = ctl$tol,
-                      inner_maxit = ctl$inner_maxit, inner_tol = ctl$inner_tol,
-                      threads = fit$threads,
-                      batch_size = if (is.null(fit$batch_size)) 4096L else fit$batch_size,
-                      scale = !isFALSE(fit$scale),
-                      call = fit$call, call_env = call_env, hessian_at_fit = TRUE)
+  fit2 <- act_engine(
+    terms2,
+    fit$family,
+    y,
+    data,
+    offset,
+    weights,
+    env,
+    lambda = 0,
+    max_coef = ctl$max_coef,
+    maxit = ctl$maxit,
+    tol = ctl$tol,
+    inner_maxit = ctl$inner_maxit,
+    inner_tol = ctl$inner_tol,
+    threads = fit$threads,
+    batch_size = if (is.null(fit$batch_size)) 4096L else fit$batch_size,
+    scale = !isFALSE(fit$scale),
+    call = fit$call,
+    call_env = call_env,
+    hessian_at_fit = TRUE
+  )
   fit2$formula <- fit$formula
   # Wald standard errors from the refit Hessian (§6.5, #61).
   enc2 <- act_encode(terms2, fit2$structure, data, env, offset, weights)
@@ -316,7 +444,8 @@ act_refit <- function(fit, data = NULL) {
   # so the covariance is the free coordinates', with those held fixed.
   M <- fit2$map
   coord <- if (is.null(M)) fit2$coefficients else solve(M, fit2$coefficients)
-  at_bound <- (is.finite(fit2$lower) & abs(coord - fit2$lower) <= act_zero_tol) |
+  at_bound <- (is.finite(fit2$lower) &
+    abs(coord - fit2$lower) <= act_zero_tol) |
     (is.finite(fit2$upper) & abs(coord - fit2$upper) <= act_zero_tol)
   free <- !at_bound
   # Pearson's dispersion over n - k degrees of freedom, k the free
@@ -324,9 +453,12 @@ act_refit <- function(fit, data = NULL) {
   # takes it.
   disp <- 1
   if (!fit2$family$family %in% c("poisson", "binomial")) {
-    df <- sum(keep) - sum(free)
-    disp <- if (df > 0)
-      sum(weights[keep] * (y[keep] - mu)^2 / fit2$family$variance(mu)) / df else NaN
+    dof <- sum(keep) - sum(free)
+    disp <- if (dof > 0) {
+      sum(weights[keep] * (y[keep] - mu)^2 / fit2$family$variance(mu)) / dof
+    } else {
+      NaN
+    }
   }
   k <- length(coord)
   vc <- matrix(0, k, k)
@@ -342,7 +474,16 @@ act_refit <- function(fit, data = NULL) {
   se <- sqrt(diag(vcov))
   names(se) <- nms
   names(at_bound) <- nms
-  structure(list(coefficients = fit2$coefficients, se = se, vcov = vcov,
-                 dispersion = disp, at_bound = at_bound, fit = fit2, groups = groups),
-            class = "act_refit")
+  structure(
+    list(
+      coefficients = fit2$coefficients,
+      se = se,
+      vcov = vcov,
+      dispersion = disp,
+      at_bound = at_bound,
+      fit = fit2,
+      groups = groups
+    ),
+    class = "act_refit"
+  )
 }

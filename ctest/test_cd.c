@@ -136,7 +136,7 @@ static int run(const struct problem *p, const double *start, size_t maxit,
     if (start) memcpy(b, start, K * sizeof(double));
     else memset(b, 0, K * sizeof(double));
     b[K] = r[K] = sc[K] = guard;
-    *kkt = zag_cd(K, h, in[0], in[1], in[2], in[3], in[4], b, r, sc, maxit, 1e-14,
+    *kkt = zag_cd(&(zag_hessian){K, h}, in[0], in[1], in[2], in[3], in[4], b, r, sc, maxit, 1e-14,
                   sweeps, converged);
     CHECK(b[K] == guard && r[K] == guard && sc[K] == guard);
     memcpy(beta, b, K * sizeof(double));
@@ -238,7 +238,7 @@ int zag_ctest_cd(void)
         double b[K] = {0, 0, side ? 0.5 : -0.5}, r[K], sc[K];
         size_t sweeps;
         int converged;
-        double kkt = zag_cd(K, diag, gs[side], la, ri, lo, hi, b, r, sc, 0, 1e-14,
+        double kkt = zag_cd(&(zag_hessian){K, diag}, gs[side], la, ri, lo, hi, b, r, sc, 0, 1e-14,
                             &sweeps, &converged);
         CHECK(fabs(kkt - 0.15) <= 1e-15);
         CHECK(fabs(kkt - kkt_oracle(diag, gs[side], la, ri, lo, hi, b)) <= 1e-15);
@@ -261,7 +261,7 @@ int zag_ctest_cd(void)
             double b[K] = {0, 0, 0}, r[K], sc[K];
             size_t sweeps;
             int converged;
-            double kkt = zag_cd(K, hz, gz, zla, zri, l3, h3, b, r, sc, 100, 1e-14, &sweeps,
+            double kkt = zag_cd(&(zag_hessian){K, hz}, gz, zla, zri, l3, h3, b, r, sc, 100, 1e-14, &sweeps,
                                 &converged);
             CHECK(converged == 1 && kkt == 0);
             CHECK(b[0] == 0.5 && b[1] == zat[c] && b[2] == -0.75);
@@ -280,7 +280,7 @@ int zag_ctest_cd(void)
             double b[K] = {0, c == 2 ? INFINITY : 0, 0}, r[K], sc[K];
             size_t sweeps;
             int converged;
-            double kkt = zag_cd(K, hs[c], gs3[c], zla, zri, l3, h3, b, r, sc, 100, 1e-14,
+            double kkt = zag_cd(&(zag_hessian){K, hs[c]}, gs3[c], zla, zri, l3, h3, b, r, sc, 100, 1e-14,
                                 &sweeps, &converged);
             CHECK(converged == 0 && isnan(kkt));
             CHECK(sweeps == 1);
@@ -314,7 +314,7 @@ int zag_ctest_cd(void)
             }
             size_t sweeps;
             int converged;
-            zag_cd(K, hm, gm, lm, zri, l3, h3, b, r, sc, 100000, 1e-14, &sweeps, &converged);
+            zag_cd(&(zag_hessian){K, hm}, gm, lm, zri, l3, h3, b, r, sc, 100000, 1e-14, &sweeps, &converged);
             CHECK(converged == 1);
             if (c == 0) at_one = sweeps;
             CHECK(100 * (sweeps > at_one ? sweeps - at_one : at_one - sweeps) <= at_one);

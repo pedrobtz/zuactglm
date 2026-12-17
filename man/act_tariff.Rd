@@ -17,50 +17,57 @@ is not one of a tariff's: a \code{tariff.json} that zuactglm wrote, a
 \code{zuactglm_error_data} and left as it is.}
 }
 \value{
-Invisibly, a list with the written \code{files} and the JSON \code{document}.
+Invisibly, a list: \code{files}, the paths written, and \code{document},
+the R list that \code{tariff.json} serialises.
 }
 \description{
-Writes one CSV table per factor term of the fit (variable, level, merged
-group, relativity, s.e. and refit interval — exactly what
-\code{\link[=act_relativities]{act_relativities()}} returns), a \code{base_rate.csv}, and one JSON document
-\code{tariff.json}. The table of term k of the formula is
-\verb{tariff_<k>_<label>.csv}, its label the term's expression with every byte
-outside \verb{A-Za-z0-9_.-} replaced by \verb{_} and cut to 32 bytes, so the names
-are distinct on a case-insensitive filesystem and valid on every one
-(\code{t_nominal(relevel(region, "west"))} as the fourth term writes
-\code{tariff_4_relevel_region___west__.csv}); \code{tariff.json} maps each term to
-its file in \code{files} and states the rule in \code{file_naming}. It also records
-the package version, family, its \code{link}, the Tweedie variance \code{power}
-(\code{null} for other families) and, when \code{\link[=act_tweedie]{act_tweedie()}} chose it, the
-profile it was chosen by (\code{tweedie}: \code{power}, \code{grid}, \code{loglik}, else
-\code{null}), formula, \eqn{\lambda}{lambda},
+Writes one CSV table per factor term of the fit, a \code{base_rate.csv}, and
+one JSON file, \code{tariff.json}. A rating engine can reprice from the tables
+alone: rate = base rate x product of the term relativities.
+}
+\details{
+Each table is what \code{\link[=act_relativities]{act_relativities()}} returns: variable, level, merged
+group, relativity, s.e. and refit interval. It has a row for every level
+of the factor; an empty one is priced as the level it joined (see
+\code{\link[=act_fit]{act_fit()}}) and flagged in its \code{empty} column, also for the \code{fit} of an
+\code{\link[=act_refit]{act_refit()}}, whose collapsed terms keep a row per raw level. The tables
+and the base rate come from the unpenalised refit on the selected
+structure, one refit for every table, so a streamed fit's source is read
+once more.
+
+The table of term k of the formula is \verb{tariff_<k>_<label>.csv}, its label
+the term's expression with every byte outside \verb{A-Za-z0-9_.-} replaced by
+\verb{_} and cut to 32 bytes, so the names are distinct on a case-insensitive
+filesystem and valid on every one: \code{t_nominal(relevel(region, "west"))}
+as the fourth term writes \code{tariff_4_relevel_region___west__.csv}.
+
+\code{tariff.json} maps each term to its file in \code{files} and states the rule
+in \code{file_naming}. It also records the package version, family, its
+\code{link}, the Tweedie variance \code{power} (\code{null} for other families) and,
+when \code{\link[=act_tweedie]{act_tweedie()}} chose it, the profile it was chosen by (\code{tweedie}:
+\code{power}, \code{grid}, \code{loglik}, else \code{null}), formula, \eqn{\lambda}{lambda},
 whether the penalty was scaled (\code{scale}, see \code{\link[=act_fit]{act_fit()}}), the kept
-training rows' count and total exposure (the sum of
-\code{exp(offset)} over them, so the row count when there is no offset), the
-base rate, the exported coefficients and a hash of the
-coefficient vector, and per term the levels that had no rows in the fit
-(\code{empty_levels}). \code{tables} and \code{empty_levels} are JSON objects keyed by
-variable, \code{{}} for a tariff with no factor term left, and \code{files} an
-array. Each table has a row for every level of the factor, an
-empty one priced as the level it joined (see \code{\link[=act_fit]{act_fit()}}) and flagged in
-its \code{empty} column, also for the \code{fit} of an \code{\link[=act_refit]{act_refit()}}, whose
-collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
-refit on the selected structure (D5), one refit for every table, so a
-streamed fit's source is read once more, and a rating engine can reprice
-from the tables alone: rate = base rate x product of the term
-relativities. That holds for a log link and factor terms only: a fit with
+training rows' count and total exposure (the sum of \code{exp(offset)} over
+them, so the row count when there is no offset), the base rate, the
+exported coefficients and a hash of the coefficient vector, and per term
+the levels that had no rows in the fit (\code{empty_levels}). \code{tables} and
+\code{empty_levels} are JSON objects keyed by variable, \code{{}} for a tariff with
+no factor term left, and \code{files} an array.
+
+The tables price a fit with a log link and factor terms only: a fit with
 another link, or with a surviving \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_spline]{t_spline()}}, \code{\link[=t_inter]{t_inter()}}
 or \code{\link[=t_fixed]{t_fixed()}} term, is refused, and so is one whose numeric term has a
 missing-value indicator (\code{na = "level"}), even when the term's own
-coefficients are zero. Files are UTF-8 whatever the session's locale; a level name
-with a control character is refused, as no CSV reader keeps it intact.
-Numbers are written with 17 significant digits, which any correctly
-rounded reader turns back into the same doubles; R's own
-\code{\link[utils:read.csv]{utils::read.csv()}} does so only on builds whose long double has a 64-bit
-mantissa, and can be one unit in the last place off elsewhere (arm64
-macOS, builds without long double).
-}
-\details{
+coefficients are zero.
+
+Files are UTF-8 whatever the session's locale; a level name with a
+control character is refused, as no CSV reader keeps it intact. Numbers
+are written with 17 significant digits, which any correctly rounded
+reader turns back into the same doubles; R's own \code{\link[utils:read.csv]{utils::read.csv()}} does
+so only on builds whose long double has a 64-bit mantissa, and can be one
+unit in the last place off elsewhere (arm64 macOS, builds without long
+double).
+
 The files are written into a new directory beside \code{path} and renamed into
 place, so \code{path} never holds a partial export or a mix of two: a write
 that fails is \code{zuactglm_error_data} and leaves \code{path} as it was. A
@@ -77,3 +84,11 @@ out <- act_tariff(fit, file.path(tempdir(), "tariff"))
 basename(out$files)
 read.csv(out$files[2])
 }
+\seealso{
+Other pricing:
+\code{\link[=act_compare]{act_compare()}},
+\code{\link[=act_gini]{act_gini()}},
+\code{\link[=act_lift]{act_lift()}},
+\code{\link[=act_relativities]{act_relativities()}}
+}
+\concept{pricing}

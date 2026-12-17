@@ -34,9 +34,9 @@ response are evaluated in \code{data}, then in the formula's environment, as
 \code{data}, then in the caller's frame. \code{\link[=predict]{predict()}} and \code{\link[=act_refit]{act_refit()}} use the
 same environments.}
 
-\item{family}{a \code{stats} family (\code{poisson()}, \code{gaussian()}, \code{binomial()},
+\item{family}{a stats family (\code{poisson()}, \code{gaussian()}, \code{binomial()},
 \code{Gamma()}) or \code{\link[=act_tweedie]{act_tweedie()}}. A Tweedie power of \code{NULL} is chosen by
-profile likelihood over a grid on (1, 2) (D9).}
+profile likelihood over a grid on (1, 2).}
 
 \item{data}{data frame the terms and offset are evaluated in (a matrix is
 refused: convert it with \code{\link[=as.data.frame]{as.data.frame()}}), or a function returning a
@@ -119,7 +119,7 @@ against the intercept (\eqn{\sqrt{H_{11} / H_{jj}}}{sqrt(H_11 / H_jj)}
 in the inner system's curvature). A coefficient of a covariate on a
 wide or narrow scale is so held to the same precision whatever its
 units, and the intercept, factor levels, fused steps and spline
-columns to \code{inner_tol} times their size plus 1 (D26).}
+columns to \code{inner_tol} times their size plus 1.}
 
 \item{nlambda}{number of \eqn{\lambda}{lambda} values on the path, a whole number >= 1.}
 
@@ -139,7 +139,7 @@ deviance, \code{"1se"} the largest within one standard error.}
 \item{start}{optional starting coefficient vector (warm start), finite,
 one value per coefficient.}
 
-\item{threads}{worker threads for the C accumulation (D14); defaults to
+\item{threads}{OpenMP worker threads for the C accumulation; defaults to
 the option \code{zuactglm.threads}, else the OpenMP maximum capped by
 \code{OMP_THREAD_LIMIT}, \verb{_R_CHECK_LIMIT_CORES_} and forked children. Results
 are bit-identical at any thread count.}
@@ -215,12 +215,12 @@ monotone and sign constraints), with no pass over the data; a line search
 on the penalised deviance then takes the step. Fused levels and spline
 smoothness are penalties on reparametrised coefficients, so every term is
 solved by that one engine. With \code{lambda = 0} and no binding bound the fit
-is the one \code{\link[stats:glm]{stats::glm()}} gives for the corresponding \code{stats} family.
+is the one \code{\link[stats:glm]{stats::glm()}} gives for the corresponding stats family.
 }
 \details{
 A declared factor level with no kept rows (after rows with zero weight or
 a non-finite offset are dropped) stays in the fit and is priced as
-another level, by a fixed rule (D25): an empty \code{\link[=t_fused]{t_fused()}} level joins
+another level, by a fixed rule: an empty \code{\link[=t_fused]{t_fused()}} level joins
 the more exposed of its nearest levels with rows (exposure being the
 prior weights, ties toward the base), and a run of empty levels joins
 one of them together; an empty \code{\link[=t_nominal]{t_nominal()}} level or \code{\link[=t_inter]{t_inter()}} cell
@@ -235,8 +235,8 @@ refused.
 
 A missing value in a factor is a level of its own, \code{(missing)}, added
 after the declared levels, which keep their order and include those
-with no rows (§6.7). In a \code{\link[=t_fused]{t_fused()}} term it is off the chain of
-adjacent levels (D28): it joins the base, never a neighbouring band, when
+with no rows. In a \code{\link[=t_fused]{t_fused()}} term it is off the chain of
+adjacent levels: it joins the base, never a neighbouring band, when
 its step is zero, when it has no kept rows, or in a cross-validation fold
 whose training rows have no missing value.
 
@@ -263,7 +263,8 @@ Counts written as doubles, \code{maxit = 50}, are taken as integers. The
 option \code{zuactglm.batch_size} (rows per accumulation batch, 4096 by
 default) is a whole number >= 1 too.
 
-Every iteration limit that runs out is \code{zuactglm_error_converge} (D12):
+Every iteration limit that runs out is an error, \code{zuactglm_error_converge},
+never a warning:
 IRLS steps (\code{maxit}), coordinate-descent sweeps per inner step
 (\code{inner_maxit}), and the line search when no step lowers the penalised
 deviance. A step to a non-finite deviance, or to means outside the
@@ -291,3 +292,13 @@ fit <- act_fit(
 )
 fit$lambda
 }
+\seealso{
+Other fitting:
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_tweedie]{act_tweedie()}},
+\code{\link[=predict.act_fit]{predict.act_fit()}}
+}
+\concept{fitting}

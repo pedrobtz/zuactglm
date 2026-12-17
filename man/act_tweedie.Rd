@@ -15,7 +15,7 @@ A family object in \code{stats::family} shape.
 \description{
 A Tweedie exponential dispersion model with fixed power \code{power} in
 (1, 2) and log link, as in \code{statmod::tweedie}. A \code{power} left \code{NULL} is
-estimated by profile likelihood over a grid on (1, 2) (D9): at each
+estimated by profile likelihood over a grid on (1, 2): at each
 power the log-likelihood of the fit's kept rows under the Tweedie
 density, the compound Poisson-gamma distribution with the fitted means,
 with the dispersion \eqn{\phi}{phi} estimated by Pearson's statistic (a row of prior
@@ -29,3 +29,13 @@ fit <- act_fit(claims ~ t_linear(bonus_malus), family = act_tweedie(1.5),
   offset = log(exposure), data = policies)
 fit$coefficients
 }
+\seealso{
+Other fitting:
+\code{\link[=act_fit]{act_fit()}},
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=predict.act_fit]{predict.act_fit()}}
+}
+\concept{fitting}
