@@ -389,18 +389,270 @@ act_numeric_na <- function(tm, st, x, keep) {
   na
 }
 
-# The indicator column of a numeric term's missing values, over the kept
-# rows; it is unpenalised and comes before the term's own columns.
-act_indicator_spec <- function(tm, x, keep) {
-  list(kind = "linear", name = paste0(act_term_label(tm$x), "(missing)"),
-       values = as.numeric(is.na(x))[keep], penalty = "none", weight = 1, bound = "none",
-       indicator = TRUE)
+# The missing-value indicator of a numeric term x, as act_numeric_na()
+# decides it, and its column over the kept rows: unpenalised, and before
+# the term's own columns. specs is the indicator's spec in a list, or an
+# empty list when the term has none.
+act_numeric_indicator <- function(tm, st, x, keep) {
+  na <- act_numeric_na(tm, st, x, keep)
+  specs <- if (na == "level") {
+    list(list(kind = "linear", name = paste0(act_term_label(tm$x), "(missing)"),
+              values = as.numeric(is.na(x))[keep], penalty = "none", weight = 1,
+              bound = "none", indicator = TRUE))
+  } else list()
+  list(na = na, specs = specs)
+}
+
+# The per-kind encoders of act_encode(). Each takes a term, its structure in
+# the fit (NULL at fit time), the data and the kept rows, and returns specs,
+# the term's encoded columns in layout order (a list of specs), and struct,
+# the term's structure; a fixed term returns its rows' log relativities as
+# fixed instead.
+
+act_encode_linear <- function(tm, st, data, env, keep) {
+  x <- act_eval(tm$x, data, env)
+  if (!is.numeric(x) || length(x) != NROW(data)) abort_data("a linear term is one numeric column")
+  x <- as.double(x) # the C core reads doubles; an integer column is its double (#34)
+  ind <- act_numeric_indicator(tm, st, x, keep)
+  x[is.na(x)] <- 0
+  struct <- list(kind = "linear", na = ind$na)
+  # A refit whose selected structure kept the indicator alone (#58).
+  if (isTRUE(tm$indicator_only)) {
+    struct$indicator_only <- TRUE
+    return(list(specs = ind$specs, struct = struct))
+  }
+  own <- list(kind = "linear", name = act_term_label(tm$x), values = x[keep],
+              penalty = tm$penalty, weight = tm$weight, bound = tm$bound)
+  list(specs = c(ind$specs, list(own)), struct = struct)
+}
+
+# A nominal or fused term.
+act_encode_factor <- function(tm, st, data, env, keep, weights) {
+  if (tm$kind == "nominal") {
+    f <- act_term_factor(tm, data, env, "a nominal term")
+  } else {
+    # A fused term's chain is its factor's level order, which a
+    # character vector does not declare: factor() would sort it
+    # alphabetically, and "5-10" would follow "20-30" (#105). predict()
+    # reads it against the fit's levels, so only the fit refuses it.
+    x <- act_eval(tm$f, data, env)
+    if (is.null(st) && is.character(x))
+      abort_data(sprintf(paste(
+        "t_fused(%s) needs a factor: its level order is the chain of adjacent levels",
+        "the lasso fuses, and a character vector has none; use",
+        "factor(x, levels = ...) with the levels in order"), act_term_label(tm$f)))
+    # A refit's fused term on its groups reads them through its map (#78).
+    f <- act_term_factor(tm, data, env, "a fused term", x)
+    if (!is.ordered(f)) f <- factor(f, levels = levels(f), ordered = TRUE)
+  }
+  levels <- if (is.null(st)) levels(f) else st$levels
+  if (!is.null(st) && any(!as.character(f) %in% c(levels, NA)))
+    abort_data(sprintf("newdata has a level unseen in the fit: %s", act_term_label(tm$f)))
+  # Every declared level stays in the structure; one with no kept rows
+  # is estimated as the level the rule joins it to, through the level
+  # map, so the C core never sees it (D25, #36).
+  if (is.null(st)) {
+    what <- sprintf("the %s term %s", tm$kind, act_term_label(tm$f))
+    ex <- act_level_weights(f, levels, keep, weights)
+    if (sum(ex$n > 0L) < 2L) abort_data(sprintf("%s has fewer than two levels with rows", what))
+    base <- act_base(levels, ex, tm$base, what, tm$kind)
+    join <- act_join_levels(tm$kind, levels, base, ex)
+  } else {
+    base <- st$base
+    join <- act_join(st)
+  }
+  est <- levels[unname(join) == levels]
+  struct <- list(kind = tm$kind, levels = levels, base = base, join = join)
+  if (tm$kind == "fused") struct$monotone <- tm$monotone
+  spec <- list(kind = tm$kind, name = act_term_label(tm$f), levels = est, base = base,
+               codes = act_codes(unname(join[as.character(f[keep])]), est, base))
+  if (tm$kind == "fused") spec$monotone <- tm$monotone
+  list(specs = list(c(spec, list(penalty = tm$penalty, weight = tm$weight))), struct = struct)
+}
+
+# The knots of a spline term at fit time: the user's, sorted, or the
+# boundary knots at the observed values' range and the interior ones at
+# their quantiles.
+act_spline_knots <- function(tm, xk, observed, ord) {
+  if (!is.null(tm$knots)) {
+    # splineDesign() sorts the knots; sorted here, the boundary knots
+    # below are the basis's (#56).
+    if (!is.numeric(tm$knots) || any(!is.finite(tm$knots)))
+      abort_data(sprintf("the knots of %s must be finite numbers", act_term_label(tm$x)))
+    return(sort(as.double(tm$knots)))
+  }
+  # The knots come from the observed values alone, never from the
+  # place a missing value is put (#68).
+  xo <- xk[observed]
+  if (!length(xo))
+    abort_data(sprintf("the spline term %s has no observed value to place knots",
+                       act_term_label(tm$x)))
+  n_int <- max(tm$df - ord, 0L)
+  interior <- if (n_int > 0L)
+    stats::quantile(xo, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
+                    type = 7) else numeric(0)
+  # Values tied on a few points (most of them 0, say) put several
+  # quantiles on one value, and a knot repeated there leaves the
+  # basis rank-deficient: a data problem, refused as one, not a
+  # Hessian that fails later as non-convergence (#113).
+  if (any(diff(c(range(xo)[1], interior, range(xo)[2])) <= 0))
+    abort_data(sprintf(paste(
+      "the quantile knots of %s repeat: its values are tied on too few points for",
+      "df = %d; give a smaller df, or knots = at distinct values"),
+      act_term_label(tm$x), tm$df))
+  c(rep(range(xo)[1], ord), interior, rep(range(xo)[2], ord))
+}
+
+act_encode_spline <- function(tm, st, data, env, keep) {
+  x <- act_eval(tm$x, data, env)
+  if (!is.numeric(x) || length(x) != NROW(data)) abort_data("a spline term is one numeric column")
+  ind <- act_numeric_indicator(tm, st, x, keep)
+  xk <- x[keep]
+  observed <- !is.na(xk)
+  ord <- 4L
+  knots <- if (is.null(st)) act_spline_knots(tm, xk, observed, ord) else st$knots
+  if (length(knots) != tm$df + ord)
+    abort_data("knots must give exactly df B-spline basis columns")
+  # The basis is zero outside the boundary knots, which with the first
+  # column dropped would price the left end (#56). The fit's own values
+  # must lie inside them; a later value outside is priced at the nearer
+  # boundary knot, the curve held constant beyond them (D31).
+  lo <- knots[ord]
+  hi <- knots[length(knots) - ord + 1L]
+  if (is.null(st) && any(xk[observed] < lo | xk[observed] > hi))
+    abort_data(sprintf("values of %s lie outside its boundary knots %s and %s",
+                       act_term_label(tm$x), format(lo), format(hi)))
+  # A missing value is placed at the lower boundary knot, whose basis row
+  # is zero once the first column is dropped: the indicator carries its
+  # whole effect, and an empty indicator prices it with the term at 0
+  # (D33, #68).
+  xk[!observed] <- lo
+  xk <- pmin(pmax(xk, lo), hi)
+  # B-splines sum to one, so with the intercept one column is redundant;
+  # the first is dropped (the span, and hence the fitted values, are
+  # unchanged) and the fit stays identified without a penalty. Dropping
+  # the first also makes monotone bounds on the kept coefficients a bound
+  # on every first difference of the full coefficient vector.
+  # The basis is built once the coefficients are counted against
+  # max_coef, by act_spline_blocks() (#114).
+  struct <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
+                 monotone = tm$monotone, na = ind$na)
+  own <- list(kind = "spline", name = act_term_label(tm$x), block = NULL, xk = xk, knots = knots,
+              ord = ord, df = tm$df - 1L, monotone = tm$monotone, penalty = tm$penalty,
+              weight = tm$weight)
+  list(specs = c(ind$specs, list(own)), struct = struct)
+}
+
+act_encode_inter <- function(tm, st, data, env, keep, weights) {
+  f <- act_factor(act_eval(tm$f, data, env), "an interaction term")
+  g <- act_factor(act_eval(tm$g, data, env), "an interaction term")
+  lf <- if (is.null(st)) levels(f) else st$levels_f
+  lg <- if (is.null(st)) levels(g) else st$levels_g
+  if (!is.null(st) && (any(!as.character(f) %in% c(lf, NA)) ||
+                       any(!as.character(g) %in% c(lg, NA))))
+    abort_data("newdata has a level unseen in the fit")
+  name <- paste(act_term_label(tm$f), act_term_label(tm$g), sep = ":")
+  what <- sprintf("the interaction %s", name)
+  bf <- if (is.null(st)) act_base(lf, act_level_weights(f, lf, keep, weights), NULL, what)
+        else st$base_f
+  bg <- if (is.null(st)) act_base(lg, act_level_weights(g, lg, keep, weights), NULL, what)
+        else st$base_g
+  # One code per cell with rows, numbered in the C core's cell order; a
+  # cell with no kept rows joins the base, so it is never a column (D25,
+  # #36). With every cell present the codes are the core's cell indices.
+  left <- act_codes(f[keep], lf, bf)
+  right <- act_codes(g[keep], lg, bg)
+  cell <- ifelse(left > 0L & right > 0L, (left - 1L) * (length(lg) - 1L) + right, 0L)
+  cells <- if (is.null(st)) {
+    which(tabulate(cell, nbins = (length(lf) - 1L) * (length(lg) - 1L)) > 0L)
+  } else act_inter_cells(st)
+  if (!length(cells))
+    abort_data(sprintf("%s has no cell with rows outside its base levels", what))
+  codes <- match(cell, cells)
+  codes[is.na(codes)] <- 0L
+  struct <- list(kind = "inter", levels_f = lf, levels_g = lg,
+                 base_f = bf, base_g = bg, cells = cells)
+  spec <- list(kind = "inter", name = name,
+               levels_f = lf, levels_g = lg, base_f = bf, base_g = bg, cells = cells,
+               codes = as.integer(codes), penalty = tm$penalty, weight = tm$weight)
+  list(specs = list(spec), struct = struct)
+}
+
+# The relativities enter as an offset of their logs (§4.2, §5.1, #43);
+# a missing value is the (missing) level and needs its own relativity.
+act_encode_fixed <- function(tm, data, env, keep) {
+  f <- act_factor(act_eval(tm$f, data, env), "a fixed term")
+  rel <- tm$relativities
+  if (!is.numeric(rel) || is.null(names(rel)) || !all(levels(f) %in% names(rel)))
+    abort_data(sprintf("t_fixed() relativities must be named by every level of %s",
+                       act_term_label(tm$f)))
+  rel <- rel[levels(f)]
+  if (any(!is.finite(rel) | rel <= 0))
+    abort_data(sprintf("t_fixed() relativities of %s must be positive and finite",
+                       act_term_label(tm$f)))
+  list(specs = list(), fixed = unname(log(rel)[as.integer(f)[keep]]))
+}
+
+# The column layout of the specs: each one's width, its stride for the C
+# core (see src/core/zag_accumulate.h) and its offset, and k, the
+# coefficient count.
+act_layout <- function(specs) {
+  widths <- integer(0); strides <- integer(0); offsets <- integer(0)
+  k <- 0L
+  for (s in specs) {
+    w <- switch(s$kind, linear = 1L, nominal = length(s$levels) - 1L,
+                fused = length(s$levels) - 1L, spline = s$df,
+                inter = length(s$cells))
+    # An interaction is coded by cell, so the core reads it as a factor.
+    st <- switch(s$kind, linear = -1L, nominal = 0L, fused = 0L, spline = -2L,
+                 inter = 0L)
+    offsets <- c(offsets, k); widths <- c(widths, as.integer(w))
+    strides <- c(strides, as.integer(st))
+    k <- k + w
+  }
+  list(widths = widths, strides = strides, offsets = offsets, k = k)
+}
+
+# A model too large for max_coef is refused before its spline bases, n
+# rows by df columns each, are built (§4.5, #114). spec_term gives the
+# formula term of each spec, 0 for the intercept.
+act_check_max_coef <- function(terms, layout, spec_term, max_coef) {
+  k <- layout$k
+  if (k <= max_coef) return(invisible())
+  # The terms by their coefficient count, largest first, ties in formula
+  # order; the condition carries them all, the message the three largest.
+  per <- vapply(seq_along(terms), function(i) sum(layout$widths[spec_term == i]), integer(1))
+  names(per) <- vapply(terms, act_term_call_label, character(1))
+  per <- per[per > 0L]
+  per <- per[order(-per, seq_along(per))]
+  top <- utils::head(per, 3L)
+  each <- sprintf("%s (%d)", names(top), top)
+  each[1L] <- sprintf("%s (%d coefficients)", names(top)[1L], top[[1L]])
+  listed <- if (length(each) > 1L)
+    paste(paste(each[-length(each)], collapse = ", "), "and", each[length(each)]) else each
+  abort_size(sprintf("%d coefficients exceed max_coef = %d; the largest %s %s", k, max_coef,
+                     if (length(top) > 1L) "terms are" else "term is", listed),
+             coefficients = k, max_coef = max_coef, terms = per)
+}
+
+# The B-spline basis block of every spline spec, n rows by df columns, in
+# place of the values and knots it is built from.
+act_spline_blocks <- function(specs) {
+  for (j in seq_along(specs)) {
+    s <- specs[[j]]
+    if (s$kind != "spline") next
+    # splineDesign() refuses no values; zero rows are a basis with none (#84).
+    s$block <- if (length(s$xk)) splines::splineDesign(s$knots, s$xk, s$ord)[, -1L, drop = FALSE]
+               else matrix(0, 0L, s$df)
+    s$xk <- NULL; s$knots <- NULL; s$ord <- NULL
+    specs[[j]] <- s
+  }
+  specs
 }
 
 # Build the encoded design for the kept rows. When structure is given (from a
 # fit), levels and bases come from it and unseen factor levels are refused.
 act_encode <- function(terms, structure, data, env, offset, weights, max_coef = Inf) {
-  n <- NROW(data)
   keep <- is.finite(offset) & is.finite(weights) & weights > 0
   dropped <- sum(!keep)
 
@@ -419,226 +671,24 @@ act_encode <- function(terms, structure, data, env, offset, weights, max_coef = 
     if (tm$kind != "fixed" && !tm$penalty %in% c("none", "lasso", "ridge"))
       abort_data("penalty must be \"none\", \"lasso\" or \"ridge\"")
     st <- if (is.null(structure)) NULL else structure[[i]]
-    if (tm$kind == "linear") {
-      x <- act_eval(tm$x, data, env)
-      if (!is.numeric(x) || length(x) != n) abort_data("a linear term is one numeric column")
-      x <- as.double(x) # the C core reads doubles; an integer column is its double (#34)
-      na <- act_numeric_na(tm, st, x, keep)
-      if (na == "level")
-        specs[[length(specs) + 1L]] <- act_indicator_spec(tm, x, keep)
-      x[is.na(x)] <- 0
-      struct[[i]] <- list(kind = "linear", na = na)
-      # A refit whose selected structure kept the indicator alone (#58).
-      if (isTRUE(tm$indicator_only)) {
-        struct[[i]]$indicator_only <- TRUE
-        next
-      }
-      specs[[length(specs) + 1L]] <- list(
-        kind = "linear", name = act_term_label(tm$x), values = x[keep],
-        penalty = tm$penalty, weight = tm$weight, bound = tm$bound)
-    } else if (tm$kind %in% c("nominal", "fused")) {
-      if (tm$kind == "nominal") {
-        f <- act_term_factor(tm, data, env, "a nominal term")
-      } else {
-        # A fused term's chain is its factor's level order, which a
-        # character vector does not declare: factor() would sort it
-        # alphabetically, and "5-10" would follow "20-30" (#105). predict()
-        # reads it against the fit's levels, so only the fit refuses it.
-        x <- act_eval(tm$f, data, env)
-        if (is.null(st) && is.character(x))
-          abort_data(sprintf(paste(
-            "t_fused(%s) needs a factor: its level order is the chain of adjacent levels",
-            "the lasso fuses, and a character vector has none; use",
-            "factor(x, levels = ...) with the levels in order"), act_term_label(tm$f)))
-        # A refit's fused term on its groups reads them through its map (#78).
-        f <- act_term_factor(tm, data, env, "a fused term", x)
-        if (!is.ordered(f)) f <- factor(f, levels = levels(f), ordered = TRUE)
-      }
-      levels <- if (is.null(st)) levels(f) else st$levels
-      if (!is.null(st) && any(!as.character(f) %in% c(levels, NA)))
-        abort_data(sprintf("newdata has a level unseen in the fit: %s", act_term_label(tm$f)))
-      # Every declared level stays in the structure; one with no kept rows
-      # is estimated as the level the rule joins it to, through the level
-      # map, so the C core never sees it (D25, #36).
-      if (is.null(st)) {
-        what <- sprintf("the %s term %s", tm$kind, act_term_label(tm$f))
-        ex <- act_level_weights(f, levels, keep, weights)
-        if (sum(ex$n > 0L) < 2L) abort_data(sprintf("%s has fewer than two levels with rows", what))
-        base <- act_base(levels, ex, tm$base, what, tm$kind)
-        join <- act_join_levels(tm$kind, levels, base, ex)
-      } else {
-        base <- st$base
-        join <- act_join(st)
-      }
-      est <- levels[unname(join) == levels]
-      struct[[i]] <- list(kind = tm$kind, levels = levels, base = base, join = join)
-      if (tm$kind == "fused") struct[[i]]$monotone <- tm$monotone
-      spec <- list(kind = tm$kind, name = act_term_label(tm$f), levels = est, base = base,
-                   codes = act_codes(unname(join[as.character(f[keep])]), est, base))
-      if (tm$kind == "fused") spec$monotone <- tm$monotone
-      specs[[length(specs) + 1L]] <- c(spec, list(penalty = tm$penalty, weight = tm$weight))
-    } else if (tm$kind == "spline") {
-      x <- act_eval(tm$x, data, env)
-      if (!is.numeric(x) || length(x) != n) abort_data("a spline term is one numeric column")
-      na <- act_numeric_na(tm, st, x, keep)
-      if (na == "level")
-        specs[[length(specs) + 1L]] <- act_indicator_spec(tm, x, keep)
-      xk <- x[keep]
-      observed <- !is.na(xk)
-      ord <- 4L
-      knots <- if (is.null(st)) {
-        if (!is.null(tm$knots)) {
-          # splineDesign() sorts the knots; sorted here, the boundary knots
-          # below are the basis's (#56).
-          if (!is.numeric(tm$knots) || any(!is.finite(tm$knots)))
-            abort_data(sprintf("the knots of %s must be finite numbers", act_term_label(tm$x)))
-          sort(as.double(tm$knots))
-        } else {
-          # The knots come from the observed values alone, never from the
-          # place a missing value is put (#68).
-          xo <- xk[observed]
-          if (!length(xo))
-            abort_data(sprintf("the spline term %s has no observed value to place knots",
-                               act_term_label(tm$x)))
-          n_int <- max(tm$df - ord, 0L)
-          interior <- if (n_int > 0L)
-            stats::quantile(xo, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
-                            type = 7) else numeric(0)
-          # Values tied on a few points (most of them 0, say) put several
-          # quantiles on one value, and a knot repeated there leaves the
-          # basis rank-deficient: a data problem, refused as one, not a
-          # Hessian that fails later as non-convergence (#113).
-          if (any(diff(c(range(xo)[1], interior, range(xo)[2])) <= 0))
-            abort_data(sprintf(paste(
-              "the quantile knots of %s repeat: its values are tied on too few points for",
-              "df = %d; give a smaller df, or knots = at distinct values"),
-              act_term_label(tm$x), tm$df))
-          c(rep(range(xo)[1], ord), interior, rep(range(xo)[2], ord))
-        }
-      } else st$knots
-      if (length(knots) != tm$df + ord)
-        abort_data("knots must give exactly df B-spline basis columns")
-      # The basis is zero outside the boundary knots, which with the first
-      # column dropped would price the left end (#56). The fit's own values
-      # must lie inside them; a later value outside is priced at the nearer
-      # boundary knot, the curve held constant beyond them (D31).
-      lo <- knots[ord]
-      hi <- knots[length(knots) - ord + 1L]
-      if (is.null(st) && any(xk[observed] < lo | xk[observed] > hi))
-        abort_data(sprintf("values of %s lie outside its boundary knots %s and %s",
-                           act_term_label(tm$x), format(lo), format(hi)))
-      # A missing value is placed at the lower boundary knot, whose basis row
-      # is zero once the first column is dropped: the indicator carries its
-      # whole effect, and an empty indicator prices it with the term at 0
-      # (D33, #68).
-      xk[!observed] <- lo
-      xk <- pmin(pmax(xk, lo), hi)
-      # B-splines sum to one, so with the intercept one column is redundant;
-      # the first is dropped (the span, and hence the fitted values, are
-      # unchanged) and the fit stays identified without a penalty. Dropping
-      # the first also makes monotone bounds on the kept coefficients a bound
-      # on every first difference of the full coefficient vector.
-      # The basis is built once the coefficients are counted against
-      # max_coef, below (#114).
-      struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
-                          monotone = tm$monotone, na = na)
-      specs[[length(specs) + 1L]] <- list(
-        kind = "spline", name = act_term_label(tm$x), block = NULL, xk = xk, knots = knots,
-        ord = ord, df = tm$df - 1L, monotone = tm$monotone, penalty = tm$penalty,
-        weight = tm$weight)
-    } else if (tm$kind == "inter") {
-      f <- act_factor(act_eval(tm$f, data, env), "an interaction term")
-      g <- act_factor(act_eval(tm$g, data, env), "an interaction term")
-      lf <- if (is.null(st)) levels(f) else st$levels_f
-      lg <- if (is.null(st)) levels(g) else st$levels_g
-      if (!is.null(st) && (any(!as.character(f) %in% c(lf, NA)) ||
-                           any(!as.character(g) %in% c(lg, NA))))
-        abort_data("newdata has a level unseen in the fit")
-      name <- paste(act_term_label(tm$f), act_term_label(tm$g), sep = ":")
-      what <- sprintf("the interaction %s", name)
-      bf <- if (is.null(st)) act_base(lf, act_level_weights(f, lf, keep, weights), NULL, what)
-            else st$base_f
-      bg <- if (is.null(st)) act_base(lg, act_level_weights(g, lg, keep, weights), NULL, what)
-            else st$base_g
-      # One code per cell with rows, numbered in the C core's cell order; a
-      # cell with no kept rows joins the base, so it is never a column (D25,
-      # #36). With every cell present the codes are the core's cell indices.
-      left <- act_codes(f[keep], lf, bf)
-      right <- act_codes(g[keep], lg, bg)
-      cell <- ifelse(left > 0L & right > 0L, (left - 1L) * (length(lg) - 1L) + right, 0L)
-      cells <- if (is.null(st)) {
-        which(tabulate(cell, nbins = (length(lf) - 1L) * (length(lg) - 1L)) > 0L)
-      } else act_inter_cells(st)
-      if (!length(cells))
-        abort_data(sprintf("%s has no cell with rows outside its base levels", what))
-      codes <- match(cell, cells)
-      codes[is.na(codes)] <- 0L
-      struct[[i]] <- list(kind = "inter", levels_f = lf, levels_g = lg,
-                          base_f = bf, base_g = bg, cells = cells)
-      specs[[length(specs) + 1L]] <- list(
-        kind = "inter", name = name,
-        levels_f = lf, levels_g = lg, base_f = bf, base_g = bg, cells = cells,
-        codes = as.integer(codes), penalty = tm$penalty, weight = tm$weight)
-    } else if (tm$kind == "fixed") {
-      # The relativities enter as an offset of their logs (§4.2, §5.1, #43);
-      # a missing value is the (missing) level and needs its own relativity.
-      f <- act_factor(act_eval(tm$f, data, env), "a fixed term")
-      rel <- tm$relativities
-      if (!is.numeric(rel) || is.null(names(rel)) || !all(levels(f) %in% names(rel)))
-        abort_data(sprintf("t_fixed() relativities must be named by every level of %s",
-                           act_term_label(tm$f)))
-      rel <- rel[levels(f)]
-      if (any(!is.finite(rel) | rel <= 0))
-        abort_data(sprintf("t_fixed() relativities of %s must be positive and finite",
-                           act_term_label(tm$f)))
-      fixed_offset <- fixed_offset + unname(log(rel)[as.integer(f)[keep]])
-    }
+    part <- switch(tm$kind,
+                   linear = act_encode_linear(tm, st, data, env, keep),
+                   nominal = , fused = act_encode_factor(tm, st, data, env, keep, weights),
+                   spline = act_encode_spline(tm, st, data, env, keep),
+                   inter = act_encode_inter(tm, st, data, env, keep, weights),
+                   fixed = act_encode_fixed(tm, data, env, keep))
+    # A fixed term has no structure and keeps its slot NULL.
+    if (!is.null(part$struct)) struct[[i]] <- part$struct
+    specs <- c(specs, part$specs)
+    if (!is.null(part$fixed)) fixed_offset <- fixed_offset + part$fixed
   }
 
   spec_term <- c(spec_term, rep(length(terms), length(specs) - length(spec_term)))
-  widths <- integer(0); strides <- integer(0); offsets <- integer(0)
-  k <- 0L
-  for (s in specs) {
-    w <- switch(s$kind, linear = 1L, nominal = length(s$levels) - 1L,
-                fused = length(s$levels) - 1L, spline = s$df,
-                inter = length(s$cells))
-    # An interaction is coded by cell, so the core reads it as a factor.
-    st <- switch(s$kind, linear = -1L, nominal = 0L, fused = 0L, spline = -2L,
-                 inter = 0L)
-    offsets <- c(offsets, k); widths <- c(widths, as.integer(w))
-    strides <- c(strides, as.integer(st))
-    k <- k + w
-  }
-  # A model too large for max_coef is refused before its spline bases, n
-  # rows by df columns each, are built (§4.5, #114).
-  if (k > max_coef) {
-    # The terms by their coefficient count, largest first, ties in formula
-    # order; the condition carries them all, the message the three largest.
-    per <- vapply(seq_along(terms), function(i) sum(widths[spec_term == i]), integer(1))
-    names(per) <- vapply(terms, act_term_call_label, character(1))
-    per <- per[per > 0L]
-    per <- per[order(-per, seq_along(per))]
-    top <- utils::head(per, 3L)
-    each <- sprintf("%s (%d)", names(top), top)
-    each[1L] <- sprintf("%s (%d coefficients)", names(top)[1L], top[[1L]])
-    listed <- if (length(each) > 1L)
-      paste(paste(each[-length(each)], collapse = ", "), "and", each[length(each)]) else each
-    abort_size(sprintf("%d coefficients exceed max_coef = %d; the largest %s %s", k, max_coef,
-                       if (length(top) > 1L) "terms are" else "term is", listed),
-               coefficients = k, max_coef = max_coef, terms = per)
-  }
-  for (j in seq_along(specs)) {
-    s <- specs[[j]]
-    if (s$kind != "spline") next
-    # splineDesign() refuses no values; zero rows are a basis with none (#84).
-    s$block <- if (length(s$xk)) splines::splineDesign(s$knots, s$xk, s$ord)[, -1L, drop = FALSE]
-               else matrix(0, 0L, s$df)
-    s$xk <- NULL; s$knots <- NULL; s$ord <- NULL
-    specs[[j]] <- s
-  }
-  list(specs = specs, structure = struct, widths = widths, strides = strides,
-       offsets = offsets, k = k, dropped = dropped, keep = keep,
-       fixed_offset = fixed_offset)
+  layout <- act_layout(specs)
+  act_check_max_coef(terms, layout, spec_term, max_coef)
+  list(specs = act_spline_blocks(specs), structure = struct, widths = layout$widths,
+       strides = layout$strides, offsets = layout$offsets, k = layout$k, dropped = dropped,
+       keep = keep, fixed_offset = fixed_offset)
 }
 
 # The per-term columns the C core reads: a linear term's values, a spline's
