@@ -242,16 +242,30 @@ test_that("tied predicted rates stay in one lift group, whatever the row order (
 test_that("the double lift is linear in the rows: one group per row stays fast (#110)", {
   skip_on_cran()
   withr::local_seed(110)
-  n <- 6000L
-  d <- data.frame(a = factor(sample(letters[1:5], n, TRUE)), x = rnorm(n),
-                  exposure = runif(n, 0.2, 1))
-  d$y <- rpois(n, 0.3 * d$exposure * exp(0.2 * as.integer(d$a) + 0.3 * d$x))
-  fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
-                 offset = log(exposure), data = d)
-  # A cell loop over g groups and the levels costs O(g x levels x n): 4 s
-  # here before #110; one tabulation is milliseconds.
-  t <- system.time(L <- act_lift(fit, d, g = n))[["elapsed"]]
-  expect_lt(t, 1)
+  make <- function(n) {
+    d <- data.frame(a = factor(sample(letters[1:5], n, TRUE)), x = rnorm(n),
+                    exposure = runif(n, 0.2, 1))
+    d$y <- rpois(n, 0.3 * d$exposure * exp(0.2 * as.integer(d$a) + 0.3 * d$x))
+    d
+  }
+  # The cost at g = n grows with the rows as a ratio of times, not against
+  # a wall clock, so a slow machine or valgrind's 20 to 50 times changes
+  # nothing (#133). A cell loop over g groups and the levels costs
+  # O(g x levels x n), 16 times as much at 4n; one tabulation, sorting
+  # included, about 4 times, less with the fixed costs. Each time is the
+  # least of three runs.
+  timed <- function(d) {
+    fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
+                   offset = log(exposure), data = d)
+    t <- min(vapply(1:3, function(i)
+      system.time(act_lift(fit, d, g = nrow(d)))[["elapsed"]], 0))
+    list(t = max(t, 1e-3), fit = fit, L = act_lift(fit, d, g = nrow(d)))
+  }
+  small <- timed(make(1500L))
+  d <- make(6000L)
+  big <- timed(d)
+  expect_lt(big$t / small$t, 8)
+  n <- nrow(d); fit <- big$fit; L <- big$L
   # Oracle: each cell's rate written out from the groups.
   rate <- predict(fit, d, type = "response")
   grp <- direct_lift_groups(rate, n)
