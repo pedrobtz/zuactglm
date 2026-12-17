@@ -121,7 +121,7 @@ act_relativities_of <- function(fit, i, rf) {
     # and so is an empty level.
     pen <- !identical(tm$penalty, "none")
     nz <- vapply(st$levels, function(lv) lv == st$base || (!lv %in% own_empty && (!pen ||
-                   abs(fit$coefficients[[paste0(var, " ", lv)]]) > 1e-8)), TRUE)
+                   abs(fit$coefficients[[paste0(var, " ", lv)]]) > act_zero_tol)), TRUE)
     if (!any(nz[st$levels != st$base])) nz[] <- FALSE # whole term dropped
     rf_lab <- ifelse(nz, st$levels, st$base)[at]
     grp <- match(rf_lab, unique(rf_lab))
@@ -383,7 +383,7 @@ act_compare <- function(old, new, data, exposure = NULL) {
     b_old <- r1$level[r1$base]
     rebase <- if (b_old %in% r2$level) r2$relativity[r2$level == b_old] else 1
     nw <- (r2$relativity / rebase)[match(lv, r2$level)]
-    status <- ifelse(abs(nw - o) <= 1e-8 * pmax(1, abs(o)), "unchanged", "moved")
+    status <- ifelse(abs(nw - o) <= act_zero_tol * pmax(1, abs(o)), "unchanged", "moved")
     rows[[v]] <- data.frame(variable = v, level = lv, old = o, new = nw,
                             ratio = nw / o, status = status,
                             stringsAsFactors = FALSE)
@@ -638,11 +638,11 @@ act_tariff <- function(fit, path) {
     if (tm$kind %in% c("nominal", "fused")) next
     st <- fit$structure[[i]]
     nms <- act_term_names(tm, st)
-    if (tm$kind != "fixed" && length(nms) && all(abs(fit$coefficients[nms]) <= 1e-8)) next
+    if (tm$kind != "fixed" && length(nms) && all(abs(fit$coefficients[nms]) <= act_zero_tol)) next
     # A numeric term whose own coefficients are zero still prices its
     # missing values through its indicator, which has no table (#58).
     what <- if (tm$kind %in% c("linear", "spline") && identical(st$na, "level") &&
-                all(abs(fit$coefficients[nms[-1L]]) <= 1e-8))
+                all(abs(fit$coefficients[nms[-1L]]) <= act_zero_tol))
       sprintf("the missing-value indicator of %s", act_term_var(fit, i))
     else sprintf("the %s term %s", tm$kind, act_term_var(fit, i))
     abort_data(sprintf("a tariff has level tables only; %s has none", what))

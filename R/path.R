@@ -268,10 +268,10 @@ act_refit <- function(fit, data = NULL) {
       terms2[[i]] <- act_refit_term(tm, st, if (tm$monotone == "none") "nominal" else "fused",
                                     stats::setNames(lab, g$level), lab[g$level == st$base],
                                     unique(lab))
-    } else if (length(nms) && all(abs(coef[nms]) <= 1e-8)) {
+    } else if (length(nms) && all(abs(coef[nms]) <= act_zero_tol)) {
       terms2[i] <- list(NULL) # lasso dropped the whole term; the slot stays (#38)
     } else if (tm$kind %in% c("linear", "spline") && identical(st$na, "level") &&
-               all(abs(coef[nms[-1L]]) <= 1e-8)) {
+               all(abs(coef[nms[-1L]]) <= act_zero_tol)) {
       # The term's own coefficients are zero and its missing-value indicator
       # is not: the selected structure keeps the indicator alone (#58).
       terms2[[i]] <- structure(list(kind = "linear", x = tm$x, penalty = "none", weight = 1,
@@ -281,7 +281,7 @@ act_refit <- function(fit, data = NULL) {
       # A level the lasso set to zero is merged with the base (#25), through
       # the term's level map (#30), as is an empty level (#36).
       est <- act_est_levels(st)
-      zero <- setdiff(est, st$base)[abs(coef[nms]) <= 1e-8]
+      zero <- setdiff(est, st$base)[abs(coef[nms]) <= act_zero_tol]
       if (length(zero)) {
         join <- act_join(st)
         lab <- stats::setNames(ifelse(st$levels %in% zero, st$base, unname(join)), st$levels)
@@ -316,8 +316,8 @@ act_refit <- function(fit, data = NULL) {
   # so the covariance is the free coordinates', with those held fixed.
   M <- fit2$map
   coord <- if (is.null(M)) fit2$coefficients else solve(M, fit2$coefficients)
-  at_bound <- (is.finite(fit2$lower) & abs(coord - fit2$lower) <= 1e-8) |
-    (is.finite(fit2$upper) & abs(coord - fit2$upper) <= 1e-8)
+  at_bound <- (is.finite(fit2$lower) & abs(coord - fit2$lower) <= act_zero_tol) |
+    (is.finite(fit2$upper) & abs(coord - fit2$upper) <= act_zero_tol)
   free <- !at_bound
   # Pearson's dispersion over n - k degrees of freedom, k the free
   # coordinates, for every family but poisson and binomial, as summary.glm()

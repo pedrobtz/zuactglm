@@ -54,3 +54,7 @@ src/Makevars
 # testthat failure snapshots of a local run
 tests/testthat/_problems/
 tests/testthat/testthat-problems.rds
+
+# The C driver's builds
+/ctest/zag_ctest*
+/ctest/*.dSYM/

@@ -174,8 +174,8 @@ test_that("a streamed fit with empty levels is bit-identical to in-memory (#36)"
   expect_identical(coef(f_str), coef(f_mem))
   expect_identical(f_str$empty_levels, f_mem$empty_levels)
   expect_identical(act_refit(f_str)$coefficients, act_refit(f_mem)$coefficients)
-  dir_mem <- tempfile("tariff_mem")
-  dir_str <- tempfile("tariff_str")
+  dir_mem <- file.path(withr::local_tempdir(), "tariff_mem")
+  dir_str <- file.path(withr::local_tempdir(), "tariff_str")
   act_tariff(f_mem, dir_mem)
   act_tariff(f_str, dir_str)
   for (fl in list.files(dir_mem)) {
@@ -213,7 +213,7 @@ test_that("act_tariff() prices an empty level as the group it joined and records
   d$h <- factor(sample(c("u", "v", "w"), nrow(d), TRUE), levels = c("u", "v", "w", "x"))
   fit <- act_fit(y ~ t_fused(f) + t_nominal(h), family = poisson(), offset = log(exposure),
                  data = d, lambda = 2)
-  dir <- tempfile("tariff")
+  dir <- file.path(withr::local_tempdir(), "tariff")
   out <- act_tariff(fit, dir)
   tf <- utils::read.csv(file.path(dir, "tariff_1_f.csv"))
   th <- utils::read.csv(file.path(dir, "tariff_2_h.csv"))

@@ -557,7 +557,14 @@ Oracles, not coverage:
   test makes, except one read from a batch source, which D7 makes the
   in-memory fit, as reading the source again would change what the test
   counts. Reason: a check of the stored quadratic passed a penalty or a
-  bound the solver used wrongly but consistently (#88).
+  bound the solver used wrongly but consistently (#88). (2026-12-17, #129:)
+  beside it, the solver's own residual of the stored inner system, at the
+  fit's coefficients, is at most 1e-8 per coordinate once multiplied by
+  s_j = min(1, √(H_11 / H_jj)), the scale the inner step test uses (D26):
+  a residual is in gradient units, which a column's scale multiplies, so
+  an absolute 1e-8 failed a correct lasso fit with covariates on a scale
+  of 1e4, and a column no wider than the intercept's curvature is still
+  held to the absolute 1e-8.
 - **No penalty.** With every penalty off, coefficients match
   `stats::glm()` to 1e-8 relative on Poisson, gamma and binomial, and
   `glm()` with a Tweedie family from `statmod` on Tweedie (in the CI

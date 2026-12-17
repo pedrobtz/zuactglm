@@ -860,6 +860,13 @@ act_fused_group_labels <- function(g) {
   lab
 }
 
+# A coefficient, step or first difference within this of zero is zero: the
+# lasso has dropped it, merged two levels or a bound holds it. One value for
+# the group tables, the refit's selected structure, the relativity tables
+# and the tariff, so that they agree on every term; act_compare() calls two
+# relativities equal within it, relative above 1 (#119).
+act_zero_tol <- 1e-8
+
 # The group table of one term of a fit, NULL for a term without one, taken
 # by the term's position rather than its name (#76).
 act_term_groups <- function(tm, st, coef) {
@@ -872,7 +879,7 @@ act_term_groups <- function(tm, st, coef) {
     est <- unname(act_join(st)[st$levels])
     beta_lev <- vapply(est, function(lv)
       if (lv == st$base) 0 else coef[[paste0(label, " ", lv)]], numeric(1))
-    tol <- 1e-8
+    tol <- act_zero_tol
     # (missing) is off the chain (D28, #41): the runs are the bands', and
     # (missing) is in the base's group when γ is zero, else its own.
     miss <- st$levels == "(missing)"
@@ -899,7 +906,7 @@ act_term_groups <- function(tm, st, coef) {
     label <- act_term_label(tm$x)
     b <- coef[paste0(label, "[", seq_len(st$df), "]")]
     d1 <- diff(c(0, b))
-    tol <- 1e-8
+    tol <- act_zero_tol
     tied <- abs(d1) <= tol
     data.frame(term = label, index = seq_along(b), coefficient = unname(b),
                first_diff = unname(d1),

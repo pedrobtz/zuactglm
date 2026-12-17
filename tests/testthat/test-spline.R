@@ -182,7 +182,9 @@ test_that("a fit refuses values outside its own boundary knots (#56)", {
   d$y <- stats::rpois(n, exp(-1 + 0.15 * d$x))
   knots <- c(rep(1, 4), 5, rep(9, 4)) # boundary knots 1 and 9, inside the data
   expect_error(act_fit(y ~ t_spline(x, df = 5, knots = knots), family = poisson(), data = d),
-               class = "zuactglm_error_data", regexp = "x")
+               class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_spline(x, df = 5, knots = knots), family = poisson(), data = d),
+                  error = TRUE)
   # Rows outside the knots that the fit drops are not refused, and the fit
   # equals glm() on its kept rows and the same basis.
   d$w <- as.numeric(d$x >= 1 & d$x <= 9)

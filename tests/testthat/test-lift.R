@@ -113,6 +113,12 @@ test_that("the Gini reads the observed losses, not only the predictions", {
   shuffled$y <- sample(d$y)
   expect_false(isTRUE(all.equal(act_gini(fit, d), act_gini(fit, shuffled))))
   expect_gt(act_gini(fit, d), act_gini(fit, shuffled))
+  # Each against the Lorenz curve written out from the same rates and the
+  # losses each data set holds (#64).
+  rate <- predict(fit, d, type = "response")
+  expect_equal(act_gini(fit, d), direct_lorenz_gini(rate, d$y, d$exposure), tolerance = 1e-12)
+  expect_equal(act_gini(fit, shuffled), direct_lorenz_gini(rate, shuffled$y, d$exposure),
+               tolerance = 1e-12)
 })
 
 test_that("lift and Gini arguments are validated", {
@@ -180,21 +186,28 @@ test_that("an offset or weights of the wrong length is refused, never recycled (
   fit <- act_fit(pricing_form, family = poisson(), offset = log(expo), data = d,
                  lambda = 0.05)
   holdout <- d[101:250, ]
-  expect_error(act_lift(fit, holdout, g = 5L), "offset", class = "zuactglm_error_data")
-  expect_error(act_gini(fit, holdout), "offset", class = "zuactglm_error_data")
-  expect_error(act_compare(fit, fit, holdout), "offset", class = "zuactglm_error_data")
-  expect_error(act_refit(fit, data = holdout), "offset", class = "zuactglm_error_data")
+  expect_error(act_lift(fit, holdout, g = 5L), class = "zuactglm_error_data")
+  expect_snapshot(act_lift(fit, holdout, g = 5L), error = TRUE)
+  expect_error(act_gini(fit, holdout), class = "zuactglm_error_data")
+  expect_snapshot(act_gini(fit, holdout), error = TRUE)
+  expect_error(act_compare(fit, fit, holdout), class = "zuactglm_error_data")
+  expect_snapshot(act_compare(fit, fit, holdout), error = TRUE)
+  expect_error(act_refit(fit, data = holdout), class = "zuactglm_error_data")
+  expect_snapshot(act_refit(fit, data = holdout), error = TRUE)
   # The weights of the wrong length, the offset in the data.
   fit_w <- act_fit(pricing_form, family = poisson(), offset = log(exposure), weights = w,
                    data = d, lambda = 0.05)
-  expect_error(act_refit(fit_w, data = holdout), "weights", class = "zuactglm_error_data")
+  expect_error(act_refit(fit_w, data = holdout), class = "zuactglm_error_data")
+  expect_snapshot(act_refit(fit_w, data = holdout), error = TRUE)
   # A non-numeric offset is refused as act_fit() refuses it.
   d$off_chr <- as.character(log(d$exposure))
   fit_c <- act_fit(pricing_form, family = poisson(), offset = log(exposure), data = d,
                    lambda = 0.05)
   fit_c$call$offset <- quote(off_chr)
-  expect_error(act_gini(fit_c, d), "offset", class = "zuactglm_error_data")
-  expect_error(act_refit(fit_c, data = d), "offset", class = "zuactglm_error_data")
+  expect_error(act_gini(fit_c, d), class = "zuactglm_error_data")
+  expect_snapshot(act_gini(fit_c, d), error = TRUE)
+  expect_error(act_refit(fit_c, data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_refit(fit_c, data = d), error = TRUE)
   # The right length still scores: the offset evaluated in the holdout.
   expect_type(act_gini(fit_w, holdout), "double")
   expect_s3_class(act_refit(fit_w, data = d), "act_refit")
@@ -242,16 +255,41 @@ test_that("tied predicted rates stay in one lift group, whatever the row order (
 test_that("the double lift is linear in the rows: one group per row stays fast (#110)", {
   skip_on_cran()
   withr::local_seed(110)
-  n <- 6000L
-  d <- data.frame(a = factor(sample(letters[1:5], n, TRUE)), x = rnorm(n),
-                  exposure = runif(n, 0.2, 1))
-  d$y <- rpois(n, 0.3 * d$exposure * exp(0.2 * as.integer(d$a) + 0.3 * d$x))
-  fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
-                 offset = log(exposure), data = d)
-  # A cell loop over g groups and the levels costs O(g x levels x n): 4 s
-  # here before #110; one tabulation is milliseconds.
-  t <- system.time(L <- act_lift(fit, d, g = n))[["elapsed"]]
-  expect_lt(t, 1)
+  make <- function(n) {
+    d <- data.frame(a = factor(sample(letters[1:5], n, TRUE)), x = rnorm(n),
+                    exposure = runif(n, 0.2, 1))
+    d$y <- rpois(n, 0.3 * d$exposure * exp(0.2 * as.integer(d$a) + 0.3 * d$x))
+    d
+  }
+  # The cost at g = n grows with the rows as a ratio of times, not against
+  # a wall clock, so a slow machine or valgrind's 20 to 50 times changes
+  # nothing (#133). A cell loop over g groups and the levels costs
+  # O(g x levels x n), 16 times as much at 4n; one tabulation, sorting
+  # included, about 4 times, less with the fixed costs. Each time is per
+  # call over as many calls as take a quarter of a second, so that a clock
+  # that ticks every 16 ms, as Windows' does, cannot round it to zero, the
+  # less of two such runs, after a first call that warms up.
+  timed <- function(d) {
+    fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
+                   offset = log(exposure), data = d)
+    L <- act_lift(fit, d, g = nrow(d))
+    per_call <- function() {
+      start <- proc.time()[["elapsed"]]
+      calls <- 0L
+      repeat {
+        act_lift(fit, d, g = nrow(d))
+        calls <- calls + 1L
+        t <- proc.time()[["elapsed"]] - start
+        if (t >= 0.25) return(t / calls)
+      }
+    }
+    list(t = min(per_call(), per_call()), fit = fit, L = L)
+  }
+  small <- timed(make(1500L))
+  d <- make(6000L)
+  big <- timed(d)
+  expect_lt(big$t / small$t, 8)
+  n <- nrow(d); fit <- big$fit; L <- big$L
   # Oracle: each cell's rate written out from the groups.
   rate <- predict(fit, d, type = "response")
   grp <- direct_lift_groups(rate, n)

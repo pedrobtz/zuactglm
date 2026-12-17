@@ -13,7 +13,8 @@ int zag_ctest_cd(void); /* test_cd.c */
 
 /* fail_at fails that call without allocating; failed records that malloc
  * itself returned NULL, as the alloc-failure sweep makes it do. */
-struct counter { size_t calls, bytes, fail_at, count; double *allocation; int failed; };
+struct counter { size_t calls, bytes, fail_at, count; double *allocation; int failed;
+                 const zag_accumulator *state; };
 
 /* The workspace arrives filled with a NaN, so a cell the core reads before
  * zeroing or writing it shows in the result, and GUARD more cells of it
@@ -38,10 +39,39 @@ static double *counted_alloc(size_t count, void *context)
     return c->allocation;
 }
 
+/* The canary in the ZAG_GUARD cells after each workspace region, which a
+ * build with ZAG_GUARD > 0 checks: the total, each block buffer and the
+ * partial block, each the packed triangle and the right-hand side, then
+ * each thread's row scratch and trash, placed from the header's layout
+ * (#119). */
+static const uint64_t CANARY = 0x7ff4ca4a1e5ca4a1u;
+
+static size_t scratch_cells(size_t k);
+
+static void each_guard(const zag_accumulator *st, int write, int *intact)
+{
+    size_t cells = st->packed + st->k, span = cells + ZAG_GUARD;
+    size_t scratch = scratch_cells(st->k), sspan = scratch + ZAG_GUARD;
+    size_t nt = st->nthreads, at;
+    for (size_t r = 0; r < nt + 2 + nt; ++r) {
+        at = r < nt + 2 ? r * span + cells : (nt + 2) * span + (r - nt - 2) * sspan + scratch;
+        for (size_t i = 0; i < ZAG_GUARD; ++i) {
+            if (write) memcpy(st->workspace + at + i, &CANARY, sizeof CANARY);
+            else if (memcmp(st->workspace + at + i, &CANARY, sizeof CANARY) != 0) *intact = 0;
+        }
+    }
+}
+
 static int release(struct counter *c)
 {
     for (size_t i = 0; i < GUARD; ++i)
         CHECK(memcmp(c->allocation + c->count + i, &POISON, sizeof POISON) == 0);
+    if (c->state && c->state->workspace == c->allocation) {
+        int intact = 1;
+        each_guard(c->state, 0, &intact);
+        CHECK(intact);
+    }
+    c->state = NULL;
     free(c->allocation);
     c->allocation = NULL;
     return 0;
@@ -57,7 +87,9 @@ static int release(struct counter *c)
         CHECK(init_ == ZAG_MEMORY && (state).workspace == NULL); \
         fputs("ZAG_MEMORY\n", stderr); \
         return 2; } \
-    CHECK(init_ == ZAG_OK); } while (0)
+    CHECK(init_ == ZAG_OK); \
+    each_guard(&(state), 1, NULL); \
+    (counter).state = &(state); } while (0)
 
 /* zag_init's workspace in doubles, from the layout zag_accumulate.h and
  * design §4.5 give it: the running total, one block buffer per thread and
@@ -71,7 +103,8 @@ static size_t scratch_cells(size_t k)
 
 static size_t workspace_cells(size_t k, size_t threads)
 {
-    return (threads + 2) * (k * (k + 1) / 2 + k) + threads * scratch_cells(k);
+    return (threads + 2) * (k * (k + 1) / 2 + k + ZAG_GUARD) +
+           threads * (scratch_cells(k) + ZAG_GUARD);
 }
 
 /* The size zag_init asks for, without allocating it: the allocator records
@@ -247,8 +280,11 @@ static int block_equations(void)
 /* The same equations at any thread count and batch cut (D7): blocks follow
  * the global row index and their sums are added in block order. A linear
  * term, a factor, a block and another linear term make 3 listed terms and 3
- * block columns per row, so a block is taken in runs of 546 rows. */
-enum { tn = 3 * ZAG_BLOCK_ROWS + 300, tk = 7 };
+ * block columns per row, so a block is taken in runs of 546 rows. Nine
+ * whole blocks give each of 2 to 8 threads one at once in an OpenMP build,
+ * where scratch two threads share shows as a difference from one thread
+ * (#119). */
+enum { tn = 9 * ZAG_BLOCK_ROWS + 300, tk = 7 };
 static double tx[tn], tu[tn], tb[3 * tn], tw[tn], tz[tn];
 static int tf[tn];
 
@@ -276,7 +312,7 @@ static int threads_and_batches(void)
     }
     const size_t cuts[][4] = {{0, tn, tn, tn}, {0, 1000, 2048, tn}, {0, 1023, 1024, tn},
                               {0, 1, 3 * ZAG_BLOCK_ROWS, tn}};
-    const unsigned threads[] = {1, 2, 3, 5};
+    const unsigned threads[] = {1, 2, 3, 4, 5, 6, 7, 8};
     double h0[tk * tk], r0[tk];
     for (size_t c = 0; c < sizeof cuts / sizeof cuts[0]; ++c) {
         for (size_t t = 0; t < sizeof threads / sizeof threads[0]; ++t) {
@@ -607,6 +643,9 @@ int main(int argc, char **argv)
         free(floor_block);
     }
     if (argc == 2 && strcmp(argv[1], "--baseline") == 0) return 0;
+    /* The OpenMP build says so, so that a build without it fails rather
+     * than running the threads one after another. */
+    if (argc == 2 && strcmp(argv[1], "--openmp") == 0) CHECK(zag_openmp_available());
     size_t small_calls, large_calls, small_bytes, large_bytes;
     CHECK(workspace() == 0);
     CHECK(equations() == 0);

@@ -87,3 +87,36 @@ test_that("the oracle rebuilds the gradient from the data, not from the fit's st
     bad$coefficients[[paste0("o ", lv[length(lv) - 1L])]] - 1e-6
   expect_identical(kkt_check(bad)$rel, Inf)
 })
+
+test_that("the stored residual is measured against the column's scale (#129)", {
+  withr::local_seed(1)
+  n <- 2000L
+  z <- stats::rnorm(n)
+  d <- data.frame(x1 = 1e4 * (z + 0.05 * stats::rnorm(n)),
+                  x2 = 1e4 * (z + 0.05 * stats::rnorm(n)), expo = stats::runif(n, 0.2, 1))
+  d$y <- stats::rpois(n, d$expo * exp(-2 + 0.3e-4 * d$x1 + 0.2e-4 * d$x2))
+  fit <- act_fit_unchecked(y ~ t_linear(x1, penalty = "lasso") + t_linear(x2, penalty = "lasso"),
+                           poisson(), offset = log(expo), data = d, lambda = 0.02)
+  # At the optimum the solver's residual is large in gradient units, which
+  # the covariates' scale of 1e4 multiplies, and small measured against it.
+  st <- kkt_stored(fit)
+  expect_gt(fit$kkt, 1e-8)
+  expect_gt(st$abs, 1e-8)
+  expect_lte(st$rel, 1e-8)
+  expect_lt(st$s_min, 1e-3)
+  expect_kkt(fit)
+  # A coefficient moved by 1e-6 of itself fails the measure.
+  moved <- fit
+  moved$coefficients[["x1"]] <- moved$coefficients[["x1"]] * (1 + 1e-6)
+  expect_gt(kkt_stored(moved)$rel, 1e-6)
+  # Unscaled, where no column's curvature is far above the intercept's, the
+  # measure is near the absolute residual, which meets 1e-8 itself.
+  d1 <- transform(d, x1 = x1 / 1e4, x2 = x2 / 1e4)
+  fit1 <- act_fit_unchecked(y ~ t_linear(x1, penalty = "lasso") +
+                              t_linear(x2, penalty = "lasso"),
+                            poisson(), offset = log(expo), data = d1, lambda = 0.02)
+  st1 <- kkt_stored(fit1)
+  expect_gt(st1$s_min, 0.5)
+  expect_lte(st1$rel, st1$abs)
+  expect_lte(st1$abs, 1e-8)
+})

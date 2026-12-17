@@ -27,12 +27,20 @@ jobs:
     with:
       asan: true
       profile: auto
+      # NOT_CRAN, so the forked-child thread test runs under ASan too, and
+      # the suite shuffled, the seed printed by tests/testthat.R (#117).
+      env: |
+        NOT_CRAN=true
+        ZUACTGLM_TEST_SHUFFLE=true
 
   valgrind:
     uses: pedrobtz/r-actions/.github/workflows/valgrind.yml@v1
     with:
       profile: auto
       suppressions: tools/valgrind.supp
+      # The suite took 58 minutes under valgrind on main on 2026-12-17 and
+      # 56 with #134's tests, beside 4 of setup, over the default 60.
+      timeout-minutes: 90
 
   lto:
     uses: pedrobtz/r-actions/.github/workflows/lto.yml@v1

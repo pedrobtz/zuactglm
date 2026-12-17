@@ -23,10 +23,12 @@ test_that("zag_accumulate refuses malformed thread counts, budgets and layouts",
     expect_error(acc(l[[1]], l[[2]]), class = "zuactglm_error_data")
   # The native column cap, 10^6, is checked before any workspace is sized:
   # at the cap the budget refuses the workspace, one above it the layout.
-  expect_error(acc(1000000L, 0L, budget = 80), "budget", class = "zuactglm_error_size")
-  expect_error(acc(1000001L, 0L, budget = 80), "too many columns",
-               class = "zuactglm_error_size")
-  expect_error(acc(999999L, 0L, budget = 80), "budget", class = "zuactglm_error_size")
+  expect_error(acc(1000000L, 0L, budget = 80), class = "zuactglm_error_size")
+  expect_snapshot(acc(1000000L, 0L, budget = 80), error = TRUE)
+  expect_error(acc(1000001L, 0L, budget = 80), class = "zuactglm_error_size")
+  expect_snapshot(acc(1000001L, 0L, budget = 80), error = TRUE)
+  expect_error(acc(999999L, 0L, budget = 80), class = "zuactglm_error_size")
+  expect_snapshot(acc(999999L, 0L, budget = 80), error = TRUE)
   expect_error(acc(batches = 1), class = "zuactglm_error_data")
 })
 

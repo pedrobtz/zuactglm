@@ -29,3 +29,7 @@ jobs:
       badge-path: badges/coverage.svg
       native: true
       native-run: Rscript tools/ci-run-tests.R
+      # covr's figure, R and C together: 98.5 % on 2026-12-17, so a change
+      # that drops it by more than a point and a half fails (#116). The
+      # native job's gcov table has no floor input yet.
+      fail-under: 97

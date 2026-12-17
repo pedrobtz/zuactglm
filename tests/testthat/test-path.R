@@ -42,6 +42,18 @@ test_that("act_path returns the stored path", {
   expect_length(pth$lambda, 7L)
   expect_equal(ncol(pth$coefficients), 7L)
   expect_equal(nrow(pth$coefficients), length(p$coefficients))
+  # The fit's own path, unchanged, and each column the single-λ fit at its λ
+  # (#64).
+  expect_identical(pth$lambda, p$path$lambda)
+  expect_identical(pth$coefficients, p$path$coefficients)
+  expect_identical(pth$deviance, p$path$deviance)
+  for (i in c(1L, 4L, 7L)) {
+    one <- act_fit(y ~ t_linear(x1, penalty = "lasso") + t_linear(x2),
+                   family = poisson(), offset = log(exposure), data = d, lambda = pth$lambda[i])
+    expect_equal(unname(pth$coefficients[, i]), unname(coef(one)), tolerance = 1e-8,
+                 label = sprintf("path column %d", i))
+    expect_equal(pth$deviance[i], one$deviance, tolerance = 1e-12)
+  }
   expect_error(act_path(act_fit(y ~ t_linear(x2), family = poisson(),
                                offset = log(exposure), data = d)),
                class = "zuactglm_error_data")
@@ -231,8 +243,8 @@ test_that("a Tweedie profile with no finite log-likelihood is refused as such (#
   # Two rows and two coefficients: every grid fit is exact, so Pearson's
   # dispersion is 0 / 0 at every power.
   d <- data.frame(x = c(0, 1), y = c(1, 2))
-  expect_error(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d),
-               class = "zuactglm_error_data", regexp = "profile log-likelihood")
+  expect_error(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(x), act_tweedie(NULL), data = d), error = TRUE)
 })
 
 test_that("fit$deviance and act_path()$deviance are the model's deviance, the objective apart (#72)", {

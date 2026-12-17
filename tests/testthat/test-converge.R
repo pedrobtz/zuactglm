@@ -89,8 +89,9 @@ test_that("an unpenalised fit on aliased columns is zuactglm_error_converge", {
   g <- glm_tight(y ~ a + x + x2, family = poisson(), offset = log(exposure), data = d)
   expect_true(is.na(coef(g)[["x2"]]))
   expect_error(act_fit(y ~ t_nominal(a) + t_linear(x) + t_linear(x2), family = poisson(),
-                       offset = log(exposure), data = d),
-               "not positive definite", class = "zuactglm_error_converge")
+                       offset = log(exposure), data = d), class = "zuactglm_error_converge")
+  expect_snapshot(act_fit(y ~ t_nominal(a) + t_linear(x) + t_linear(x2), family = poisson(),
+                          offset = log(exposure), data = d), error = TRUE)
   # A ridge penalty makes the same system positive definite.
   fit <- act_fit(y ~ t_nominal(a) + t_linear(x, penalty = "ridge") +
                    t_linear(x2, penalty = "ridge"),
@@ -186,7 +187,9 @@ test_that("a column that is zero on every kept row of the fit is refused as data
   # Zero only on the rows the fit drops: the column has kept rows.
   d$z[1:20] <- 1
   expect_error(act_fit(y ~ t_linear(x) + t_linear(z), poisson(), data = d, weights = w),
-               class = "zuactglm_error_data", regexp = "zero on every kept row")
+               class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(x) + t_linear(z), poisson(), data = d, weights = w),
+                  error = TRUE)
   d$z[21] <- 1
   fit <- act_fit(y ~ t_linear(x) + t_linear(z), poisson(), data = d, weights = w)
   g <- glm_tight(y ~ x + z, poisson(), data = d, weights = w)
@@ -198,8 +201,9 @@ test_that("a column that is zero on every kept row of the fit is refused as data
   kn <- c(rep(-4, 4), -3.8, -3.6, 0, rep(4, 4))
   expect_true(all(d$x > -3.6 & d$x < 4))
   expect_error(act_fit(y ~ t_spline(x, df = 7, knots = kn, penalty = "none"), poisson(),
-                       data = d),
-               class = "zuactglm_error_data", regexp = "span with no values")
+                       data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_spline(x, df = 7, knots = kn, penalty = "none"), poisson(),
+                          data = d), error = TRUE)
 })
 
 test_that("a step to an invalid mean or a non-finite deviance is halved, as glm() halves it (#66)", {
@@ -232,7 +236,8 @@ test_that("a step to an invalid mean or a non-finite deviance is halved, as glm(
                    y = c(rep(0, 50L), rpois(50L, 0.5), rpois(50L, 3)))
   expect_error(suppressWarnings(glm(y ~ x, poisson(link = "identity"), data = d0)), "valid")
   expect_error(act_fit(y ~ t_linear(x), poisson(link = "identity"), data = d0),
-               class = "zuactglm_error_converge", regexp = "domain")
+               class = "zuactglm_error_converge")
+  expect_snapshot(act_fit(y ~ t_linear(x), poisson(link = "identity"), data = d0), error = TRUE)
 })
 
 test_that("rescaling correlated lasso covariates converges to the same fit (#103)", {
@@ -261,11 +266,8 @@ test_that("rescaling correlated lasso covariates converges to the same fit (#103
     }
     b
   }
-  # The stored KKT residual is absolute, in the solver's coordinates, so a
-  # coefficient of 1e6 cannot meet 1e-8 there (#129): the automatic check is
-  # off, and the oracle's own relative KKT check runs below with the stored
-  # bound lifted.
-  withr::local_options(zuactglm.test_kkt = FALSE)
+  # Each fit goes through the automatic KKT check, whose stored residual is
+  # measured relative to the column's scale (#129).
   for (s in c(1e-7, 1, 1e2, 1e4)) {
     d <- data.frame(y = y, x1 = x1 * s, x2 = x2 * s, expo = expo)
     fit <- act_fit(y ~ t_linear(x1, penalty = "lasso") + t_linear(x2, penalty = "lasso"),
@@ -277,6 +279,5 @@ test_that("rescaling correlated lasso covariates converges to the same fit (#103
     b_ref <- newton(X, log(expo), m, b)
     expect_lte(max(abs(b - b_ref) / abs(b_ref)), 1e-8,
                label = sprintf("max relative difference from Newton at s = %g", s))
-    expect_kkt(fit, tol_stored = Inf)
   }
 })

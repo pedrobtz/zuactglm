@@ -6,42 +6,48 @@ test_that("a family that is not one, or with a link the engine lacks, is refused
   expect_error(act_fit(y ~ t_linear(x), family = "poisson", data = d),
                class = "zuactglm_error_data")
   expect_error(act_fit(y ~ t_linear(x), family = poisson(link = "sqrt"), data = d),
-               class = "zuactglm_error_data", regexp = "sqrt")
+               class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(x), family = poisson(link = "sqrt"), data = d), error = TRUE)
 })
 
 test_that("a term of the wrong type, or a base that is not a level, is refused (#89)", {
   d <- fit_fixture(100L, 89L)
   d$ch <- as.character(d$a)
-  expect_error(act_fit(y ~ t_nominal(x), data = d), class = "zuactglm_error_data",
-               regexp = "factor or character")
-  expect_error(act_fit(y ~ t_linear(ch), data = d), class = "zuactglm_error_data",
-               regexp = "numeric")
-  expect_error(act_fit(y ~ t_spline(ch), data = d), class = "zuactglm_error_data",
-               regexp = "numeric")
-  expect_error(act_fit(y ~ t_nominal(a, base = "z"), data = d), class = "zuactglm_error_data",
-               regexp = "base")
-  expect_error(act_fit(y ~ t_fused(a, base = "z"), data = d), class = "zuactglm_error_data",
-               regexp = "base")
+  expect_error(act_fit(y ~ t_nominal(x), data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_nominal(x), data = d), error = TRUE)
+  expect_error(act_fit(y ~ t_linear(ch), data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(ch), data = d), error = TRUE)
+  expect_error(act_fit(y ~ t_spline(ch), data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_spline(ch), data = d), error = TRUE)
+  expect_error(act_fit(y ~ t_nominal(a, base = "z"), data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_nominal(a, base = "z"), data = d), error = TRUE)
+  expect_error(act_fit(y ~ t_fused(a, base = "z"), data = d), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_fused(a, base = "z"), data = d), error = TRUE)
   # A penalised linear term with one value has no scale (§6.4).
   d$two <- 2
   expect_error(act_fit(y ~ t_nominal(a) + t_linear(two, penalty = "lasso"), data = d,
-                       lambda = 1),
-               class = "zuactglm_error_data", regexp = "constant")
+                       lambda = 1), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_nominal(a) + t_linear(two, penalty = "lasso"), data = d,
+                          lambda = 1), error = TRUE)
 })
 
 test_that("knots that do not give df basis columns are refused (#89)", {
   d <- fit_fixture(100L, 89L)
   expect_error(act_fit(y ~ t_spline(v, df = 5, knots = c(rep(0, 4), rep(1, 4))), data = d),
-               class = "zuactglm_error_data", regexp = "df")
+               class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_spline(v, df = 5, knots = c(rep(0, 4), rep(1, 4))), data = d),
+                  error = TRUE)
 })
 
 test_that("a start, or a group key, of the wrong length is refused (#89)", {
   d <- fit_fixture(100L, 89L)
   expect_error(act_fit(y ~ t_linear(x), data = d, start = c(0, 0, 0)),
-               class = "zuactglm_error_data", regexp = "start")
+               class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(x), data = d, start = c(0, 0, 0)), error = TRUE)
   expect_error(act_fit(y ~ t_linear(x, penalty = "lasso"), data = d, lambda = "cv",
-                       group = d$a[-1]),
-               class = "zuactglm_error_data", regexp = "group")
+                       group = d$a[-1]), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_linear(x, penalty = "lasso"), data = d, lambda = "cv",
+                          group = d$a[-1]), error = TRUE)
 })
 
 test_that("a column that is a factor in some batches only is refused (#89)", {
@@ -51,25 +57,31 @@ test_that("a column that is a factor in some batches only is refused (#89)", {
     b[[2]]$a <- as.character(b[[2]]$a)
     b
   }
-  expect_error(act_fit(y ~ t_nominal(a), data = src), class = "zuactglm_error_data",
-               regexp = "factor in some batches")
+  expect_error(act_fit(y ~ t_nominal(a), data = src), class = "zuactglm_error_data")
+  expect_snapshot(act_fit(y ~ t_nominal(a), data = src), error = TRUE)
 })
 
 test_that("functions given something other than a fit or a data frame refuse it (#89)", {
   d <- fit_fixture(100L, 89L)
   fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(), offset = log(exposure),
                  data = d)
-  for (f in list(act_groups, act_path, act_refit))
-    expect_error(f(list()), class = "zuactglm_error_data", regexp = "act_fit object")
-  expect_error(predict(fit, as.matrix(d[c("x", "exposure")])), class = "zuactglm_error_data",
-               regexp = "data frame")
-  expect_error(act_lift(fit, as.list(d)), class = "zuactglm_error_data", regexp = "data frame")
-  expect_error(act_compare(fit, fit, d[0, ]), class = "zuactglm_error_data",
-               regexp = "with rows")
+  expect_error(act_groups(list()), class = "zuactglm_error_data")
+  expect_snapshot(act_groups(list()), error = TRUE)
+  expect_error(act_path(list()), class = "zuactglm_error_data")
+  expect_snapshot(act_path(list()), error = TRUE)
+  expect_error(act_refit(list()), class = "zuactglm_error_data")
+  expect_snapshot(act_refit(list()), error = TRUE)
+  expect_error(predict(fit, as.matrix(d[c("x", "exposure")])), class = "zuactglm_error_data")
+  expect_snapshot(predict(fit, as.matrix(d[c("x", "exposure")])), error = TRUE)
+  expect_error(act_lift(fit, as.list(d)), class = "zuactglm_error_data")
+  expect_snapshot(act_lift(fit, as.list(d)), error = TRUE)
+  expect_error(act_compare(fit, fit, d[0, ]), class = "zuactglm_error_data")
+  expect_snapshot(act_compare(fit, fit, d[0, ]), error = TRUE)
   # A fit that carries no environment to find its data in needs data =.
   bare <- fit
   bare$call_env <- NULL
-  expect_error(act_refit(bare), class = "zuactglm_error_data", regexp = "data =")
+  expect_error(act_refit(bare), class = "zuactglm_error_data")
+  expect_snapshot(act_refit(bare), error = TRUE)
   expect_equal(act_refit(bare, data = d)$coefficients, act_refit(fit)$coefficients)
 })
 
@@ -79,11 +91,14 @@ test_that("act_relativities() refuses a term that is neither a name nor an index
   d$x <- stats::rnorm(nrow(d))
   fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
                  offset = log(exposure), data = d)
-  expect_error(act_relativities(fit, TRUE), class = "zuactglm_error_data", regexp = "index")
-  expect_error(act_relativities(fit, 1.5), class = "zuactglm_error_data", regexp = "index")
-  expect_error(act_relativities(fit, 3L), class = "zuactglm_error_data", regexp = "index")
-  expect_error(act_relativities(fit, 2L), class = "zuactglm_error_data",
-               regexp = "t_nominal\\(\\) or t_fused\\(\\)")
+  expect_error(act_relativities(fit, TRUE), class = "zuactglm_error_data")
+  expect_snapshot(act_relativities(fit, TRUE), error = TRUE)
+  expect_error(act_relativities(fit, 1.5), class = "zuactglm_error_data")
+  expect_snapshot(act_relativities(fit, 1.5), error = TRUE)
+  expect_error(act_relativities(fit, 3L), class = "zuactglm_error_data")
+  expect_snapshot(act_relativities(fit, 3L), error = TRUE)
+  expect_error(act_relativities(fit, 2L), class = "zuactglm_error_data")
+  expect_snapshot(act_relativities(fit, 2L), error = TRUE)
 })
 
 test_that("predict() refuses an interaction level the fit did not see (#89)", {
@@ -91,7 +106,8 @@ test_that("predict() refuses an interaction level the fit did not see (#89)", {
   fit <- act_fit(y ~ t_inter(a, b), family = poisson(), offset = log(exposure), data = d)
   nd <- d[1:3, ]
   nd$b <- factor(c("A", "B", "Z"))
-  expect_error(predict(fit, nd), class = "zuactglm_error_data", regexp = "unseen")
+  expect_error(predict(fit, nd), class = "zuactglm_error_data")
+  expect_snapshot(predict(fit, nd), error = TRUE)
 })
 
 test_that("act_tariff() refuses a path whose parent cannot be made (#89)", {
@@ -99,8 +115,9 @@ test_that("act_tariff() refuses a path whose parent cannot be made (#89)", {
   dir <- withr::local_tempdir()
   blocker <- file.path(dir, "a-file")
   writeLines("x", blocker)
-  expect_error(act_tariff(fit, file.path(blocker, "sub", "tariff")),
-               class = "zuactglm_error_data", regexp = "cannot create directory")
+  expect_error(act_tariff(fit, file.path(blocker, "sub", "tariff")), class = "zuactglm_error_data")
+  expect_snapshot(act_tariff(fit, file.path(blocker, "sub", "tariff")),
+                  error = TRUE, transform = scrub_tempdir)
   expect_identical(readLines(blocker), "x")
   # A parent that exists but cannot be written into (not as root, who can).
   skip_on_os("windows")
@@ -109,8 +126,9 @@ test_that("act_tariff() refuses a path whose parent cannot be made (#89)", {
   Sys.chmod(locked, "0555")
   withr::defer(Sys.chmod(locked, "0755"))
   skip_if(file.access(locked, 2L) == 0L, "the directory stays writable (running as root)")
-  expect_error(act_tariff(fit, file.path(locked, "tariff")), class = "zuactglm_error_data",
-               regexp = "cannot create a directory")
+  expect_error(act_tariff(fit, file.path(locked, "tariff")), class = "zuactglm_error_data")
+  expect_snapshot(act_tariff(fit, file.path(locked, "tariff")),
+                  error = TRUE, transform = scrub_tempdir)
   expect_identical(list.files(locked, all.files = TRUE, no.. = TRUE), character(0))
 })
 
