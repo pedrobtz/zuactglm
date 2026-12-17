@@ -427,19 +427,3 @@ void zag_finish(const zag_accumulator *state, double *dense, double *rhs)
         rhs[j] = total[state->packed + j] + block[state->packed + j];
     }
 }
-
-const double *zag_column(const zag_hessian *h, size_t j)
-{
-    return h->values + h->k * j;
-}
-
-double zag_diagonal(const zag_hessian *h, size_t j)
-{
-    return zag_column(h, j)[j];
-}
-
-void zag_update_gradient(const zag_hessian *h, size_t j, double step, double *g)
-{
-    const double *col = zag_column(h, j);
-    for (size_t i = 0; i < h->k; ++i) g[i] -= step * col[i];
-}

@@ -294,7 +294,11 @@ in its message, every term's count in the condition's `terms`, largest
 first; the message had named none). The Hessian
 sits behind an internal accessor (column, diagonal, gradient update), so
 the §14 random-effects release can replace the store without touching
-the solver.
+the solver (2026-12-17, #100: the accessor had served only the C tests,
+and `zag_cd()` indexed the dense matrix itself; the solver now takes a
+`zag_hessian` and reads it through `zag_column()`, `zag_diagonal()` and
+`zag_update_gradient()` alone, static inline in
+`src/core/zag_hessian.h`, with results unchanged to the bit).
 
 ## 5. Public R API (v0.1.0 shape)
 
@@ -665,6 +669,15 @@ Marked **(M)** when the maintainer decided it in the conversation and
   streamed target has K of a few hundred; and a derived budget would
   silently run small models on one thread. §4.5 gives the measured peak in
   place of the byte formula.
+  Amended 2026-12-17 (#100): the solver goes through the accessor. A
+  review found `zag_cd()` indexing the dense matrix directly, the accessor
+  used by the C tests alone, so the claim was untrue. Of the two fixes,
+  routing the solver through the accessor or dropping the claim, the first
+  was taken: it keeps this decision, which the §14 random-effects store
+  relies on, and it changes one function whose arithmetic stays the same
+  operations in the same order (the gradient update is the loop it
+  replaced), so the fits stay bit-identical; the accessors are static
+  inline, so a sweep pays no call per coordinate.
 - **D14 (M, 2026-12-11).** OpenMP threads with a macOS `configure` probe;
   D7 narrowed to one platform build (§4.4).
   Amended 2026-12-16 (#86): R's `$(SHLIB_OPENMP_CFLAGS)` on every

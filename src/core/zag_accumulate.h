@@ -79,13 +79,4 @@ void zag_finish(const zag_accumulator *state, double *dense, double *rhs);
 zag_status zag_eta(const zag_term *terms, size_t nterms, const double *beta,
                    const double *base, double *eta, size_t rows);
 
-typedef struct {
-    size_t k;
-    const double *values;  /* borrowed column-major dense matrix */
-} zag_hessian;
-
-const double *zag_column(const zag_hessian *h, size_t j);
-double zag_diagonal(const zag_hessian *h, size_t j);
-void zag_update_gradient(const zag_hessian *h, size_t j, double step, double *g);
-
 #endif

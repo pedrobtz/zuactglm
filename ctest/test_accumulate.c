@@ -1,4 +1,5 @@
 #include "zag_accumulate.h"
+#include "zag_hessian.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -614,7 +614,8 @@ SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP l
         memset(REAL(beta), 0, (size_t)k * sizeof(double));
     size_t sweeps = 0;
     int converged = 0;
-    double kkt = zag_cd((size_t)k, h, REAL(rhs), la, ri, lob, hib,
+    zag_hessian store = {(size_t)k, h};
+    double kkt = zag_cd(&store, REAL(rhs), la, ri, lob, hib,
                        REAL(beta), REAL(r), scale, (size_t)INTEGER(maxit)[0], REAL(tol)[0],
                        &sweeps, &converged);
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 4));

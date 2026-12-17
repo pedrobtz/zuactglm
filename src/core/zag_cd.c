@@ -38,16 +38,17 @@ static double kkt_violation(double s, double lambda, double b, double lo, double
     return fmax(0, -(s + sub));
 }
 
-double zag_cd(size_t k, const double *h, const double *g,
+double zag_cd(const zag_hessian *h, const double *g,
               const double *lasso, const double *ridge,
               const double *lo, const double *hi,
               double *beta, double *r, double *s, size_t maxit, double tol,
               size_t *sweeps, int *converged)
 {
+    size_t k = h->k;
     /* r = g - H beta, maintained incrementally. */
     for (size_t j = 0; j < k; ++j) {
         double hb = 0;
-        const double *col = h + k * j;
+        const double *col = zag_column(h, j);
         for (size_t i = 0; i < k; ++i) hb += col[i] * beta[i];
         r[j] = g[j] - hb;
     }
@@ -60,8 +61,8 @@ double zag_cd(size_t k, const double *h, const double *g,
      * at least as tight as before, and so does s_j = 1 where H_jj <= H_00,
      * H_jj <= 0 or the ratio is not a positive number. */
     for (size_t j = 0; j < k; ++j) {
-        double hjj = h[k * j + j];
-        double sj = (hjj > h[0] && hjj > 0) ? sqrt(h[0] / hjj) : 1.0;
+        double hjj = zag_diagonal(h, j), h00 = zag_diagonal(h, 0);
+        double sj = (hjj > h00 && hjj > 0) ? sqrt(h00 / hjj) : 1.0;
         s[j] = (sj > 0 && sj <= 1) ? sj : 1.0;
     }
     size_t it = 0;
@@ -69,15 +70,14 @@ double zag_cd(size_t k, const double *h, const double *g,
     while (it < maxit) {
         double delta = 0;
         for (size_t j = 0; j < k; ++j) {
-            const double *col = h + k * j;
-            double hjj = col[j];
+            double hjj = zag_diagonal(h, j);
             double c = r[j] + hjj * beta[j]; /* g_j - sum_{i != j} H_ji beta_i */
             double b = coordinate_min(c, lasso[j], hjj + ridge[j]);
             if (b < lo[j]) b = lo[j];
             if (b > hi[j]) b = hi[j];
             double d = b - beta[j];
             if (d != 0) {
-                for (size_t i = 0; i < k; ++i) r[i] -= d * col[i];
+                zag_update_gradient(h, j, d, r);
                 beta[j] = b;
                 /* A NaN step is the largest, not one every test passes. */
                 double rel = fabs(d) / (fabs(b) + s[j]);

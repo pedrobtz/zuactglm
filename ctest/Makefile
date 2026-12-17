@@ -20,16 +20,16 @@ VALGRIND = valgrind --error-exitcode=1 --track-origins=yes --leak-check=full \
 zag_ctest: $(OBJECTS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 
-test_accumulate.o: test_accumulate.c ../src/core/zag_accumulate.h
+test_accumulate.o: test_accumulate.c ../src/core/zag_accumulate.h ../src/core/zag_hessian.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-test_cd.o: test_cd.c ../src/core/zag_cd.h
+test_cd.o: test_cd.c ../src/core/zag_cd.h ../src/core/zag_hessian.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 zag_accumulate.o: ../src/core/zag_accumulate.c ../src/core/zag_accumulate.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-zag_cd.o: ../src/core/zag_cd.c ../src/core/zag_cd.h
+zag_cd.o: ../src/core/zag_cd.c ../src/core/zag_cd.h ../src/core/zag_hessian.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 check: zag_ctest
