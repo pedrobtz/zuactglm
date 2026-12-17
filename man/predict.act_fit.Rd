@@ -2,7 +2,7 @@
 % Please edit documentation in R/predict.R
 \name{predict.act_fit}
 \alias{predict.act_fit}
-\title{Predict from an act_fit model}
+\title{Predict from an \code{act_fit} model}
 \usage{
 \method{predict}{act_fit}(object, newdata, type = c("link", "response", "relativity"), ...)
 }
@@ -37,7 +37,7 @@ relativities are included in every type (\code{"link"} adds their logs,
 Numeric vector of predictions, one per row of \code{newdata}.
 }
 \description{
-Predict from an act_fit model
+Predict from an \code{act_fit} model
 }
 \examples{
 fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
@@ -46,3 +46,13 @@ new <- head(policies)
 predict(fit, new, type = "response")
 predict(fit, new, type = "relativity")
 }
+\seealso{
+Other fitting:
+\code{\link[=act_fit]{act_fit()}},
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_tweedie]{act_tweedie()}}
+}
+\concept{fitting}

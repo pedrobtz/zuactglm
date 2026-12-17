@@ -62,3 +62,13 @@ fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
 refit <- act_refit(fit)
 cbind(estimate = refit$coefficients, se = refit$se)
 }
+\seealso{
+Other fitting:
+\code{\link[=act_fit]{act_fit()}},
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_tweedie]{act_tweedie()}},
+\code{\link[=predict.act_fit]{predict.act_fit()}}
+}
+\concept{fitting}

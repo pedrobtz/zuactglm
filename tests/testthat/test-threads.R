@@ -30,14 +30,14 @@ test_that("the threads argument is validated and capped by the OpenMP maximum", 
 
 test_that("the C thread limit straddles ZAG_MAX_THREADS = 64 and zero is refused", {
   fx <- accumulation_fixture(64L)
-  ref <- accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
+  ref <- act_accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
                           threads = 1L)
   for (th in c(63L, 64L, 65L, 1000L)) {
-    acc <- accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
+    acc <- act_accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
                              threads = th)
     expect_identical(acc, ref) # capped at 64, never an error above it
   }
-  expect_error(accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
+  expect_error(act_accumulate_blocks(fx$widths, fx$strides, list(fx$batch(seq_len(64L))),
                                  threads = 0L),
                class = "zuactglm_error_data")
 })

@@ -284,7 +284,7 @@ fit a budget it is given: the workspace is `(threads + 2) · (K(K+1)/2 + K)`
 doubles for the running total, one block buffer per thread and the partial
 block, each with its right-hand side, plus the row scratch, and one thread
 runs whenever the dense Hessian's `K(2K+1) · 8` bytes fit;
-`ctest/test_accumulate.c` checks that layout, and `accumulate_rows(budget
+`ctest/test_accumulate.c` checks that layout, and `act_accumulate_rows(budget
 = Inf)` keeps that argument internal. K is counted
 after empty levels and `t_fixed()` terms are dropped, from the terms'
 widths before any spline basis is built (2026-12-17, #114: a `df = 3000`

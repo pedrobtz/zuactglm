@@ -49,3 +49,13 @@ fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 act_groups(fit)
 }
+\seealso{
+Other fitting:
+\code{\link[=act_fit]{act_fit()}},
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_tweedie]{act_tweedie()}},
+\code{\link[=predict.act_fit]{predict.act_fit()}}
+}
+\concept{fitting}

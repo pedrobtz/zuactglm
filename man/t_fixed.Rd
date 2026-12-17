@@ -15,7 +15,7 @@ one for every level of \code{f} (and for \code{(missing)} when \code{f} has miss
 values).}
 }
 \value{
-An \code{act_term} object for use inside \code{act_fit()} formulas. Enters
+An \code{act_term} object for use inside \code{\link[=act_fit]{act_fit()}} formulas. Enters
 the model as an offset of \code{log(relativities)}, never as estimated
 columns, so it adds no coefficient and no penalty. \code{\link[=predict.act_fit]{predict.act_fit()}}
 includes its relativities, as they are a rating factor of the tariff.
@@ -31,3 +31,12 @@ fit <- act_fit(claims ~ t_fixed(region, region_rel) + t_linear(bonus_malus),
   family = poisson(), offset = log(exposure), data = policies)
 fit$coefficients
 }
+\seealso{
+Other terms:
+\code{\link[=t_fused]{t_fused()}},
+\code{\link[=t_inter]{t_inter()}},
+\code{\link[=t_linear]{t_linear()}},
+\code{\link[=t_nominal]{t_nominal()}},
+\code{\link[=t_spline]{t_spline()}}
+}
+\concept{terms}

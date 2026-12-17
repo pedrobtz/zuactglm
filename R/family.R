@@ -17,34 +17,34 @@
 #' fit <- act_fit(claims ~ t_linear(bonus_malus), family = act_tweedie(1.5),
 #'   offset = log(exposure), data = policies)
 #' fit$coefficients
+#' @family fitting
 #' @export
 act_tweedie <- function(power = NULL) {
   if (!is.null(power) &&
       (length(power) != 1 || !is.finite(power) || power <= 1 || power >= 2))
     abort_data("act_tweedie() needs one power in (1, 2)")
-  p <- power
   structure(list(
     family = "Tweedie",
     power = power,
     link = "log",
     linkfun = function(mu) log(mu),
     linkinv = function(eta) exp(eta),
-    variance = function(mu) mu^p,
+    variance = function(mu) mu^power,
     mu.eta = function(eta) exp(eta),
     dev.resids = function(y, mu, wt) {
       ifelse(y == 0,
-             2 * wt * mu^(2 - p) / (2 - p),
-             2 * wt * (y^(2 - p) / ((1 - p) * (2 - p)) -
-                         y * mu^(1 - p) / (1 - p) +
-                         mu^(2 - p) / (2 - p)))
+             2 * wt * mu^(2 - power) / (2 - power),
+             2 * wt * (y^(2 - power) / ((1 - power) * (2 - power)) -
+                         y * mu^(1 - power) / (1 - power) +
+                         mu^(2 - power) / (2 - power)))
     },
     validmu = function(mu) all(is.finite(mu) & mu > 0),
     aic = function(y, n, mu, wt, dev) {
-      -2 * sum(wt * (y^(2 - p) / ((1 - p) * (2 - p)) -
-                     y * mu^(1 - p) / (1 - p) + mu^(2 - p) / (2 - p)))
+      -2 * sum(wt * (y^(2 - power) / ((1 - power) * (2 - power)) -
+                     y * mu^(1 - power) / (1 - power) + mu^(2 - power) / (2 - power)))
     },
     initialize = quote({
-      # The response is a non-negative amount (#83). 1 < p < 2 has a point
+      # The response is a non-negative amount (#83). 1 < power < 2 has a point
       # mass at zero; positive y start at y.
       if (any(y < 0)) stop("negative values not allowed for the 'Tweedie' family")
       mustart <- ifelse(y > 0, y, 0.1)
@@ -87,6 +87,6 @@ act_family_code <- function(family) {
     is.function(family[[f]]) && identical(formals(family[[f]]), formals(ref[[f]])) &&
       identical(body(family[[f]]), body(ref[[f]]))
   }
-  if (!all(vapply(c("linkinv", "mu.eta", "variance", "dev.resids"), same, TRUE))) return(NULL)
+  if (!all(vapply(c("linkinv", "mu.eta", "variance", "dev.resids"), same, logical(1)))) return(NULL)
   if (identical(family$family, "poisson")) 1L else 2L
 }

@@ -50,3 +50,11 @@ fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 act_relativities(fit, "region")
 }
+\seealso{
+Other pricing:
+\code{\link[=act_compare]{act_compare()}},
+\code{\link[=act_gini]{act_gini()}},
+\code{\link[=act_lift]{act_lift()}},
+\code{\link[=act_tariff]{act_tariff()}}
+}
+\concept{pricing}

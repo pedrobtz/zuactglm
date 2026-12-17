@@ -18,7 +18,8 @@ act_check_weight <- function(weight) act_check_real(weight, "weight", ">= 0", 0)
 #'   later missing value; the term's own column takes such a row as 0.
 #' @param bound `"none"` (default), `"positive"` (coefficient >= 0) or
 #'   `"negative"` (coefficient <= 0).
-#' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @return An `act_term` object for use inside [act_fit()] formulas.
+#' @family terms
 #' @examples
 #' fit <- act_fit(claims ~ t_linear(bonus_malus), family = poisson(),
 #'   offset = log(exposure), data = policies)
@@ -42,11 +43,11 @@ t_linear <- function(x, penalty = "none", weight = 1, na = c("error", "level"),
 #' @param penalty `"none"` (default), `"lasso"` or `"ridge"`, towards the
 #'   base: one of them, a mix of the two is not offered. Both act on the
 #'   standardised coefficient unless [act_fit()] says `scale = FALSE`.
-#' @param weight penalty multiplier for the term: one finite number >= 0,
-#'   0 leaving the term unpenalised.
 #' @param base base level; the most-exposed level other than `(missing)` by
 #'   default. It must have rows in the fit.
-#' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @return An `act_term` object for use inside [act_fit()] formulas.
+#' @inheritParams t_linear
+#' @family terms
 #' @examples
 #' # The lasso merges regions with the base, north
 #' fit <- act_fit(claims ~ t_nominal(region, penalty = "lasso"),
@@ -64,12 +65,9 @@ t_nominal <- function(f, penalty = "none", weight = 1, base = NULL) {
 #'
 #' @param f,g factors, evaluated in `data`. Missing values become a
 #'   `(missing)` level.
-#' @param penalty `"none"` (default), `"lasso"` or `"ridge"`, towards the
-#'   base: one of them, a mix of the two is not offered. Both act on the
-#'   standardised coefficient unless [act_fit()] says `scale = FALSE`.
-#' @param weight penalty multiplier for the term: one finite number >= 0,
-#'   0 leaving the term unpenalised.
-#' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @return An `act_term` object for use inside [act_fit()] formulas.
+#' @inheritParams t_nominal
+#' @family terms
 #' @examples
 #' fit <- act_fit(claims ~ t_inter(region, driver_age, penalty = "ridge"),
 #'   family = poisson(), offset = log(exposure), data = policies, lambda = 5)
@@ -89,10 +87,11 @@ t_inter <- function(f, g, penalty = "none", weight = 1) {
 #' @param relativities named numeric vector of positive, finite relativities,
 #'   one for every level of `f` (and for `(missing)` when `f` has missing
 #'   values).
-#' @return An `act_term` object for use inside `act_fit()` formulas. Enters
+#' @return An `act_term` object for use inside [act_fit()] formulas. Enters
 #'   the model as an offset of `log(relativities)`, never as estimated
 #'   columns, so it adds no coefficient and no penalty. [predict.act_fit()]
 #'   includes its relativities, as they are a rating factor of the tariff.
+#' @family terms
 #' @examples
 #' # Region relativities set from outside the model
 #' region_rel <- c(north = 1, south = 1, east = 1.3, west = 1,
@@ -131,11 +130,11 @@ t_fixed <- function(f, relativities) {
 #' @param penalty `"lasso"` (default) or `"none"`; the lasso is on the
 #'   steps \eqn{\delta}{delta}, each scaled by its two levels' shares unless [act_fit()] says
 #'   `scale = FALSE`.
-#' @param weight penalty multiplier for the term: one finite number >= 0,
-#'   0 leaving the term unpenalised.
 #' @param base base level; the most-exposed level other than `(missing)` by
 #'   default. It must have rows in the fit, and cannot be `(missing)`.
-#' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @return An `act_term` object for use inside [act_fit()] formulas.
+#' @inheritParams t_linear
+#' @family terms
 #' @examples
 #' fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
 #'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
@@ -171,8 +170,6 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #' @param monotone `"none"` (default), `"increasing"` or `"decreasing"` on
 #'   the fitted curve (first differences of the coefficients bounded).
 #' @param penalty `"ridge"` (default) or `"none"`.
-#' @param weight penalty multiplier for the term: one finite number >= 0,
-#'   0 leaving the term unpenalised.
 #' @param knots optional full knot vector passed to
 #'   `splines::splineDesign()`, finite and taken in sorted order; the default
 #'   places the boundary knots at the range of the fit's values and the
@@ -187,7 +184,9 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #'   later missing value. The knots come from the observed values, and a
 #'   missing value is placed at the lower boundary knot, where the curve is
 #'   0, so the indicator is the whole of its effect.
-#' @return An `act_term` object for use inside `act_fit()` formulas.
+#' @return An `act_term` object for use inside [act_fit()] formulas.
+#' @inheritParams t_linear
+#' @family terms
 #' @examples
 #' fit <- act_fit(claims ~ t_spline(vehicle_age, monotone = "decreasing"),
 #'   family = poisson(), offset = log(exposure), data = policies, lambda = 1)

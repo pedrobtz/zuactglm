@@ -56,6 +56,13 @@ act_check_choice <- function(x, choices, name) {
   choices[i]
 }
 
+# The fit argument of an exported function: an act_fit object, else a data
+# error naming the function, fun ("act_groups()"), and what it needs.
+act_check_fit <- function(fit, fun, what = "an act_fit object") {
+  if (!inherits(fit, "act_fit")) abort_data(sprintf("%s needs %s", fun, what))
+  invisible(fit)
+}
+
 # A factor term's base: NULL for the default, else one level name.
 act_check_base <- function(base) {
   if (is.null(base)) return(NULL)

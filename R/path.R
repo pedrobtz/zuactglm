@@ -29,11 +29,12 @@ act_fold_keys <- function(group) {
 #'
 #' @param group a vector of group keys, one per row.
 #' @param k number of folds (>= 2).
-#' @return Integer fold ids in `1..k`; a pure function of the key.
+#' @return Integer fold ids from 1 to `k`; a pure function of the key.
 #' @examples
 #' act_folds(c("A1", "B2", "C3", "A1"), k = 2)
 #' folds <- act_folds(policies$policy_id, k = 5)
 #' table(folds)
+#' @family fitting
 #' @export
 act_folds <- function(group, k = 10L) {
   k <- act_check_count(k, "k", 2L)
@@ -58,9 +59,10 @@ act_folds <- function(group, k = 10L) {
 #' path <- act_path(fit)
 #' path$lambda
 #' path$deviance
+#' @family fitting
 #' @export
 act_path <- function(fit) {
-  if (!inherits(fit, "act_fit")) abort_data("act_path() needs an act_fit object")
+  act_check_fit(fit, "act_path()")
   if (is.null(fit$path)) abort_data("the fit has no path; use lambda = \"path\" or \"cv\"")
   structure(list(lambda = fit$path$lambda, deviance = fit$path$deviance,
                  objective = fit$path$objective, coefficients = fit$path$coefficients),
@@ -105,9 +107,9 @@ act_tweedie_logdens <- function(y, mu, phi, p) {
       act <- act[j >= 1]
       j <- j[j >= 1]
       if (!length(act)) break
-      t <- lw(j, cc[act]) - top[act]
-      s[act] <- s[act] + exp(t)
-      act <- act[t > -40]
+      rel <- lw(j, cc[act]) - top[act]
+      s[act] <- s[act] + exp(rel)
+      act <- act[rel > -40]
       if (!length(act)) break
       k <- k + 1
     }
@@ -200,9 +202,10 @@ act_refit_term <- function(tm, st, kind, lab, base, map_levels) {
 #'   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 #' refit <- act_refit(fit)
 #' cbind(estimate = refit$coefficients, se = refit$se)
+#' @family fitting
 #' @export
 act_refit <- function(fit, data = NULL) {
-  if (!inherits(fit, "act_fit")) abort_data("act_refit() needs an act_fit object")
+  act_check_fit(fit, "act_refit()")
   # The call's arguments are evaluated where the fit was called, the terms
   # and the response in the formula's environment (#75).
   call_env <- if (is.null(fit$call_env)) environment() else fit$call_env
@@ -289,7 +292,7 @@ act_refit <- function(fit, data = NULL) {
       }
     }
   }
-  terms2 <- terms2[!vapply(terms2, is.null, TRUE)]
+  terms2 <- terms2[!vapply(terms2, is.null, logical(1))]
   # The refit runs under the fit's own iteration limits, so a fit that
   # needed more sweeps than the default does not fail in its refit (#37),
   # and under its coefficient limit, threads and batch size (#71).
@@ -324,9 +327,9 @@ act_refit <- function(fit, data = NULL) {
   # takes it.
   disp <- 1
   if (!fit2$family$family %in% c("poisson", "binomial")) {
-    df <- sum(keep) - sum(free)
-    disp <- if (df > 0)
-      sum(weights[keep] * (y[keep] - mu)^2 / fit2$family$variance(mu)) / df else NaN
+    dof <- sum(keep) - sum(free)
+    disp <- if (dof > 0)
+      sum(weights[keep] * (y[keep] - mu)^2 / fit2$family$variance(mu)) / dof else NaN
   }
   k <- length(coord)
   vc <- matrix(0, k, k)

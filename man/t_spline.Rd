@@ -44,7 +44,7 @@ missing value is placed at the lower boundary knot, where the curve is
 0, so the indicator is the whole of its effect.}
 }
 \value{
-An \code{act_term} object for use inside \code{act_fit()} formulas.
+An \code{act_term} object for use inside \code{\link[=act_fit]{act_fit()}} formulas.
 }
 \description{
 A cubic B-spline basis (default knots at quantiles) with a
@@ -66,3 +66,12 @@ fit <- act_fit(claims ~ t_spline(vehicle_age, monotone = "decreasing"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 1)
 fit$coefficients
 }
+\seealso{
+Other terms:
+\code{\link[=t_fixed]{t_fixed()}},
+\code{\link[=t_fused]{t_fused()}},
+\code{\link[=t_inter]{t_inter()}},
+\code{\link[=t_linear]{t_linear()}},
+\code{\link[=t_nominal]{t_nominal()}}
+}
+\concept{terms}

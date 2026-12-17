@@ -1,4 +1,4 @@
-#' Predict from an act_fit model
+#' Predict from an `act_fit` model
 #'
 #' @param object an `act_fit` object.
 #' @param newdata data frame with the same variables as the fit. Factor
@@ -29,6 +29,7 @@
 #' new <- head(policies)
 #' predict(fit, new, type = "response")
 #' predict(fit, new, type = "relativity")
+#' @family fitting
 #' @export
 predict.act_fit <- function(object, newdata, type = c("link", "response", "relativity"), ...) {
   type <- act_check_choice(type, c("link", "response", "relativity"), "type")

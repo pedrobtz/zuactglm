@@ -12,7 +12,7 @@ act_folds(group, k = 10L)
 \item{k}{number of folds (>= 2).}
 }
 \value{
-Integer fold ids in \verb{1..k}; a pure function of the key.
+Integer fold ids from 1 to \code{k}; a pure function of the key.
 }
 \description{
 The fold of a key is FNV-1a-64 of its text's UTF-8 bytes, the hash's high
@@ -28,3 +28,13 @@ act_folds(c("A1", "B2", "C3", "A1"), k = 2)
 folds <- act_folds(policies$policy_id, k = 5)
 table(folds)
 }
+\seealso{
+Other fitting:
+\code{\link[=act_fit]{act_fit()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_tweedie]{act_tweedie()}},
+\code{\link[=predict.act_fit]{predict.act_fit()}}
+}
+\concept{fitting}

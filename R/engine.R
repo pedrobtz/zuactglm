@@ -47,16 +47,16 @@ act_initialize <- function(family, y, weights, quiet = TRUE) {
 # Intercept-only IRLS: returns the null fit's IRLS weights (the exposure
 # shares π of §6.4) and fitted values. Not converging in maxit steps is an
 # error, as for every iteration limit (D12, #37).
-act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
+act_null_fit <- function(family, yk, wk, offk, maxit = 50L) {
   eta <- family$linkfun(act_initialize(family, yk, wk))
   converged <- FALSE
   for (it in seq_len(maxit)) {
     mu <- family$linkinv(eta)
     mu_eta <- family$mu.eta(eta)
     w <- wk * mu_eta^2 / family$variance(mu)
-    z <- eta + (yk - mu) / mu_eta - ok
+    z <- eta + (yk - mu) / mu_eta - offk
     alpha <- sum(w * z) / sum(w)
-    eta_new <- alpha + ok
+    eta_new <- alpha + offk
     # A non-finite step is not a fit (D12, #66), and would fail the test
     # below with a base error.
     if (!all(is.finite(eta_new)))
@@ -72,7 +72,7 @@ act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
   mu <- family$linkinv(eta)
   mu_eta <- family$mu.eta(eta)
   w <- wk * mu_eta^2 / family$variance(mu)
-  alpha <- sum(w * (eta + (yk - mu) / mu_eta - ok)) / sum(w)
+  alpha <- sum(w * (eta + (yk - mu) / mu_eta - offk)) / sum(w)
   list(w = w, mu = mu, eta = eta, alpha = alpha)
 }
 
@@ -180,9 +180,9 @@ act_fingerprint <- function(parts) .Call(C_zag_hash, parts)
 # the C core reads, the fixed terms' offsets, and the kept rows' response,
 # prior weights and offset. Two data sets with the same fingerprint give the
 # fit the same equations, whatever else they hold.
-act_design_fingerprint <- function(enc, yk, wk, ok) {
+act_design_fingerprint <- function(enc, yk, wk, offk) {
   act_fingerprint(c(act_cols(enc), list(as.double(enc$fixed_offset), as.double(yk),
-                                        as.double(wk), as.double(ok))))
+                                        as.double(wk), as.double(offk))))
 }
 
 
@@ -197,7 +197,7 @@ act_mapped_terms <- function(enc, penalised) {
     if (s$kind == "fused") (penalised && !identical(s$penalty, "none")) || s$monotone != "none"
     else if (s$kind == "spline") s$monotone != "none"
     else FALSE
-  }, TRUE)
+  }, logical(1))
 }
 
 # The per-coefficient penalty multipliers at λ = 1 and the box bounds, in the
@@ -209,9 +209,9 @@ act_penalty_vectors <- function(enc, mapped, unit_w) {
   lasso_unit <- rep(0, enc$k); ridge_unit <- rep(0, enc$k)
   lo <- rep(-Inf, enc$k); hi <- rep(Inf, enc$k)
   quad_unit <- NULL
-  if (any(vapply(enc$specs, function(s) s$kind == "spline" && !identical(s$penalty, "none"), TRUE))) {
+  if (any(vapply(enc$specs, function(s) s$kind == "spline" && !identical(s$penalty, "none"), logical(1)))) {
     quad_unit <- matrix(0, enc$k, enc$k)
-    for (j in which(vapply(enc$specs, function(s) s$kind == "spline", TRUE))) {
+    for (j in which(vapply(enc$specs, function(s) s$kind == "spline", logical(1)))) {
       s <- enc$specs[[j]]
       if (identical(s$penalty, "none")) next
       w <- enc$widths[j]
@@ -282,7 +282,7 @@ act_irls_context <- function(family, M, pv, maxit, tol, inner_maxit, inner_tol, 
 # Coefficients from solver space (β = M δ) and back. Products in C, not
 # through the BLAS, whose spinning worker threads compete with the fit's own
 # (#39).
-act_beta_of <- function(ctx, c) if (ctx$use_map) .Call(C_zag_matvec, ctx$M, as.double(c)) else c
+act_beta_of <- function(ctx, x) if (ctx$use_map) .Call(C_zag_matvec, ctx$M, as.double(x)) else x
 act_beta_in <- function(ctx, b) if (ctx$use_map) as.vector(solve(ctx$M, b)) else as.numeric(b)
 
 # The family's means, deviance and domain check, in C for the families
@@ -317,7 +317,7 @@ act_irls_quadratic <- function(ctx, enc_x, yk_x, wk_x, base_x, eta, mu) {
     wz <- .Call(C_zag_family_wz, ctx$fam_code, yk_x, wk_x, base_x, eta, mu, as.integer(ctx$threads))
     w <- wz[[1L]]; z <- wz[[2L]]
   }
-  acc <- accumulate_rows(enc_x, w, z, ctx$batch_size, ctx$threads)
+  acc <- act_accumulate_rows(enc_x, w, z, ctx$batch_size, threads = ctx$threads)
   if (!ctx$use_map) return(list(H = acc$hessian, g = acc$rhs))
   mq <- .Call(C_zag_map_quadratic, ctx$M, acc$hessian, acc$rhs)
   list(H = mq[[1L]], g = mq[[2L]])
@@ -337,7 +337,7 @@ act_irls_quadratic <- function(ctx, enc_x, yk_x, wk_x, base_x, eta, mu) {
 # again, and its last quadratic, accumulated one IRLS step before it
 # converged, serves the first step, so that step needs no pass over the
 # rows (#39).
-act_irls <- function(ctx, enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NULL,
+act_irls <- function(ctx, enc_x, yk_x, wk_x, offk_x, lam, beta_start, pinned = NULL,
                      warm = FALSE, from = NULL) {
   family <- ctx$family
   lo <- ctx$lo; hi <- ctx$hi
@@ -345,7 +345,7 @@ act_irls <- function(ctx, enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NUL
   threads <- ctx$threads
   # The working response is taken net of the offset and the fixed terms
   # alike, so the coefficients never absorb a fixed relativity (#43).
-  base_x <- as.double(ok_x + enc_x$fixed_offset)
+  base_x <- as.double(offk_x + enc_x$fixed_offset)
   if (!is.null(ctx$fam_code)) {
     # The C kernels take doubles; an integer response converts exactly.
     yk_x <- as.double(yk_x); wk_x <- as.double(wk_x)
@@ -355,9 +355,9 @@ act_irls <- function(ctx, enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NUL
   # Penalised deviance for the line search: twice the objective the inner
   # solver minimises (0.5 b'Hb - g'b approximates deviance / 2), so a step
   # the inner solver takes is a descent step here too.
-  pen <- function(c, base_dev) {
-    p <- sum(la * abs(c)) + 0.5 * sum(ri * c^2)
-    if (!is.null(qu)) p <- p + 0.5 * sum(c * .Call(C_zag_matvec, qu, as.double(c)))
+  pen <- function(b, base_dev) {
+    p <- sum(la * abs(b)) + 0.5 * sum(ri * b^2)
+    if (!is.null(qu)) p <- p + 0.5 * sum(b * .Call(C_zag_matvec, qu, as.double(b)))
     base_dev + 2 * p
   }
   beta <- beta_start
@@ -427,9 +427,9 @@ act_irls <- function(ctx, enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NUL
       }
       kkt <- inner$kkt
     }
-    t <- 1
+    step <- 1
     repeat {
-      beta_try <- beta + t * (beta_new - beta)
+      beta_try <- beta + step * (beta_new - beta)
       eta_try <- act_eta_at(enc_x, act_beta_of(ctx, beta_try), base_x, threads)
       mu_try <- act_fam_mu(ctx, eta_try)
       base_try <- act_fam_dev(ctx, yk_x, mu_try, wk_x)
@@ -444,13 +444,13 @@ act_irls <- function(ctx, enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NUL
       if (valid && ((cold && it == 1L) || dev_try <= dev + tol * (0.1 + abs(dev)))) break
       # No step lowers the penalised deviance: the fit has not converged,
       # and returning the current coefficients would say it had (D12, #37).
-      if (t < 2^-30)
+      if (step < 2^-30)
         abort_converge(if (valid) {
           "the IRLS line search found no step that lowers the penalised deviance"
         } else {
           "the IRLS line search found no step with a finite deviance and means in the family's domain"
         })
-      t <- t / 2
+      step <- step / 2
     }
     # Converged when the relative change of the penalised deviance is below
     # tol, as glm.fit() tests it, and, for a non-canonical link, the whole
@@ -491,7 +491,7 @@ act_irls <- function(ctx, enc_x, yk_x, wk_x, ok_x, lam, beta_start, pinned = NUL
 # penalty.factor = 0 columns, and the ridge terms (a spline's default ridge
 # included) under their ridge at λ itself. The §6.4 weights stay those of
 # the intercept-only fit, null.
-act_lambda_max <- function(ctx, enc, yk, wk, ok, null) {
+act_lambda_max <- function(ctx, enc, yk, wk, offk, null) {
   lasso_unit <- ctx$lasso_unit
   quad_unit <- ctx$quad_unit
   pen <- ctx$lasso_mask & lasso_unit > 0
@@ -503,10 +503,10 @@ act_lambda_max <- function(ctx, enc, yk, wk, ok, null) {
     "ridge penalty sets no coefficient to zero; fit a ridge-only model at a numeric lambda"))
   y0 <- yk; w0 <- wk
   if (!is.null(ctx$fam_code)) { y0 <- as.double(y0); w0 <- as.double(w0) }
-  base0 <- as.double(ok + enc$fixed_offset)
-  grad_max <- function(eta, mu, c) {
+  base0 <- as.double(offk + enc$fixed_offset)
+  grad_max <- function(eta, mu, coef) {
     q <- act_irls_quadratic(ctx, enc, y0, w0, base0, eta, mu)
-    g <- .Call(C_zag_matvec, q$H, as.double(c)) - q$g
+    g <- .Call(C_zag_matvec, q$H, as.double(coef)) - q$g
     max(abs(g[pen]) / lasso_unit[pen])
   }
   # Only the intercept free: the restricted fit is the null fit.
@@ -514,7 +514,7 @@ act_lambda_max <- function(ctx, enc, yk, wk, ok, null) {
   # Each restricted fit starts from the last one's coefficients.
   last <- NULL
   h <- function(lam) {
-    res <- act_irls(ctx, enc, yk, wk, ok, lam, if (is.null(last)) rep(0, enc$k) else last,
+    res <- act_irls(ctx, enc, yk, wk, offk, lam, if (is.null(last)) rep(0, enc$k) else last,
                     pinned = pen, warm = !is.null(last))
     last <<- res$beta
     grad_max(res$eta, res$mu, res$beta)
@@ -556,15 +556,15 @@ act_lambda_max <- function(ctx, enc, yk, wk, ok, null) {
   side <- 0L
   for (i in seq_len(200L)) {
     if (b - a <= 1e-10 * b) return(b)
-    c <- (a * fb - b * fa) / (fb - fa)
-    if (!isTRUE(c > a && c < b)) c <- (a + b) / 2
-    fc <- h(c) - c
+    mid <- (a * fb - b * fa) / (fb - fa)
+    if (!isTRUE(mid > a && mid < b)) mid <- (a + b) / 2
+    fc <- h(mid) - mid
     if (fc > 0) {
-      a <- c; fa <- fc
+      a <- mid; fa <- fc
       if (side == -1L) fb <- fb / 2
       side <- -1L
     } else {
-      b <- c; fb <- fc
+      b <- mid; fb <- fc
       if (side == 1L) fa <- fa / 2
       side <- 1L
     }
@@ -575,13 +575,13 @@ act_lambda_max <- function(ctx, enc, yk, wk, ok, null) {
 # The λ path over grid with warm starts: each λ's fit starts from the last
 # one's coefficients and reuses its last quadratic. Returns the deviance,
 # objective and coefficients (one column per λ) at each λ.
-act_path_fits <- function(ctx, enc, yk, wk, ok, grid) {
+act_path_fits <- function(ctx, enc, yk, wk, offk, grid) {
   nlambda <- length(grid)
   path_dev <- numeric(nlambda); path_obj <- numeric(nlambda)
   path_coef <- matrix(0, enc$k, nlambda)
   beta_w <- rep(0, enc$k)
   for (i in seq_len(nlambda)) {
-    res <- act_irls(ctx, enc, yk, wk, ok, grid[i], beta_w, warm = i > 1L,
+    res <- act_irls(ctx, enc, yk, wk, offk, grid[i], beta_w, warm = i > 1L,
                     from = if (i > 1L) res)
     path_dev[i] <- res$base_dev
     path_obj[i] <- res$dev
@@ -595,46 +595,46 @@ act_path_fits <- function(ctx, enc, yk, wk, ok, grid) {
 # group key, each fitted along the path on its training rows and scored by
 # the deviance of its validation rows. Returns the CV table and the λ rule
 # chooses.
-act_cv <- function(ctx, enc, mapped, yk, wk, ok, group, k, grid, rule) {
+act_cv <- function(ctx, enc, mapped, yk, wk, offk, group, nfolds, grid, rule) {
   family <- ctx$family
   nlambda <- length(grid)
-  folds <- act_folds(group, k)
+  folds <- act_folds(group, nfolds)
   # A fold with no kept rows would enter the CV mean and its standard
   # error as a zero deviance, so every one of the k folds must have rows
   # (D39, #70).
   groups <- length(unique(group))
-  if (groups < k)
+  if (groups < nfolds)
     abort_data(sprintf(paste(
       "k = %d cross-validation folds leave a fold with no rows: the group key has %d",
-      "kept groups; use a smaller k"), k, groups))
-  empty <- setdiff(seq_len(k), folds)
+      "kept groups; use a smaller k"), nfolds, groups))
+  empty <- setdiff(seq_len(nfolds), folds)
   if (length(empty))
     abort_data(sprintf(paste(
       "cross-validation fold%s %s of k = %d %s no rows: the group key has too few",
       "kept groups for %d folds; use a smaller k"),
-      if (length(empty) > 1L) "s" else "", paste(empty, collapse = ", "), k,
-      if (length(empty) > 1L) "have" else "has", k))
-  dev_mat <- matrix(0, nlambda, k)
-  for (f in seq_len(k)) {
+      if (length(empty) > 1L) "s" else "", paste(empty, collapse = ", "), nfolds,
+      if (length(empty) > 1L) "have" else "has", nfolds))
+  dev_mat <- matrix(0, nlambda, nfolds)
+  for (f in seq_len(nfolds)) {
     tr <- which(folds != f); va <- which(folds == f)
     enc_tr <- act_subset_enc(enc, tr)
     enc_va <- act_subset_enc(enc, va)
     fold <- act_fold_joins(enc, mapped, tr, wk, f)
     beta_f <- rep(0, enc$k)
     for (i in seq_len(nlambda)) {
-      res <- act_irls(ctx, enc_tr, yk[tr], wk[tr], ok[tr], grid[i], beta_f, fold$pinned,
+      res <- act_irls(ctx, enc_tr, yk[tr], wk[tr], offk[tr], grid[i], beta_f, fold$pinned,
                       warm = i > 1L, from = if (i > 1L) res)
       beta_f <- res$beta
-      eta_va <- act_eta(enc_va, fold$fill(act_beta_of(ctx, res$beta)), ok[va],
+      eta_va <- act_eta(enc_va, fold$fill(act_beta_of(ctx, res$beta)), offk[va],
                         include_fixed = TRUE, threads = ctx$threads)
       dev_mat[i, f] <- sum(family$dev.resids(yk[va], family$linkinv(eta_va), wk[va]))
     }
   }
   cv_mean <- rowMeans(dev_mat)
-  cv_se <- apply(dev_mat, 1L, stats::sd) / sqrt(k)
+  cv_se <- apply(dev_mat, 1L, stats::sd) / sqrt(nfolds)
   cv_tab <- data.frame(lambda = grid, deviance = cv_mean, se = cv_se)
   cv_tab$fold <- I(as.data.frame(dev_mat))
-  names(cv_tab$fold) <- paste0("fold", seq_len(k))
+  names(cv_tab$fold) <- paste0("fold", seq_len(nfolds))
   imin <- which.min(cv_mean)
   if (rule == "1se") {
     within <- which(cv_mean <= cv_mean[imin] + cv_se[imin])
@@ -648,7 +648,7 @@ act_cv <- function(ctx, enc, mapped, yk, wk, ok, group, k, grid, rule) {
 act_engine <- function(terms, family, y, data, offset, weights, env,
                        lambda, max_coef, maxit, tol, inner_maxit, inner_tol,
                        nlambda = 100L, lambda.min.ratio = 0.01,
-                       group = NULL, k = 10L, rule = "min", start = NULL,
+                       group = NULL, nfolds = 10L, rule = "min", start = NULL,
                        call = NULL, call_env = NULL, unit_w_override = NULL,
                        threads = 1L, batch_size = 4096L, scale = TRUE,
                        hessian_at_fit = FALSE) {
@@ -660,18 +660,18 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   act_check_columns(enc)
 
   keep <- enc$keep
-  yk <- y[keep]; wk <- weights[keep]; ok <- offset[keep]
-  fingerprint <- act_design_fingerprint(enc, yk, wk, ok)
+  yk <- y[keep]; wk <- weights[keep]; offk <- offset[keep]
+  fingerprint <- act_design_fingerprint(enc, yk, wk, offk)
   # The null fit behind the §6.4 weights and λ_max has the fixed terms in its
   # offset, as every fit of the model does (#43).
-  ok_null <- ok + enc$fixed_offset
+  offk_null <- offk + enc$fixed_offset
 
   # §6.4 (D10) standardisation: unit penalty weights from the null fit's
   # IRLS weights, computed once on the full data. A spline keeps its raw
   # B-spline basis, so its bounds and its ridge act on the B-spline
   # coefficients; its standardisation is one scale per term (D30, #57).
-  needs_scale <- scale && any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), TRUE))
-  null <- act_null_fit(family, yk, wk, ok_null)
+  needs_scale <- scale && any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), logical(1)))
+  null <- act_null_fit(family, yk, wk, offk_null)
   sc <- if (needs_scale) act_scale_weights(enc, null$w)
         else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])))
   unit_w <- unlist(sc$unit, use.names = FALSE)
@@ -702,7 +702,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
                    terms = terms, structure = enc$structure,
                    widths = enc$widths, strides = enc$strides, offsets = enc$offsets,
                    dropped = enc$dropped, nobs = length(yk), weight_sum = sum(wk),
-                   exposure_sum = if (identical(family$link, "log")) sum(exp(ok)) else NA_real_,
+                   exposure_sum = if (identical(family$link, "log")) sum(exp(offk)) else NA_real_,
                    n_iter = res$it, kkt = res$kkt, lambda = lam,
                    hessian = res$H, rhs = res$g,
                    quad = res$qu, map = M, scale = scale, scale_weights = unit_w,
@@ -722,7 +722,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
       if (length(start) != enc$k) abort_data("start must have one value per coefficient")
       act_beta_in(ctx, start)
     }
-    res <- act_irls(ctx, enc, yk, wk, ok, lambda, beta_start, warm = !is.null(start))
+    res <- act_irls(ctx, enc, yk, wk, offk, lambda, beta_start, warm = !is.null(start))
     fit <- make_fit(res, lambda)
     # The stored quadratic is the last IRLS step's, accumulated at that
     # step's start, which the deviance test leaves up to sqrt(tol) from the
@@ -731,7 +731,7 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
     if (hessian_at_fit) {
       y0 <- yk; w0 <- wk
       if (!is.null(ctx$fam_code)) { y0 <- as.double(y0); w0 <- as.double(w0) }
-      fit$hessian_at_fit <- act_irls_quadratic(ctx, enc, y0, w0, as.double(ok + enc$fixed_offset),
+      fit$hessian_at_fit <- act_irls_quadratic(ctx, enc, y0, w0, as.double(offk + enc$fixed_offset),
                                                res$eta, res$mu)$H
     }
     return(fit)
@@ -740,20 +740,20 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # λ path from λ_max down a log grid, warm starts; "cv" adds grouped CV.
   if (lambda == "cv" && is.null(group))
     abort_data("lambda = \"cv\" needs a group key")
-  lam_max <- act_lambda_max(ctx, enc, yk, wk, ok, null)
+  lam_max <- act_lambda_max(ctx, enc, yk, wk, offk, null)
   grid <- lam_max * lambda.min.ratio^(seq(0, 1, length.out = nlambda))
-  path <- act_path_fits(ctx, enc, yk, wk, ok, grid)
+  path <- act_path_fits(ctx, enc, yk, wk, offk, grid)
   chosen <- grid[nlambda]
   cv_tab <- NULL
   if (lambda == "cv") {
-    cv <- act_cv(ctx, enc, mapped, yk, wk, ok, group[keep], k, grid, rule)
+    cv <- act_cv(ctx, enc, mapped, yk, wk, offk, group[keep], nfolds, grid, rule)
     cv_tab <- cv$table
     chosen <- cv$chosen
     i0 <- match(chosen, grid)
-    res <- act_irls(ctx, enc, yk, wk, ok, chosen, act_beta_in(ctx, path$coefficients[, i0]),
+    res <- act_irls(ctx, enc, yk, wk, offk, chosen, act_beta_in(ctx, path$coefficients[, i0]),
                     warm = TRUE)
   } else {
-    res <- act_irls(ctx, enc, yk, wk, ok, grid[nlambda],
+    res <- act_irls(ctx, enc, yk, wk, offk, grid[nlambda],
                     act_beta_in(ctx, path$coefficients[, nlambda]), warm = TRUE)
   }
   fit <- make_fit(res, chosen)

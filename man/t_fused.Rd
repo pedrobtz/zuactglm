@@ -34,7 +34,7 @@ steps \eqn{\delta}{delta}, each scaled by its two levels' shares unless \code{\l
 default. It must have rows in the fit, and cannot be \code{(missing)}.}
 }
 \value{
-An \code{act_term} object for use inside \code{act_fit()} formulas.
+An \code{act_term} object for use inside \code{\link[=act_fit]{act_fit()}} formulas.
 }
 \description{
 Adjacent levels in level order are coded as cumulative differences \eqn{\delta}{delta},
@@ -55,3 +55,12 @@ fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 act_groups(fit)
 }
+\seealso{
+Other terms:
+\code{\link[=t_fixed]{t_fixed()}},
+\code{\link[=t_inter]{t_inter()}},
+\code{\link[=t_linear]{t_linear()}},
+\code{\link[=t_nominal]{t_nominal()}},
+\code{\link[=t_spline]{t_spline()}}
+}
+\concept{terms}

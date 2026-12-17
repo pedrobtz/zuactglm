@@ -34,7 +34,7 @@ response are evaluated in \code{data}, then in the formula's environment, as
 \code{data}, then in the caller's frame. \code{\link[=predict]{predict()}} and \code{\link[=act_refit]{act_refit()}} use the
 same environments.}
 
-\item{family}{a \code{stats} family (\code{poisson()}, \code{gaussian()}, \code{binomial()},
+\item{family}{a stats family (\code{poisson()}, \code{gaussian()}, \code{binomial()},
 \code{Gamma()}) or \code{\link[=act_tweedie]{act_tweedie()}}. A Tweedie power of \code{NULL} is chosen by
 profile likelihood over a grid on (1, 2).}
 
@@ -215,7 +215,7 @@ monotone and sign constraints), with no pass over the data; a line search
 on the penalised deviance then takes the step. Fused levels and spline
 smoothness are penalties on reparametrised coefficients, so every term is
 solved by that one engine. With \code{lambda = 0} and no binding bound the fit
-is the one \code{\link[stats:glm]{stats::glm()}} gives for the corresponding \code{stats} family.
+is the one \code{\link[stats:glm]{stats::glm()}} gives for the corresponding stats family.
 }
 \details{
 A declared factor level with no kept rows (after rows with zero weight or
@@ -292,3 +292,13 @@ fit <- act_fit(
 )
 fit$lambda
 }
+\seealso{
+Other fitting:
+\code{\link[=act_folds]{act_folds()}},
+\code{\link[=act_groups]{act_groups()}},
+\code{\link[=act_path]{act_path()}},
+\code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_tweedie]{act_tweedie()}},
+\code{\link[=predict.act_fit]{predict.act_fit()}}
+}
+\concept{fitting}

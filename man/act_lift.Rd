@@ -53,3 +53,11 @@ fit <- act_fit(claims ~ t_fused(driver_age) + t_nominal(region),
   family = poisson(), offset = log(exposure), data = train)
 act_lift(fit, test, g = 5)$lift
 }
+\seealso{
+Other pricing:
+\code{\link[=act_compare]{act_compare()}},
+\code{\link[=act_gini]{act_gini()}},
+\code{\link[=act_relativities]{act_relativities()}},
+\code{\link[=act_tariff]{act_tariff()}}
+}
+\concept{pricing}
