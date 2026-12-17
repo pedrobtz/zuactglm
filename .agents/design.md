@@ -1368,6 +1368,21 @@ Marked **(M)** when the maintainer decided it in the conversation and
   ran this package's threads, though another package's OpenMP use in the
   parent could still leave the runtime unusable in the child.
 
+- **D52 (C, 2026-12-17).** The environments a fit keeps (#102). A fit
+  keeps `call_env`, the frame `act_fit()` was called from, and its
+  formula's environment, and `act_fit()`'s help says so and what it costs
+  when saved: the global environment serialises as a reference, a
+  function's frame whole (a 500-row fit beside 5e6 doubles writes 40 MB).
+  Reason: the refit re-reads the training data by evaluating the call's
+  `data`, `offset` and `weights` where they were written (D23, D37), so it
+  needs the frame, and `predict()` needs the formula's environment, as
+  `glm()` keeps it in its terms. Storing only the bindings those
+  expressions name was the alternative: it would snapshot the data at fit
+  time, so a refit would no longer re-read it (D37), it would write the
+  training data into every fit made in a function, and it would not help
+  the usual case, a formula written in the call, whose environment is that
+  same frame.
+
 ## 14. Later versions, in the order they are expected
 
 - **Penalty mixes** (an elastic net on one term), deferred by D43:

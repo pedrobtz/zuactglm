@@ -1040,6 +1040,16 @@ act_term_groups <- function(tm, st, coef) {
 #'   `scale_weights` record the penalty's scaling, and `lasso` and `ridge`
 #'   the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
 #'   fused term).
+#'
+#'   The fit keeps the environment it was called from (`call_env`), as well
+#'   as the formula's, which [stats::glm()] keeps too: [act_refit()],
+#'   [act_relativities()] and [act_tariff()] evaluate the call's `data`,
+#'   `offset` and `weights` there again, and [predict()] the terms in the
+#'   formula's. The global environment is saved as a reference, but
+#'   [saveRDS()] of a fit made inside a function writes that function's
+#'   frame with it, every object in it included (a 500-row fit beside a
+#'   vector of 5e6 doubles writes 40 MB). Fit at top level, or remove large
+#'   objects from the frame, before saving such a fit.
 #' @examples
 #' # Unpenalised: the fit stats::glm() gives
 #' fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),
