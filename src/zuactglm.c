@@ -22,6 +22,7 @@ SEXP zag_solve(SEXP hessian, SEXP rhs);
 SEXP zag_inner(SEXP hessian, SEXP rhs, SEXP quad, SEXP lasso, SEXP ridge, SEXP lo, SEXP hi,
                 SEXP maxit, SEXP tol, SEXP start);
 SEXP zag_hash(SEXP parts);
+SEXP zag_key_folds(SEXP keys, SEXP k);
 
 static const R_CallMethodDef call_methods[] = {
     {"zag_build_flags", (DL_FUNC) &zag_build_flags, 0},
@@ -37,6 +38,7 @@ static const R_CallMethodDef call_methods[] = {
     {"zag_solve", (DL_FUNC) &zag_solve, 2},
     {"zag_inner", (DL_FUNC) &zag_inner, 10},
     {"zag_hash", (DL_FUNC) &zag_hash, 1},
+    {"zag_key_folds", (DL_FUNC) &zag_key_folds, 2},
     {NULL, NULL, 0}
 };
 

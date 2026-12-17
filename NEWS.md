@@ -37,7 +37,9 @@ Initial release.
   fitted, as `glmnet` fits its unpenalised columns, and the ridge terms
   under their ridge at that λ; a model with ridge terms only has no such λ
   and is fitted at a numeric one) or `"cv"` (grouped
-  cross-validation with `act_folds()`, by the minimum or one-standard-error
+  cross-validation with `act_folds()`, whose fold is a hash of the key's
+  canonical text, so an integer and a double key of one value, or one text
+  in two encodings, share a fold, by the minimum or one-standard-error
   rule; a group key that leaves a fold empty is refused). A fit's `deviance`
   is the model's deviance and its `objective` the penalised objective it
   minimises; `act_path()` returns both along the path, with the coefficients.

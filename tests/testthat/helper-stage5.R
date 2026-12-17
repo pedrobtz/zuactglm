@@ -91,3 +91,13 @@ cv_fold_deviances <- function(fit, d, form, k) {
   }
   dev_mat
 }
+
+# The fold of a key, written independently of the package (#107, D20):
+# FNV-1a-64 of its UTF-8 bytes (fnv1a64_ref(), helper-stage7.R), its high and
+# low 32 bits xor-ed, mod k, plus 1.
+fold_ref <- function(key, k) {
+  hex <- fnv1a64_ref(charToRaw(enc2utf8(key)))
+  b <- strtoi(substring(hex, seq(1, 15, 2), seq(2, 16, 2)), 16L)
+  folded <- bitwXor(b[1:4], b[5:8])
+  as.integer(sum(folded * 256^(3:0)) %% k + 1)
+}
