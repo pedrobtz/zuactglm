@@ -257,9 +257,36 @@ kkt_check <- function(fit, unit = NULL) {
        rel = max(rel), at = tab$name[worst], abs = viol[worst])
 }
 
+# The solver's own KKT residual of the inner system the fit stores (its
+# Hessian, spline quadratic, right-hand side, penalties and bounds), at the
+# fit's coefficients in the solver's coordinates, per coordinate. Each is in
+# gradient units, which grow with a column's scale, so it is measured as the
+# inner solver measures a step (D26): times s_j = min(1, sqrt(H_11 / H_jj)),
+# the coefficient that moves the linear predictor by one in curvature-
+# weighted root mean square relative to the intercept's, 1 where H_jj is not
+# above H_11 (#129). A covariate multiplied by 1e4 has its residual divided
+# by 1e4; an indicator, step or spline column is held to the absolute
+# residual. Returns the largest measured residual, the largest absolute one
+# and the smallest s_j.
+kkt_stored <- function(fit) {
+  H <- fit$hessian
+  if (!is.null(fit$quad)) H <- H + fit$quad
+  b <- unname(fit$coefficients)
+  c <- if (is.null(fit$map)) b else as.vector(solve(fit$map, b))
+  s <- as.vector(H %*% c) - fit$rhs + fit$ridge * c
+  tab <- data.frame(c = c, s = s, m = fit$lasso, lo = fit$lower, hi = fit$upper)
+  v <- kkt_violation(tab, 1e-10 * (1 + max(abs(c))))
+  h <- diag(H)
+  sj <- ifelse(h > h[1L] & h > 0, sqrt(h[1L] / h), 1)
+  list(rel = max(v * sj), abs = max(v), at = names(fit$coefficients)[which.max(v * sj)],
+       s_min = min(sj))
+}
+
 # The oracle: the coordinates' names and §6.4 unit weights are the fit's,
-# each violation is at most tol, and the solver's own residual is at most
-# tol_stored.
+# each violation is at most tol, and the solver's own residual, measured by
+# kkt_stored(), is at most tol_stored; the largest residual the solver
+# reports is then at most tol_stored / s_min, which is tol_stored for a fit
+# with no column scaled above the intercept's curvature.
 expect_kkt <- function(fit, tol = 1e-6, tol_stored = 1e-8, unit = NULL) {
   k <- kkt_check(fit, unit)
   expect_true(k$names_ok, label = "the rebuilt design's columns are the fit's")
@@ -268,7 +295,13 @@ expect_kkt <- function(fit, tol = 1e-6, tol_stored = 1e-8, unit = NULL) {
                               k$unit_diff))
   expect_true(k$rel <= tol, label = sprintf("kkt from the data (max rel viol %.3g at %s, abs %.3g)",
                                             k$rel, k$at, k$abs))
-  expect_true(fit$kkt <= tol_stored, label = sprintf("kkt stored in fit (%.3g)", fit$kkt))
+  st <- kkt_stored(fit)
+  expect_true(st$rel <= tol_stored,
+              label = sprintf("kkt of the stored system (%.3g at %s, abs %.3g, fit$kkt %.3g)",
+                              st$rel, st$at, st$abs, fit$kkt))
+  expect_true(fit$kkt <= tol_stored / st$s_min,
+              label = sprintf("kkt stored in fit (%.3g, bound %.3g)", fit$kkt,
+                              tol_stored / st$s_min))
   invisible(k$rel)
 }
 

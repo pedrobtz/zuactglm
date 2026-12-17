@@ -261,11 +261,8 @@ test_that("rescaling correlated lasso covariates converges to the same fit (#103
     }
     b
   }
-  # The stored KKT residual is absolute, in the solver's coordinates, so a
-  # coefficient of 1e6 cannot meet 1e-8 there (#129): the automatic check is
-  # off, and the oracle's own relative KKT check runs below with the stored
-  # bound lifted.
-  withr::local_options(zuactglm.test_kkt = FALSE)
+  # Each fit goes through the automatic KKT check, whose stored residual is
+  # measured relative to the column's scale (#129).
   for (s in c(1e-7, 1, 1e2, 1e4)) {
     d <- data.frame(y = y, x1 = x1 * s, x2 = x2 * s, expo = expo)
     fit <- act_fit(y ~ t_linear(x1, penalty = "lasso") + t_linear(x2, penalty = "lasso"),
@@ -277,6 +274,5 @@ test_that("rescaling correlated lasso covariates converges to the same fit (#103
     b_ref <- newton(X, log(expo), m, b)
     expect_lte(max(abs(b - b_ref) / abs(b_ref)), 1e-8,
                label = sprintf("max relative difference from Newton at s = %g", s))
-    expect_kkt(fit, tol_stored = Inf)
   }
 })
