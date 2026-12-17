@@ -24,9 +24,10 @@ batches. Its penalties fuse adjacent factor levels, smooth splines, enforce
 monotone relativities and drop terms, all as a lasso or ridge on a
 reparametrised coefficient with box constraints, solved by one engine. Its
 output is a tariff: relativities, merged-level maps, lift, Gini and an export.
-No `Imports`; `Suggests` holds only testthat and `zu*` packages. One shared
-object in C using R's own BLAS and LAPACK. It is not a boosting package, a
-general GAM package, a rating engine, or (in v0.1.0) a mixed-model package.
+No `Imports`; `Suggests` holds testthat, `zu*` packages and the exceptions
+below. One shared object in C using R's own BLAS and LAPACK. It is not a
+boosting package, a general GAM package, a rating engine, or (in v0.1.0) a
+mixed-model package.
 
 The specification is [.agents/design.md](.agents/design.md), adopted from
 RFC 0088. It outranks this file: `CLAUDE.md` orients, the design decides.
@@ -44,7 +45,10 @@ first release. No sibling package depends on zuactglm yet.
 ## Commands
 
 After installing the package, run `Rscript tools/ci-run-tests.R` from the
-checkout. Set `ZUACTGLM_TEST_SEED` to replay the printed shuffle seed.
+checkout. Set `ZUACTGLM_TEST_SEED` to replay the printed shuffle seed;
+`ZUACTGLM_TEST_SHUFFLE=true` shuffles `tests/testthat.R` the same way. The C
+core's driver: `make -C ctest check`, and `asan`, `omp` and `valgrind` for
+its sanitizer, OpenMP and memcheck builds.
 
 ## Architecture
 
@@ -60,9 +64,10 @@ Fixed by the design before any code exists (section numbers are the design's):
 
 - No dependency outside base R and `zu*` packages in any field but
   `Suggests: testthat` (D2), except knitr and rmarkdown in `Suggests` for the
-  Get started vignette, as across the portfolio. Comparisons with `glmnet`,
-  `glm2`, `smurf` and `statmod` run as a CI script outside the package, never
-  as tests.
+  Get started vignette and withr for the tests' `local_seed()` and
+  `local_tempdir()`, which the shared rules require, as across the
+  portfolio. Comparisons with `glmnet`, `glm2`, `smurf` and `statmod` run as
+  a CI script outside the package, never as tests.
 - Results are bit-identical across thread counts and between streamed and
   in-memory fits (§4.4, D7): rows are summed in fixed blocks, one thread per
   block, block sums added in block order. Any reordering of a floating-point
@@ -92,4 +97,6 @@ pkgdown and CRAN release tagging. Quick pull requests use Linux R-release and
 a CRAN-like container. The full profile adds the OS matrix including Windows
 R-devel and the remaining containers. Checks run on pull requests, schedules
 and dispatch. Main pushes deploy pkgdown; committing a CRAN submission record
-triggers the release workflow. Stage 1 adds the engine's native checks.
+triggers the release workflow. R CMD check and the sanitizers run the suite
+shuffled. platforms.yaml runs the C driver on each OS through
+`tools/ci/platform.sh`.
