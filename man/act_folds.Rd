@@ -15,7 +15,13 @@ act_folds(group, k = 10L)
 Integer fold ids in \verb{1..k}; a pure function of the key.
 }
 \description{
-Cross-validation folds by group
+The fold of a key is FNV-1a-64 of its text's UTF-8 bytes, the hash's high
+and low 32 bits combined by exclusive or, modulo \code{k}, plus 1: a pure
+function of the key, the same in every session and on every platform. A
+number's text is its 17 significant digits (\code{sprintf("\%.17g")}), so an
+integer and a double of the same value share a fold, and \code{-0} is \code{0}; a
+factor's is its label, and other keys are taken by \code{\link[=as.character]{as.character()}}, in
+any encoding.
 }
 \examples{
 act_folds(c("A1", "B2", "C3", "A1"), k = 2)

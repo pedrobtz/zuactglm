@@ -62,7 +62,8 @@ in \code{\link[stats:glm]{stats::glm()}}, so a row with no trials is dropped too
 
 \item{max_coef}{maximum number of coefficients, a whole number >= 1,
 counted after empty levels are removed; a larger model is refused with
-\code{zuactglm_error_size} before any allocation.}
+\code{zuactglm_error_size} once its terms' columns are counted, before any
+spline basis, Hessian or workspace of that size is allocated.}
 
 \item{lambda}{penalty level, one finite number >= 0; 0 (default) is the
 unpenalised fit, \code{"path"} fits the whole \eqn{\lambda}{lambda} path, \code{"cv"} selects \eqn{\lambda}{lambda} by
@@ -73,7 +74,11 @@ gradient over the lasso coordinates, each divided by its multiplier
 other term fitted, an unpenalised term (or one of weight 0) freely, as
 \code{glmnet} fits its \code{penalty.factor = 0} columns, and a ridge term (a
 \code{\link[=t_spline]{t_spline()}} by default) under its ridge at \eqn{\lambda_{max}}{lambda_max} itself, which a short
-search finds. A search that does not end is \code{zuactglm_error_converge}.}
+search finds. A search that does not end is \code{zuactglm_error_converge}.
+A ridge never sets a coefficient to zero, so a model without a lasso term
+of positive weight (ridge terms only, a \code{\link[=t_spline]{t_spline()}} included) has no
+\eqn{\lambda_{max}}{lambda_max}: its \code{"path"} or \code{"cv"} is refused with
+\code{zuactglm_error_data}, and it is fitted at a numeric \code{lambda}.}
 
 \item{maxit}{maximum IRLS iterations, a whole number >= 1;
 non-convergence is \code{zuactglm_error_converge}.}
@@ -153,6 +158,16 @@ row had one; \code{dropped} counts the rows dropped. \code{scale} and
 \code{scale_weights} record the penalty's scaling, and \code{lasso} and \code{ridge}
 the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
 fused term).
+
+The fit keeps the environment it was called from (\code{call_env}), as well
+as the formula's, which \code{\link[stats:glm]{stats::glm()}} keeps too: \code{\link[=act_refit]{act_refit()}},
+\code{\link[=act_relativities]{act_relativities()}} and \code{\link[=act_tariff]{act_tariff()}} evaluate the call's \code{data},
+\code{offset} and \code{weights} there again, and \code{\link[=predict]{predict()}} the terms in the
+formula's. The global environment is saved as a reference, but
+\code{\link[=saveRDS]{saveRDS()}} of a fit made inside a function writes that function's
+frame with it, every object in it included (a 500-row fit beside a
+vector of 5e6 doubles writes 40 MB). Fit at top level, or remove large
+objects from the frame, before saving such a fit.
 }
 \description{
 IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},

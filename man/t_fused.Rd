@@ -15,7 +15,10 @@ t_fused(
 \arguments{
 \item{f}{ordered factor, evaluated in \code{data}, whose declared levels and
 their order are kept (an unordered factor is taken in its level order).
-Missing values become a \code{(missing)} level.}
+A character vector, which declares no order, is refused with
+\code{zuactglm_error_data} (\code{factor()} would sort it alphabetically, so
+\code{"5-10"} would follow \code{"20-30"}); \code{\link[=predict]{predict()}} reads one against the
+fit's levels. Missing values become a \code{(missing)} level.}
 
 \item{monotone}{\code{"none"} (default), \code{"increasing"} (\eqn{\delta \ge 0}{delta >= 0}) or
 \code{"decreasing"} (\eqn{\delta \le 0}{delta <= 0}).}

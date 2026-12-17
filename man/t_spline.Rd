@@ -30,8 +30,11 @@ the fitted curve (first differences of the coefficients bounded).}
 \item{knots}{optional full knot vector passed to
 \code{splines::splineDesign()}, finite and taken in sorted order; the default
 places the boundary knots at the range of the fit's values and the
-interior knots at their quantiles. Every value of the fit must lie
-within the boundary knots, or the fit is refused with
+interior knots at their quantiles. Those knots must be distinct: values
+tied on too few points for \code{df} (most of them 0, say) repeat a
+quantile, and the fit is refused with \code{zuactglm_error_data}, naming the
+term; a smaller \code{df} or \verb{knots =} fits it. Every value of the fit must
+lie within the boundary knots, or the fit is refused with
 \code{zuactglm_error_data}.}
 
 \item{na}{\code{"error"} (default) refuses missing values; \code{"level"} adds an

@@ -11,18 +11,29 @@ act_compare(old, new, data, exposure = NULL)
 
 \item{data}{data frame both are scored on for the Gini comparison.}
 
-\item{exposure}{optional exposure per row, as in \code{\link[=act_lift]{act_lift()}}.}
+\item{exposure}{optional exposure per row, as in \code{\link[=act_lift]{act_lift()}}, used for
+both Ginis.}
 }
 \value{
 A list: \code{changes}, a data frame with \code{variable}, \code{level}, \code{old},
-\code{new}, \code{ratio} and \code{status}; and \code{gini}, the named pair of \code{\link[=act_gini]{act_gini()}}
-values on \code{data}.
+\code{new} (on the old base), \code{ratio} and \code{status}; and \code{gini}, the named
+pair of \code{\link[=act_gini]{act_gini()}} values on \code{data} at the one exposure.
 }
 \description{
 Per level of every factor term the two fits share, the relativity under
-each model (from \code{\link[=act_relativities]{act_relativities()}}) and a status: \code{"unchanged"} when
-they agree, \code{"moved"} otherwise. Identical models report no change. A
-shared term whose two tables have no level in common has no rows.
+each model and a status: \code{"unchanged"} when they agree, \code{"moved"}
+otherwise. Identical models report no change. A shared term whose two
+tables have no level in common has no rows.
+}
+\details{
+The relativities are the published ones, from each fit's unpenalised
+refit (\code{\link[=act_relativities]{act_relativities()}}). The new fit's are put on the old fit's base:
+divided by the new relativity of the old base level, when the new table
+has that level, so two fits that price alike on different bases report
+no change. The Ginis are those of the fits as given, scored by \code{\link[=predict]{predict()}}
+as \code{\link[=act_gini]{act_gini()}} scores them, both on one exposure: \code{exposure} when given,
+else the old fit's default (see \code{\link[=act_lift]{act_lift()}}), so the pair differs only
+by the fits' rankings.
 }
 \examples{
 old <- act_fit(claims ~ t_nominal(region), family = poisson(),
