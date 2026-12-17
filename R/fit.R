@@ -1,4 +1,6 @@
-# act_fit(): unpenalised GLM by IRLS over the C accumulation core.
+# act_fit() and its encoding: the formula's terms, batch assembly, the
+# encoded design the C core reads, level joins, the §6.4 weights, the
+# split-coding map and the group tables.
 
 # The label of a term's expression, used as its key in coefficient names,
 # group tables and relativity tables: one string however long the
@@ -689,15 +691,13 @@ act_coef_names <- function(terms, structure) {
     act_term_names(terms[[i]], structure[[i]]))))
 }
 
-act_structure <- function(enc) enc$structure
-
 # §6.4 (D10) unit penalty weights per coefficient, in level/basis space.
 # π_j is level j's share of the null-fit IRLS weight. A linear column is
 # standardised by its weighted sd; a spline term by one scale, the root mean
 # of its basis columns' weighted variances, on every coefficient of the term,
 # so that its basis stays the raw B-splines (D30, #57). Returns a list with
 # the per-spec unit weights.
-act_scale_weights <- function(enc, w_null, terms) {
+act_scale_weights <- function(enc, w_null) {
   wsum <- sum(w_null)
   unit <- vector("list", length(enc$specs))
   for (j in seq_along(enc$specs)) {

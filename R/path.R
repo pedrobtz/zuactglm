@@ -1,4 +1,4 @@
-# Stage 5: folds, λ path accessor, refit, and the Tweedie profile likelihood.
+# Folds, the λ path accessor, the refit, and the Tweedie profile likelihood.
 
 # Folds by group: a pure function of the key, so all rows of a policy land in
 # one fold and the assignment does not depend on row order or a seed (§6.5).

@@ -68,12 +68,12 @@ act_null_fit <- function(family, yk, wk, ok, maxit = 50L) {
   }
   if (!converged)
     abort_converge(sprintf("the intercept-only fit did not converge in %d iterations", maxit))
+  # The IRLS weights and the intercept at the converged linear predictor.
   mu <- family$linkinv(eta)
-  alpha <- sum(null_w <- wk * family$mu.eta(eta)^2 / family$variance(mu) *
-                 (eta + (yk - mu) / family$mu.eta(eta) - ok)) /
-    sum(wk * family$mu.eta(eta)^2 / family$variance(mu))
-  list(w = wk * family$mu.eta(eta)^2 / family$variance(mu), mu = mu, eta = eta,
-       alpha = alpha)
+  mu_eta <- family$mu.eta(eta)
+  w <- wk * mu_eta^2 / family$variance(mu)
+  alpha <- sum(w * (eta + (yk - mu) / mu_eta - ok)) / sum(w)
+  list(w = w, mu = mu, eta = eta, alpha = alpha)
 }
 
 # A column of the design that is zero on every kept row has no rows to
@@ -218,15 +218,17 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # coefficients; its standardisation is one scale per term (D30, #57).
   needs_scale <- scale && any(vapply(enc$specs, function(s) !identical(s$penalty, "none"), TRUE))
   null <- act_null_fit(family, yk, wk, ok_null)
-  sc <- if (needs_scale) act_scale_weights(enc, null$w, terms)
+  sc <- if (needs_scale) act_scale_weights(enc, null$w)
         else list(unit = lapply(seq_along(enc$specs), function(j) rep(1, enc$widths[j])))
   unit_w <- unlist(sc$unit, use.names = FALSE)
-  # scale = FALSE sets every unit weight to 1 through the override, so each
-  # multiplier is λ times the term's weight, the same in every fold (D43, #85).
+  # unit_w_override replaces the unit weights. scale = FALSE sets every one
+  # to 1 through it, so each multiplier is λ times the term's weight, the
+  # same in every fold (D43, #85); the tests pass a full fit's weights
+  # through it to refit one fold's rows as the CV loop fits them (§6.4).
   if (!scale && is.null(unit_w_override)) unit_w_override <- rep(1, enc$k)
   if (!is.null(unit_w_override)) {
     if (length(unit_w_override) != enc$k) abort_data("unit_w_override must have one value per coefficient")
-    unit_w <- unit_w_override # held fixed across folds (§6.4)
+    unit_w <- unit_w_override
   }
   # A path or CV fit is penalised at every λ it visits, so its fused terms are
   # split-coded like a single-λ fit's (#35).

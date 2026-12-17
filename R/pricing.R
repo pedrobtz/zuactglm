@@ -1,4 +1,4 @@
-# Stage 7: pricing outputs (relativities, lift, Gini, compare) and tariff export
+# Pricing outputs (relativities, lift, Gini, compare) and the tariff export
 # (§5.3, §6.8, D15).
 
 # The environment the fit's call is evaluated in: never the training data,
