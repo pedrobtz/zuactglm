@@ -63,9 +63,17 @@ act_relativities <- function(fit, term, interval = "refit") {
   } else {
     abort_data("term must be a term name or a term index")
   }
-  tm <- fit$terms[[i]]
-  if (!tm$kind %in% c("nominal", "fused"))
+  if (!fit$terms[[i]]$kind %in% c("nominal", "fused"))
     abort_data("act_relativities() is per level of a t_nominal() or t_fused() term")
+  act_relativities_of(fit, i, act_refit(fit))
+}
+
+# The relativity table of factor term i of a fit, from its refit rf: one
+# refit serves every table of act_tariff() and act_compare(), so a streamed
+# source is read once per call and every table comes from the same refit
+# (#101).
+act_relativities_of <- function(fit, i, rf) {
+  tm <- fit$terms[[i]]
   st <- fit$structure[[i]]
   var <- act_term_var(fit, i)
   join <- act_join(st)
@@ -79,7 +87,6 @@ act_relativities <- function(fit, term, interval = "refit") {
   base <- if (is.null(tm$map)) st$base else tm$raw_base
   empty <- if (is.null(tm$map)) own_empty else tm$raw_empty
   at <- match(unname(map), st$levels)
-  rf <- act_refit(fit)
   b0 <- rf$coefficients[["(Intercept)"]]
   base_rate <- fit$family$linkinv(b0)
   # The merged group of each level, aligned with `levels` by name (#25), and
@@ -243,11 +250,15 @@ act_lift <- function(fit, data, g = 10L, exposure = NULL) {
     levs <- fit$structure[[fterm]]$levels
     double_lift <- matrix(NA_real_, g, length(levs),
                           dimnames = list(NULL, levs))
-    for (i in seq_len(g)) for (lv in levs) {
-      idx <- which(grp == i & as.character(f) == lv)
-      ex <- sum(e[idx])
-      if (ex > 0) double_lift[i, lv] <- (sum(y[idx]) / ex) / overall
-    }
+    # One pass over the rows: each row's cell of the g x levels matrix, its
+    # exposure and response summed by cell in row order (#110).
+    lv <- match(as.character(f), levs)
+    ok <- !is.na(lv)
+    cell <- grp[ok] + g * (lv[ok] - 1L)
+    sums <- rowsum(cbind(e[ok], y[ok]), cell, reorder = TRUE)
+    at <- as.integer(rownames(sums))
+    has <- sums[, 1L] > 0
+    double_lift[at[has]] <- (sums[has, 2L] / sums[has, 1L]) / overall
   }
   list(lift = lift, double_lift = double_lift)
 }
@@ -297,16 +308,26 @@ act_gini_of <- function(h) {
 #' Compare two model versions
 #'
 #' Per level of every factor term the two fits share, the relativity under
-#' each model (from [act_relativities()]) and a status: `"unchanged"` when
-#' they agree, `"moved"` otherwise. Identical models report no change. A
-#' shared term whose two tables have no level in common has no rows.
+#' each model and a status: `"unchanged"` when they agree, `"moved"`
+#' otherwise. Identical models report no change. A shared term whose two
+#' tables have no level in common has no rows.
+#'
+#' The relativities are the published ones, from each fit's unpenalised
+#' refit ([act_relativities()]). The new fit's are put on the old fit's base:
+#' divided by the new relativity of the old base level, when the new table
+#' has that level, so two fits that price alike on different bases report
+#' no change. The Ginis are those of the fits as given, scored by [predict()]
+#' as [act_gini()] scores them, both on one exposure: `exposure` when given,
+#' else the old fit's default (see [act_lift()]), so the pair differs only
+#' by the fits' rankings.
 #'
 #' @param old,new [act_fit()] objects.
 #' @param data data frame both are scored on for the Gini comparison.
-#' @param exposure optional exposure per row, as in [act_lift()].
+#' @param exposure optional exposure per row, as in [act_lift()], used for
+#'   both Ginis.
 #' @return A list: `changes`, a data frame with `variable`, `level`, `old`,
-#'   `new`, `ratio` and `status`; and `gini`, the named pair of [act_gini()]
-#'   values on `data`.
+#'   `new` (on the old base), `ratio` and `status`; and `gini`, the named
+#'   pair of [act_gini()] values on `data` at the one exposure.
 #' @examples
 #' old <- act_fit(claims ~ t_nominal(region), family = poisson(),
 #'   offset = log(exposure), data = policies)
@@ -325,13 +346,20 @@ act_compare <- function(old, new, data, exposure = NULL) {
   factor_new <- which(vapply(new$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
   shared <- intersect(vars_old[factor_old], vars_new[factor_new])
   rows <- list()
+  # One refit per fit, whatever the number of shared terms (#101).
+  rf_old <- if (length(shared)) act_refit(old)
+  rf_new <- if (length(shared)) act_refit(new)
   for (v in shared) {
-    r1 <- act_relativities(old, v)
-    r2 <- act_relativities(new, v)
+    r1 <- act_relativities_of(old, factor_old[match(v, vars_old[factor_old])], rf_old)
+    r2 <- act_relativities_of(new, factor_new[match(v, vars_new[factor_new])], rf_new)
     lv <- intersect(r1$level, r2$level)
     if (!length(lv)) next # no level in common: the term has no rows (#84)
     o <- r1$relativity[match(lv, r1$level)]
-    nw <- r2$relativity[match(lv, r2$level)]
+    # The new table on the old fit's base, so two fits that price alike on
+    # other bases agree level by level (#112).
+    b_old <- r1$level[r1$base]
+    rebase <- if (b_old %in% r2$level) r2$relativity[r2$level == b_old] else 1
+    nw <- (r2$relativity / rebase)[match(lv, r2$level)]
     status <- ifelse(abs(nw - o) <= 1e-8 * pmax(1, abs(o)), "unchanged", "moved")
     rows[[v]] <- data.frame(variable = v, level = lv, old = o, new = nw,
                             ratio = nw / o, status = status,
@@ -340,9 +368,11 @@ act_compare <- function(old, new, data, exposure = NULL) {
   changes <- if (length(rows)) do.call(rbind, rows) else
     data.frame(variable = character(0), level = character(0), old = numeric(0),
                new = numeric(0), ratio = numeric(0), status = character(0))
-  list(changes = changes,
-       gini = c(old = act_gini_of(act_holdout(old, data, e)),
-                new = act_gini_of(act_holdout(new, data, e))))
+  # One exposure for both Ginis: the caller's, else the old fit's default,
+  # so the pair differs only by the models' rankings (#112).
+  h_old <- act_holdout(old, data, e)
+  h_new <- act_holdout(new, data, if (is.null(e)) h_old$exposure else e)
+  list(changes = changes, gini = c(old = act_gini_of(h_old), new = act_gini_of(h_new)))
 }
 
 # FNV-1a-64 of a raw vector, exact in doubles: the state is four 16-bit
@@ -369,8 +399,9 @@ act_coef_hash <- function(coef) {
   act_fnv1a64(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
 }
 
-# Minimal JSON serializer for the tariff document: named lists are objects,
-# unnamed lists and data frames are arrays (a data frame as an array of row
+# Minimal JSON serializer for the tariff document: named lists are objects
+# (an empty one with a names attribute, act_json_object(), too), unnamed
+# lists and data frames are arrays (a data frame as an array of row
 # objects), atomic vectors are scalars or arrays, NA/NULL become null.
 act_json_str <- function(s) {
   s <- enc2utf8(s)
@@ -384,6 +415,10 @@ act_json_str <- function(s) {
   }
   paste0("\"", s, "\"")
 }
+act_json_object <- function(x) {
+  if (is.null(names(x))) names(x) <- character(length(x))
+  x
+}
 act_json_serialize <- function(x) {
   if (is.null(x)) return("null")
   if (is.data.frame(x)) {
@@ -394,7 +429,10 @@ act_json_serialize <- function(x) {
     return(paste0("[", paste(rows, collapse = ","), "]"))
   }
   if (is.list(x)) {
-    if (length(x) && !is.null(names(x)) && all(nzchar(names(x))))
+    # A named list is an object, an empty one too, so a field keyed by term
+    # has one JSON type whether or not the tariff has terms (#111).
+    if (!is.null(names(x)) && !length(x)) return("{}")
+    if (!is.null(names(x)) && all(nzchar(names(x))))
       return(paste0("{", paste(paste0(act_json_str(names(x)), ":",
                                       vapply(x, act_json_serialize, character(1))),
                                collapse = ","), "}"))
@@ -509,17 +547,23 @@ act_tariff_replace <- function(path, write) {
 #' (`t_nominal(relevel(region, "west"))` as the fourth term writes
 #' `tariff_4_relevel_region___west__.csv`); `tariff.json` maps each term to
 #' its file in `files` and states the rule in `file_naming`. It also records
-#' the package version, family, formula, \eqn{\lambda}{lambda},
+#' the package version, family, its `link`, the Tweedie variance `power`
+#' (`null` for other families) and, when [act_tweedie()] chose it, the
+#' profile it was chosen by (`tweedie`: `power`, `grid`, `loglik`, else
+#' `null`), formula, \eqn{\lambda}{lambda},
 #' whether the penalty was scaled (`scale`, see [act_fit()]), the kept
 #' training rows' count and total exposure (the sum of
 #' `exp(offset)` over them, so the row count when there is no offset), the
 #' base rate, the exported coefficients and a hash of the
 #' coefficient vector, and per term the levels that had no rows in the fit
-#' (`empty_levels`). Each table has a row for every level of the factor, an
+#' (`empty_levels`). `tables` and `empty_levels` are JSON objects keyed by
+#' variable, `{}` for a tariff with no factor term left, and `files` an
+#' array. Each table has a row for every level of the factor, an
 #' empty one priced as the level it joined (see [act_fit()]) and flagged in
 #' its `empty` column, also for the `fit` of an [act_refit()], whose
 #' collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
-#' refit on the selected structure (D5), so a rating engine can reprice
+#' refit on the selected structure (D5), one refit for every table, so a
+#' streamed fit's source is read once more, and a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
 #' relativities. That holds for a log link and factor terms only: a fit with
 #' another link, or with a surviving [t_linear()], [t_spline()], [t_inter()]
@@ -583,7 +627,7 @@ act_tariff <- function(fit, path) {
   rf <- act_refit(fit)
   base_rate <- fit$family$linkinv(rf$coefficients[["(Intercept)"]])
   factor_idx <- which(vapply(fit$terms, function(tm) tm$kind %in% c("nominal", "fused"), TRUE))
-  tables <- lapply(factor_idx, function(i) act_relativities(fit, i))
+  tables <- lapply(factor_idx, function(i) act_relativities_of(fit, i, rf))
   names(tables) <- vapply(factor_idx, function(i) act_term_var(fit, i), character(1))
   # A control character in a level does not survive a CSV reader (#27).
   for (v in names(tables))
@@ -596,6 +640,13 @@ act_tariff <- function(fit, path) {
     package = "zuactglm",
     version = as.character(utils::packageVersion("zuactglm")),
     family = fit$family$family,
+    # The link and the variance power say which model the tables price: a
+    # Tweedie family is one per power, and act_tweedie(NULL) records the
+    # profile it chose the power by (#109).
+    link = fit$family$link,
+    power = if (identical(fit$family$family, "Tweedie")) fit$family$power else NULL,
+    tweedie = if (is.null(fit$tweedie)) NULL else
+      list(power = fit$tweedie$power, grid = fit$tweedie$grid, loglik = fit$tweedie$loglik),
     formula = paste(deparse(fit$formula), collapse = " "),
     lambda = fit$lambda,
     scale = !isFALSE(fit$scale), # a fit saved before fit$scale was scaled
@@ -605,11 +656,11 @@ act_tariff <- function(fit, path) {
     coefficient_hash = act_coef_hash(rf$coefficients),
     coefficient_hash_algorithm = "FNV-1a-64 over the little-endian IEEE-754 doubles of the coefficients, in order",
     coefficients = as.list(rf$coefficients),
-    empty_levels = lapply(tables, function(t) as.list(t$level[t$empty])),
+    empty_levels = act_json_object(lapply(tables, function(t) as.list(t$level[t$empty]))),
     file_naming = act_tariff_file_rule,
     files = lapply(seq_along(factor_idx), function(j)
       list(term = factor_idx[j], variable = names(tables)[j], file = table_files[j])),
-    tables = tables
+    tables = act_json_object(tables)
   )
   # The whole tariff is written into a new directory beside path and renamed
   # into place, so path never holds a mix of two exports or a partial one;

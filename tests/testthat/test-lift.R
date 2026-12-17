@@ -238,3 +238,30 @@ test_that("tied predicted rates stay in one lift group, whatever the row order (
   fit_u <- act_fit(y ~ t_linear(x), poisson(), data = u)
   expect_identical(act_lift(fit_u, u, g = 4L)$lift$n, rep(125L, 4L))
 })
+
+test_that("the double lift is linear in the rows: one group per row stays fast (#110)", {
+  skip_on_cran()
+  withr::local_seed(110)
+  n <- 6000L
+  d <- data.frame(a = factor(sample(letters[1:5], n, TRUE)), x = rnorm(n),
+                  exposure = runif(n, 0.2, 1))
+  d$y <- rpois(n, 0.3 * d$exposure * exp(0.2 * as.integer(d$a) + 0.3 * d$x))
+  fit <- act_fit(y ~ t_nominal(a) + t_linear(x), family = poisson(),
+                 offset = log(exposure), data = d)
+  # A cell loop over g groups and the levels costs O(g x levels x n): 4 s
+  # here before #110; one tabulation is milliseconds.
+  t <- system.time(L <- act_lift(fit, d, g = n))[["elapsed"]]
+  expect_lt(t, 1)
+  # Oracle: each cell's rate written out from the groups.
+  rate <- predict(fit, d, type = "response")
+  grp <- direct_lift_groups(rate, n)
+  overall <- sum(d$y) / sum(d$exposure)
+  want <- matrix(NA_real_, n, 5L, dimnames = list(NULL, letters[1:5]))
+  cell <- split(seq_len(n), list(grp, d$a), drop = TRUE)
+  for (nm in names(cell)) {
+    idx <- cell[[nm]]
+    ex <- sum(d$exposure[idx])
+    if (ex > 0) want[grp[idx[1]], as.character(d$a[idx[1]])] <- (sum(d$y[idx]) / ex) / overall
+  }
+  expect_equal(L$double_lift, want, tolerance = 1e-12)
+})

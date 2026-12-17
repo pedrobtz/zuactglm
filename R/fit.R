@@ -212,8 +212,8 @@ act_response <- function(y, weights, family, domain = TRUE, quiet = FALSE) {
 # refit's collapsed fused or lasso-merged term maps each raw level to its
 # group, so the refit scores raw data (#30). A raw level the map lacks is
 # unseen in the fit.
-act_term_factor <- function(tm, data, env, what) {
-  f <- act_factor(act_eval(tm$f, data, env), what)
+act_term_factor <- function(tm, data, env, what, x = act_eval(tm$f, data, env)) {
+  f <- act_factor(x, what)
   if (is.null(tm$map)) return(f)
   raw <- as.character(f)
   if (any(!raw %in% names(tm$map)))
@@ -380,7 +380,7 @@ act_indicator_spec <- function(tm, x, keep) {
 
 # Build the encoded design for the kept rows. When structure is given (from a
 # fit), levels and bases come from it and unseen factor levels are refused.
-act_encode <- function(terms, structure, data, env, offset, weights) {
+act_encode <- function(terms, structure, data, env, offset, weights, max_coef = Inf) {
   n <- NROW(data)
   keep <- is.finite(offset) & is.finite(weights) & weights > 0
   dropped <- sum(!keep)
@@ -417,8 +417,18 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       if (tm$kind == "nominal") {
         f <- act_term_factor(tm, data, env, "a nominal term")
       } else {
+        # A fused term's chain is its factor's level order, which a
+        # character vector does not declare: factor() would sort it
+        # alphabetically, and "5-10" would follow "20-30" (#105). predict()
+        # reads it against the fit's levels, so only the fit refuses it.
+        x <- act_eval(tm$f, data, env)
+        if (is.null(st) && is.character(x))
+          abort_data(sprintf(paste(
+            "t_fused(%s) needs a factor: its level order is the chain of adjacent levels",
+            "the lasso fuses, and a character vector has none; use",
+            "factor(x, levels = ...) with the levels in order"), act_term_label(tm$f)))
         # A refit's fused term on its groups reads them through its map (#78).
-        f <- act_term_factor(tm, data, env, "a fused term")
+        f <- act_term_factor(tm, data, env, "a fused term", x)
         if (!is.ordered(f)) f <- factor(f, levels = levels(f), ordered = TRUE)
       }
       levels <- if (is.null(st)) levels(f) else st$levels
@@ -471,6 +481,15 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
           interior <- if (n_int > 0L)
             stats::quantile(xo, probs = seq_len(n_int) / (n_int + 1), names = FALSE,
                             type = 7) else numeric(0)
+          # Values tied on a few points (most of them 0, say) put several
+          # quantiles on one value, and a knot repeated there leaves the
+          # basis rank-deficient: a data problem, refused as one, not a
+          # Hessian that fails later as non-convergence (#113).
+          if (any(diff(c(range(xo)[1], interior, range(xo)[2])) <= 0))
+            abort_data(sprintf(paste(
+              "the quantile knots of %s repeat: its values are tied on too few points for",
+              "df = %d; give a smaller df, or knots = at distinct values"),
+              act_term_label(tm$x), tm$df))
           c(rep(range(xo)[1], ord), interior, rep(range(xo)[2], ord))
         }
       } else st$knots
@@ -496,14 +515,14 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
       # unchanged) and the fit stays identified without a penalty. Dropping
       # the first also makes monotone bounds on the kept coefficients a bound
       # on every first difference of the full coefficient vector.
-      # splineDesign() refuses no values; zero rows are a basis with none (#84).
-      block <- if (length(xk)) splines::splineDesign(knots, xk, ord)[, -1L, drop = FALSE]
-               else matrix(0, 0L, tm$df - 1L)
+      # The basis is built once the coefficients are counted against
+      # max_coef, below (#114).
       struct[[i]] <- list(kind = "spline", knots = knots, ord = ord, df = tm$df - 1L,
                           monotone = tm$monotone, na = na)
       specs[[length(specs) + 1L]] <- list(
-        kind = "spline", name = act_term_label(tm$x), block = block, df = tm$df - 1L,
-        monotone = tm$monotone, penalty = tm$penalty, weight = tm$weight)
+        kind = "spline", name = act_term_label(tm$x), block = NULL, xk = xk, knots = knots,
+        ord = ord, df = tm$df - 1L, monotone = tm$monotone, penalty = tm$penalty,
+        weight = tm$weight)
     } else if (tm$kind == "inter") {
       f <- act_factor(act_eval(tm$f, data, env), "an interaction term")
       g <- act_factor(act_eval(tm$g, data, env), "an interaction term")
@@ -565,6 +584,19 @@ act_encode <- function(terms, structure, data, env, offset, weights) {
     offsets <- c(offsets, k); widths <- c(widths, as.integer(w))
     strides <- c(strides, as.integer(st))
     k <- k + w
+  }
+  # A model too large for max_coef is refused before its spline bases, n
+  # rows by df columns each, are built (§4.5, #114).
+  if (k > max_coef)
+    abort_size(sprintf("%d coefficients exceed max_coef = %d", k, max_coef))
+  for (j in seq_along(specs)) {
+    s <- specs[[j]]
+    if (s$kind != "spline") next
+    # splineDesign() refuses no values; zero rows are a basis with none (#84).
+    s$block <- if (length(s$xk)) splines::splineDesign(s$knots, s$xk, s$ord)[, -1L, drop = FALSE]
+               else matrix(0, 0L, s$df)
+    s$xk <- NULL; s$knots <- NULL; s$ord <- NULL
+    specs[[j]] <- s
   }
   list(specs = specs, structure = struct, widths = widths, strides = strides,
        offsets = offsets, k = k, dropped = dropped, keep = keep,
@@ -927,7 +959,8 @@ act_term_groups <- function(tm, st, coef) {
 #'   in [stats::glm()], so a row with no trials is dropped too.
 #' @param max_coef maximum number of coefficients, a whole number >= 1,
 #'   counted after empty levels are removed; a larger model is refused with
-#'   `zuactglm_error_size` before any allocation.
+#'   `zuactglm_error_size` once its terms' columns are counted, before any
+#'   spline basis, Hessian or workspace of that size is allocated.
 #' @param lambda penalty level, one finite number >= 0; 0 (default) is the
 #'   unpenalised fit, `"path"` fits the whole \eqn{\lambda}{lambda} path, `"cv"` selects \eqn{\lambda}{lambda} by
 #'   grouped cross-validation (needs `group`). The path starts at \eqn{\lambda_{max}}{lambda_max}, the
@@ -938,6 +971,10 @@ act_term_groups <- function(tm, st, coef) {
 #'   `glmnet` fits its `penalty.factor = 0` columns, and a ridge term (a
 #'   [t_spline()] by default) under its ridge at \eqn{\lambda_{max}}{lambda_max} itself, which a short
 #'   search finds. A search that does not end is `zuactglm_error_converge`.
+#'   A ridge never sets a coefficient to zero, so a model without a lasso term
+#'   of positive weight (ridge terms only, a [t_spline()] included) has no
+#'   \eqn{\lambda_{max}}{lambda_max}: its `"path"` or `"cv"` is refused with
+#'   `zuactglm_error_data`, and it is fitted at a numeric `lambda`.
 #' @param maxit maximum IRLS iterations, a whole number >= 1;
 #'   non-convergence is `zuactglm_error_converge`.
 #' @param tol convergence tolerance, a number > 0. IRLS has converged when
@@ -1003,6 +1040,16 @@ act_term_groups <- function(tm, st, coef) {
 #'   `scale_weights` record the penalty's scaling, and `lasso` and `ridge`
 #'   the multipliers at the fit's \eqn{\lambda}{lambda}, one per solver coordinate (the steps of a
 #'   fused term).
+#'
+#'   The fit keeps the environment it was called from (`call_env`), as well
+#'   as the formula's, which [stats::glm()] keeps too: [act_refit()],
+#'   [act_relativities()] and [act_tariff()] evaluate the call's `data`,
+#'   `offset` and `weights` there again, and [predict()] the terms in the
+#'   formula's. The global environment is saved as a reference, but
+#'   [saveRDS()] of a fit made inside a function writes that function's
+#'   frame with it, every object in it included (a 500-row fit beside a
+#'   vector of 5e6 doubles writes 40 MB). Fit at top level, or remove large
+#'   objects from the frame, before saving such a fit.
 #' @examples
 #' # Unpenalised: the fit stats::glm() gives
 #' fit <- act_fit(claims ~ t_nominal(region) + t_linear(bonus_malus),

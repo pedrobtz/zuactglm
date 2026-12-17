@@ -698,3 +698,36 @@ SEXP zag_hash(SEXP parts)
     snprintf(buf, sizeof buf, "%016llx", (unsigned long long)h);
     return Rf_mkString(buf);
 }
+
+/* The cross-validation fold of each group key (#107, D20): FNV-1a-64 over
+ * the key's bytes (act_folds() passes its canonical UTF-8 text), its high
+ * and low 32 bits xor-ed so that every bit of the hash reaches the low ones
+ * (a multiply by the odd FNV prime leaves bit i of the state depending on
+ * bits 0..i alone), then mod k, plus 1. Integer arithmetic, so the fold is
+ * the same on every platform. */
+SEXP zag_key_folds(SEXP keys, SEXP k)
+{
+    if (TYPEOF(keys) != STRSXP) zag_abort("abort_data", "zag_key_folds needs a character vector");
+    if (TYPEOF(k) != INTSXP || Rf_xlength(k) != 1 || INTEGER(k)[0] == NA_INTEGER ||
+        INTEGER(k)[0] < 1)
+        zag_abort("abort_data", "zag_key_folds needs one positive integer k");
+    const uint32_t kk = (uint32_t)INTEGER(k)[0];
+    const uint64_t prime = 0x100000001b3ULL;
+    R_xlen_t n = Rf_xlength(keys);
+    SEXP out = PROTECT(Rf_allocVector(INTSXP, n));
+    int *o = INTEGER(out);
+    for (R_xlen_t i = 0; i < n; ++i) {
+        SEXP s = STRING_ELT(keys, i);
+        const unsigned char *c = (const unsigned char *)CHAR(s);
+        R_xlen_t len = Rf_xlength(s);
+        uint64_t h = 0xcbf29ce484222325ULL;
+        for (R_xlen_t b = 0; b < len; ++b) {
+            h ^= (uint64_t)c[b];
+            h *= prime;
+        }
+        uint32_t folded = (uint32_t)(h >> 32) ^ (uint32_t)(h & 0xffffffffU);
+        o[i] = (int)(folded % kk) + 1;
+    }
+    UNPROTECT(1);
+    return out;
+}

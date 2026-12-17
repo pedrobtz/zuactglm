@@ -30,17 +30,23 @@ are distinct on a case-insensitive filesystem and valid on every one
 (\code{t_nominal(relevel(region, "west"))} as the fourth term writes
 \code{tariff_4_relevel_region___west__.csv}); \code{tariff.json} maps each term to
 its file in \code{files} and states the rule in \code{file_naming}. It also records
-the package version, family, formula, \eqn{\lambda}{lambda},
+the package version, family, its \code{link}, the Tweedie variance \code{power}
+(\code{null} for other families) and, when \code{\link[=act_tweedie]{act_tweedie()}} chose it, the
+profile it was chosen by (\code{tweedie}: \code{power}, \code{grid}, \code{loglik}, else
+\code{null}), formula, \eqn{\lambda}{lambda},
 whether the penalty was scaled (\code{scale}, see \code{\link[=act_fit]{act_fit()}}), the kept
 training rows' count and total exposure (the sum of
 \code{exp(offset)} over them, so the row count when there is no offset), the
 base rate, the exported coefficients and a hash of the
 coefficient vector, and per term the levels that had no rows in the fit
-(\code{empty_levels}). Each table has a row for every level of the factor, an
+(\code{empty_levels}). \code{tables} and \code{empty_levels} are JSON objects keyed by
+variable, \code{{}} for a tariff with no factor term left, and \code{files} an
+array. Each table has a row for every level of the factor, an
 empty one priced as the level it joined (see \code{\link[=act_fit]{act_fit()}}) and flagged in
 its \code{empty} column, also for the \code{fit} of an \code{\link[=act_refit]{act_refit()}}, whose
 collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
-refit on the selected structure (D5), so a rating engine can reprice
+refit on the selected structure (D5), one refit for every table, so a
+streamed fit's source is read once more, and a rating engine can reprice
 from the tables alone: rate = base rate x product of the term
 relativities. That holds for a log link and factor terms only: a fit with
 another link, or with a surviving \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_spline]{t_spline()}}, \code{\link[=t_inter]{t_inter()}}

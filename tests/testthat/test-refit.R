@@ -458,3 +458,30 @@ test_that("act_refit() of a fit whose data is gone is a data error (#84)", {
   expect_error(act_refit(fit), class = "zuactglm_error_data")
   expect_error(act_relativities(fit, "a"), class = "zuactglm_error_data")
 })
+
+test_that("act_tariff() and act_compare() refit once per fit, reading a stream once (#101)", {
+  d <- fused_pricing_fixture()
+  withr::local_seed(101)
+  d$b <- factor(sample(c("u", "v", "w"), nrow(d), TRUE))
+  form <- y ~ t_fused(f) + t_nominal(b, penalty = "lasso")
+  batches <- split(d, rep(1:4, length.out = nrow(d)))
+  calls <- 0L
+  src <- function() { calls <<- calls + 1L; batches }
+  fit <- act_fit(form, family = poisson(), offset = log(exposure), data = src, lambda = 60)
+  mem <- act_fit(form, family = poisson(), offset = log(exposure),
+                 data = do.call(rbind, batches), lambda = 60)
+  expect_identical(calls, 1L)
+  # Two factor terms: one refit, so one more call of the source, not three.
+  dir <- tempfile("tariff")
+  out <- act_tariff(fit, dir)
+  expect_identical(calls, 2L)
+  # The tables are those of act_relativities(), each refitting on its own.
+  for (j in seq_along(out$document$tables))
+    expect_identical(out$document$tables[[j]], act_relativities(mem, j))
+  # act_compare() refits each fit once: two shared terms, two calls.
+  calls <- 0L
+  cmp <- act_compare(fit, fit, d)
+  expect_identical(calls, 2L)
+  expect_true(all(cmp$changes$status == "unchanged"))
+  expect_setequal(cmp$changes$variable, c("f", "b"))
+})

@@ -245,3 +245,28 @@ test_that("an unpenalised spline beside a ridge spline is the closed form with n
   beta <- solve(crossprod(X, d$w * X) + lam * P, crossprod(X, d$w * d$y))
   expect_equal(unname(coef(fit)), as.vector(beta), tolerance = 1e-8)
 })
+
+test_that("default spline knots that repeat are a data error naming the term (#113)", {
+  withr::local_seed(113)
+  n <- 2000L
+  # 70 % of the values at 0: the quantile knots repeat at the lower boundary.
+  d <- data.frame(x = ifelse(runif(n) < 0.7, 0, rexp(n)))
+  d$y <- rpois(n, exp(0.1 * d$x))
+  for (df in 5:7) for (pen in c("none", "ridge")) {
+    lab <- sprintf("df = %d, penalty = %s", df, pen)
+    q <- stats::quantile(d$x, seq_len(df - 4L) / (df - 3L), names = FALSE)
+    expect_true(any(diff(c(min(d$x), q, max(d$x))) == 0), label = lab)
+    err <- expect_error(
+      act_fit(y ~ t_spline(x, df = df, penalty = pen), poisson(), data = d,
+              lambda = if (pen == "none") 0 else 1),
+      class = "zuactglm_error_data", label = lab)
+    expect_match(conditionMessage(err), "quantile knots of x repeat", fixed = TRUE, label = lab)
+  }
+  # Knots at distinct values the user gives fit the same data.
+  kn <- c(rep(0, 4), 0.5, 1.5, rep(max(d$x), 4))
+  fit <- act_fit(y ~ t_spline(x, df = 6, knots = kn, penalty = "none"), poisson(), data = d)
+  expect_s3_class(fit, "act_fit")
+  # Data whose quantiles are distinct keep their default knots.
+  d$z <- rexp(n)
+  expect_s3_class(act_fit(y ~ t_spline(z, df = 7), poisson(), data = d, lambda = 1), "act_fit")
+})

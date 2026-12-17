@@ -1,6 +1,11 @@
 # The fitting engine behind act_fit(): encoding, §6.4 scaling, split-coding
 # map, one IRLS fit, the λ path with warm starts, and grouped CV selection.
 
+# Whether this process is a fork of the one that loaded the package, by its
+# process id against the one recorded at load, in C (#108, D14). parallel's
+# isChild() is not exported.
+act_forked <- function() .Call(C_zag_forked)
+
 # Resolve the thread count: threads = argument, else the option, else the
 # OpenMP maximum, capped by OMP_THREAD_LIMIT, by _R_CHECK_LIMIT_CORES_ (2) and
 # to 1 in a forked child (D14, §4.4).
@@ -10,11 +15,7 @@ act_resolve_threads <- function(threads) {
   lim <- suppressWarnings(as.integer(Sys.getenv("OMP_THREAD_LIMIT", "")))
   if (!is.na(lim) && lim >= 1L) cap <- min(cap, lim)
   if (nzchar(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))) cap <- min(cap, 2L)
-  forked <- tryCatch({
-    is_child <- get("isChild", envir = asNamespace("parallel"), inherits = FALSE)
-    isTRUE(is_child())
-  }, error = function(e) FALSE)
-  if (forked) cap <- 1L
+  if (act_forked()) cap <- 1L
   if (is.null(threads)) threads <- getOption("zuactglm.threads")
   if (is.null(threads)) return(max(1L, cap))
   if (!is.numeric(threads) || length(threads) != 1 || !is.finite(threads) ||
@@ -198,9 +199,9 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # deviance change of tol leaves the coefficients about sqrt(tol) from the
   # optimum, so the step test asks for 1e-4 of that (D47, #123).
   step_tol <- if (act_canonical_link(family)) NULL else 1e-4 * sqrt(tol)
-  enc <- act_encode(terms, NULL, data, env, offset, weights)
-  if (enc$k > max_coef)
-    abort_size(sprintf("%d coefficients exceed max_coef = %d", enc$k, max_coef))
+  # act_encode() counts the coefficients against max_coef before it builds a
+  # spline basis (#114).
+  enc <- act_encode(terms, NULL, data, env, offset, weights, max_coef)
   if (enc$k == 0L) abort_data("the formula has no estimable columns")
   act_check_columns(enc)
 
@@ -518,7 +519,12 @@ act_engine <- function(terms, family, y, data, offset, weights, env,
   # the intercept-only fit.
   lambda_max <- function() {
     pen <- lasso_mask & lasso_unit > 0
-    if (!any(pen)) abort_data("the lambda path needs at least one lasso term with a positive weight")
+    # A ridge term is penalised, but it is never zero at any λ, so a model
+    # whose penalties are all ridges has no λ_max to start a path from (#106).
+    if (!any(pen)) abort_data(paste(
+      "the lambda path needs at least one lasso term with a positive weight: it starts at",
+      "lambda_max, the smallest lambda at which every lasso coefficient is zero, and a",
+      "ridge penalty sets no coefficient to zero; fit a ridge-only model at a numeric lambda"))
     y0 <- yk; w0 <- wk
     if (!is.null(fam_code)) { y0 <- as.double(y0); w0 <- as.double(w0) }
     base0 <- as.double(ok + enc$fixed_offset)

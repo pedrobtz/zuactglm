@@ -491,3 +491,63 @@ test_that("a write failure part-way leaves the earlier export intact (#80)", {
   expect_false(file.exists(fresh))
   expect_identical(list.files(parent, all.files = TRUE, no.. = TRUE), "tariff")
 })
+
+test_that("tables and empty_levels are JSON objects even when the tariff has none (#111)", {
+  withr::local_seed(111)
+  d <- data.frame(x = rnorm(300), exposure = runif(300, 0.5, 1))
+  d$y <- rpois(300, d$exposure)
+  # The lasso drops the only term, so the tariff is the base rate alone.
+  fit <- act_fit(y ~ t_linear(x, penalty = "lasso"), poisson(), offset = log(exposure),
+                 data = d, lambda = 1e3)
+  expect_identical(unname(fit$coefficients[["x"]]), 0)
+  dir <- tempfile("tariff")
+  act_tariff(fit, dir)
+  json <- readLines(file.path(dir, "tariff.json"), warn = FALSE)
+  expect_match(json, "\"empty_levels\":{}", fixed = TRUE)
+  expect_match(json, "\"tables\":{}", fixed = TRUE)
+  expect_match(json, "\"files\":[]", fixed = TRUE)
+  # With a table, both are objects keyed by the variable, as before.
+  fit2 <- tariff_fixture_fit()$fit
+  dir2 <- tempfile("tariff")
+  act_tariff(fit2, dir2)
+  json2 <- readLines(file.path(dir2, "tariff.json"), warn = FALSE)
+  expect_match(json2, "\"empty_levels\":{\"a\":[],\"b\":[]}", fixed = TRUE)
+  expect_match(json2, "\"tables\":{\"a\":[{", fixed = TRUE)
+  # The serializer writes any named list as an object, an empty one too.
+  expect_identical(zuactglm:::act_json_serialize(stats::setNames(list(), character(0))), "{}")
+  expect_identical(zuactglm:::act_json_serialize(list()), "[]")
+})
+
+test_that("tariff.json records the link, the Tweedie power and how it was chosen (#109)", {
+  skip_if_not_installed("zujson")
+  withr::local_seed(109)
+  n <- 600
+  d <- data.frame(a = factor(sample(letters[1:3], n, TRUE)), exposure = runif(n, 0.5, 1))
+  # Compound Poisson-gamma amounts: a Tweedie response with power in (1, 2).
+  claims <- rpois(n, 0.8 * d$exposure * exp(0.3 * (d$a == "b")))
+  d$y <- vapply(claims, function(m) sum(rgamma(m, shape = 2, rate = 2)), 0)
+  chosen <- act_fit(y ~ t_nominal(a), act_tweedie(NULL), offset = log(exposure), data = d)
+  dir <- tempfile("tariff")
+  act_tariff(chosen, dir)
+  doc <- zujson::json_parse_file(file.path(dir, "tariff.json"))
+  expect_identical(doc$family, "Tweedie")
+  expect_identical(doc$link, "log")
+  expect_identical(doc$power, chosen$tweedie$power)
+  expect_identical(doc$power, chosen$family$power)
+  expect_identical(as.numeric(unlist(doc$tweedie$grid)), chosen$tweedie$grid)
+  expect_identical(as.numeric(unlist(doc$tweedie$loglik)), chosen$tweedie$loglik)
+  # A power given to act_tweedie() was not chosen: no profile.
+  given <- act_fit(y ~ t_nominal(a), act_tweedie(1.5), offset = log(exposure), data = d)
+  dir2 <- tempfile("tariff")
+  act_tariff(given, dir2)
+  json <- readLines(file.path(dir2, "tariff.json"), warn = FALSE)
+  expect_match(json, "\"power\":1.5,", fixed = TRUE)
+  expect_match(json, "\"tweedie\":null", fixed = TRUE)
+  # A family without a power writes null for it, so the fields are always there.
+  pois <- tariff_fixture_fit()$fit
+  dir3 <- tempfile("tariff")
+  act_tariff(pois, dir3)
+  json3 <- readLines(file.path(dir3, "tariff.json"), warn = FALSE)
+  expect_match(json3, "\"family\":\"poisson\",\"link\":\"log\",\"power\":null,\"tweedie\":null",
+               fixed = TRUE)
+})

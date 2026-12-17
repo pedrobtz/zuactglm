@@ -121,7 +121,10 @@ t_fixed <- function(f, relativities) {
 #'
 #' @param f ordered factor, evaluated in `data`, whose declared levels and
 #'   their order are kept (an unordered factor is taken in its level order).
-#'   Missing values become a `(missing)` level.
+#'   A character vector, which declares no order, is refused with
+#'   `zuactglm_error_data` (`factor()` would sort it alphabetically, so
+#'   `"5-10"` would follow `"20-30"`); [predict()] reads one against the
+#'   fit's levels. Missing values become a `(missing)` level.
 #' @param monotone `"none"` (default), `"increasing"` (\eqn{\delta \ge 0}{delta >= 0}) or
 #'   `"decreasing"` (\eqn{\delta \le 0}{delta <= 0}).
 #' @param penalty `"lasso"` (default) or `"none"`; the lasso is on the
@@ -172,8 +175,11 @@ t_fused <- function(f, monotone = c("none", "increasing", "decreasing"),
 #' @param knots optional full knot vector passed to
 #'   `splines::splineDesign()`, finite and taken in sorted order; the default
 #'   places the boundary knots at the range of the fit's values and the
-#'   interior knots at their quantiles. Every value of the fit must lie
-#'   within the boundary knots, or the fit is refused with
+#'   interior knots at their quantiles. Those knots must be distinct: values
+#'   tied on too few points for `df` (most of them 0, say) repeat a
+#'   quantile, and the fit is refused with `zuactglm_error_data`, naming the
+#'   term; a smaller `df` or `knots =` fits it. Every value of the fit must
+#'   lie within the boundary knots, or the fit is refused with
 #'   `zuactglm_error_data`.
 #' @param na `"error"` (default) refuses missing values; `"level"` adds an
 #'   indicator column for them when the fit's data has one, priced for every

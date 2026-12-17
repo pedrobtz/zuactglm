@@ -259,3 +259,25 @@ test_that("term arguments are refused with zuactglm_error_data (#82)", {
   # predict()'s type.
   expect_error(predict(fit, d, type = "foo"), class = "zuactglm_error_data")
 })
+
+test_that("max_coef is checked before any spline basis is built (#114)", {
+  withr::local_seed(114)
+  d <- data.frame(x = runif(400), f = factor(sample(letters[1:3], 400, TRUE)))
+  d$y <- rpois(400, 1)
+  count <- new.env()
+  count$n <- 0L
+  trace("splineDesign", tracer = bquote(assign("n", get("n", .(count)) + 1L, envir = .(count))), print = FALSE,
+        where = asNamespace("splines"))
+  on.exit(untrace("splineDesign", where = asNamespace("splines")), add = TRUE)
+  # 1 + 2 + 199 coefficients; the basis would be 400 x 200 doubles.
+  err <- expect_error(act_fit(y ~ t_nominal(f) + t_spline(x, df = 200), poisson(), data = d,
+                              max_coef = 50),
+                      class = "zuactglm_error_size")
+  expect_match(conditionMessage(err), "202 coefficients exceed max_coef = 50", fixed = TRUE)
+  expect_identical(count$n, 0L)
+  # Within the limit the basis is built, once per spline term.
+  fit <- act_fit(y ~ t_nominal(f) + t_spline(x, df = 6), poisson(), data = d, lambda = 1,
+                 max_coef = 8)
+  expect_length(fit$coefficients, 8L)
+  expect_gt(count$n, 0L)
+})

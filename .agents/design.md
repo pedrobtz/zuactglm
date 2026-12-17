@@ -285,7 +285,9 @@ block, each with its right-hand side, plus the row scratch, and one thread
 runs whenever the dense Hessian's `K(2K+1) · 8` bytes fit;
 `ctest/test_accumulate.c` checks that layout, and `accumulate_rows(budget
 = Inf)` keeps that argument internal. K is counted
-after empty levels and `t_fixed()` terms are dropped, and the error names
+after empty levels and `t_fixed()` terms are dropped, from the terms'
+widths before any spline basis is built (2026-12-17, #114: a `df = 3000`
+spline allocated 923 MB before it was refused), and the error names
 the largest terms. The Hessian
 sits behind an internal accessor (column, diagonal, gradient update), so
 the §14 random-effects release can replace the store without touching
@@ -474,7 +476,8 @@ has missing values by design, and dropping rows changes the exposure base.
 
 `act_tariff()` writes one table per term (variable, level, merged group,
 relativity) and the base rate, as CSV, or as one JSON document that also
-records the package version, family, formula, λ, whether the penalty
+records the package version, family, link, Tweedie power and the
+profile that chose it (2026-12-17, #109), formula, λ, whether the penalty
 was scaled (§6.4), the data's row count and exposure, a hash of the
 coefficient vector, and which file holds each term's table (D45). The
 export is written beside its directory and renamed into place, replacing
@@ -687,7 +690,7 @@ Marked **(M)** when the maintainer decided it in the conversation and
   Gaussian, where the null fit's IRLS weights are constant and so w_j is
   `glmnet`'s sd; `glmnet`'s gaussian family divides its ridge λ by the
   response's sd, so that comparison scales the response to sd 1.
-- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a polynomial hash mod 2^31-1 of the group key, so they are a pure function of the key. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61). Amended 2026-12-16 (#77): λ_max divides by each coordinate's whole lasso multiplier, the term's weight times w_j (§6.4); w_j alone was right only at weight 1, and a weight of 0.25 left two coefficients non-zero at "λ_max". Amended 2026-12-16 (#122): the gradient is taken at the fit of the intercept, the unpenalised terms and the ridge terms, not at the intercept-only fit (D44).
+- **D20 (M, 2026-12-11).** Stage 5: λ_max = max |g_j|/w_j at the null fit (gradient of the IRLS quadratic there); the path is a log grid from λ_max with warm starts. Folds are a pure function of the group key: amended 2026-12-17 (#107), the fold is FNV-1a-64 (in C, `zag_key_folds`) over the key's canonical UTF-8 text, a number's being its `%.17g` digits whatever its storage type and `-0` that of 0, with the hash's high and low 32 bits xor-ed, mod k, plus 1; each distinct key is hashed once. It was a polynomial hash mod 2^31-1 of `as.character()`'s bytes, hashed row by row in R: with k = 31 a short key's fold depended on its last byte only (1:20000 filled 10 of 31 folds), the double 1e5 ("1e+05") and the integer 100000 fell in different folds, and a latin1 key in another fold than the same UTF-8 text. FNV-1a's multiply leaves bit i of the state depending on bits 0..i only, so its low bits alone would give k = 2 a fold set by the parity of the bytes' low bits; the xor-fold brings the high bits down. Every CV fit's folds changed. `lambda = "cv"` holds the §6.4 weights fixed across folds, refits at the chosen λ, and stores the path and CV table in the fit; `act_path()` reads them. `act_refit()` collapses merged fused levels and drops all-zero terms, refits unpenalised, and takes Wald SEs with Pearson dispersion for gaussian/gamma/Tweedie (§6.5, D5). Tweedie `power = NULL` is chosen by the profile log-likelihood of the compound Poisson-gamma mixture with Pearson dispersion over a 0.1 grid on (1, 2), stored in `fit$tweedie` (D9). Amended 2026-12-16: the profile's density, weights and degrees of freedom by D34 (#55), and the refit's dispersion and covariance by D35 (#61). Amended 2026-12-16 (#77): λ_max divides by each coordinate's whole lasso multiplier, the term's weight times w_j (§6.4); w_j alone was right only at weight 1, and a weight of 0.25 left two coefficients non-zero at "λ_max". Amended 2026-12-16 (#122): the gradient is taken at the fit of the intercept, the unpenalised terms and the ridge terms, not at the intercept-only fit (D44).
 - **D21 (M, 2026-12-11).** Stage 6: a batch-function `data` is assembled
   (data frames rbind-ed, zuarrow stream handles converted with
   `zuarrow::arrow_to_r`) and run through the same engine as in-memory data —
@@ -1313,6 +1316,72 @@ Marked **(M)** when the maintainer decided it in the conversation and
   converges (64 steps, `glm()` 55) with the other coefficients those of
   the fit without its rows, and fails at `maxit` without the skipped
   column; tools/compare/glm.R against `statmod`'s Tweedie the same way.
+
+- **D48 (C, 2026-12-17).** What `act_compare()` compares (#112, amends
+  D22). The relativities are the published ones, each fit's refit (D5),
+  one refit per fit (#101); the new fit's are divided by its relativity at
+  the old fit's base level when its table has that level, so `new` is on
+  the old base. The Ginis are of the fits as given, as `act_gini()` scores
+  them, both at one exposure: the caller's `exposure =`, else the old fit's
+  default (D22). Reason: two fits that price alike on different bases were
+  reported `"moved"` at every level by one constant ratio, and each Gini on
+  its own fit's default exposure (0.0447 against 0.0603, 0.0569 on a shared
+  one) ranked the exposures as much as the models. The refit's Gini was the
+  alternative; the fits' own keep `act_compare()`'s pair equal to
+  `act_gini()` of the same fits, and the refit is what the tables already
+  show.
+
+- **D49 (C, 2026-12-17).** A fused term needs a factor (#105, amends
+  §5.1). `t_fused()` on a character vector is `zuactglm_error_data` at fit
+  time, naming the term; an unordered factor is still taken in its level
+  order, and `predict()` still reads a character column against the fit's
+  levels. Reason: `factor()` sorts a character vector alphabetically, so
+  the bands `5-10`, `10-20`, `20-30` became the chain `10-20, 20-30, 5-10`
+  and the lasso fused non-adjacent bands without a word. Documenting the
+  alphabetical order was the alternative, but a fused term is defined by
+  its order (§4.2), and a factor is how R declares one; `t_nominal()` has
+  no chain and keeps accepting character vectors.
+
+- **D50 (C, 2026-12-17).** Repeated default spline knots (#113, extends
+  D40). A `t_spline()` without `knots =` whose boundary and interior
+  quantile knots are not strictly increasing is `zuactglm_error_data`,
+  naming the term and pointing to a smaller `df` or `knots =`. Reason: with
+  70 % of the values at 0 the quantiles repeat at the lower boundary, the
+  basis is rank-deficient, and the fit failed as
+  `zuactglm_error_converge` ("the weighted Hessian is not positive
+  definite"), or as a zero column with a message about user knots. Taking
+  unique quantiles and lowering `df` with a note was the alternative, but
+  it changes the number of coefficients the call asked for and the fit has
+  no place for a note; a refusal says what to change, as D40 refuses other
+  columns with nothing to estimate them from.
+
+- **D51 (C, 2026-12-17).** How a forked child is detected (#108, amends
+  D14). `R_init_zuactglm()` records the process id, and `zag_forked()`
+  compares `getpid()` with it, so a fork of the process that loaded the
+  package resolves to one thread; on Windows, which has no fork, it is
+  always `FALSE`. Reason: `parallel`'s `isChild()` is unexported, and
+  reaching it through `get()` evades the `:::` check without making it an
+  interface; it may change without notice. Documenting the dependency was
+  the alternative. The process id cannot see a fork made before the
+  package was loaded that then loads it itself, which `isChild()` saw for
+  `parallel`'s own forks: that limit is accepted, as the parent then never
+  ran this package's threads, though another package's OpenMP use in the
+  parent could still leave the runtime unusable in the child.
+
+- **D52 (C, 2026-12-17).** The environments a fit keeps (#102). A fit
+  keeps `call_env`, the frame `act_fit()` was called from, and its
+  formula's environment, and `act_fit()`'s help says so and what it costs
+  when saved: the global environment serialises as a reference, a
+  function's frame whole (a 500-row fit beside 5e6 doubles writes 40 MB).
+  Reason: the refit re-reads the training data by evaluating the call's
+  `data`, `offset` and `weights` where they were written (D23, D37), so it
+  needs the frame, and `predict()` needs the formula's environment, as
+  `glm()` keeps it in its terms. Storing only the bindings those
+  expressions name was the alternative: it would snapshot the data at fit
+  time, so a refit would no longer re-read it (D37), it would write the
+  training data into every fit made in a function, and it would not help
+  the usual case, a formula written in the call, whose environment is that
+  same frame.
 
 ## 14. Later versions, in the order they are expected
 

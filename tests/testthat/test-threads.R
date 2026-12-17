@@ -81,6 +81,22 @@ test_that("a forked child resolves to one thread", {
   expect_equal(fit$threads, 1L)
 })
 
+test_that("a fork is detected by its process id, not by parallel's internals (#108)", {
+  skip_if(.Platform$OS.type == "windows", "mcparallel needs fork")
+  skip_on_cran()
+  expect_false(zuactglm:::act_forked())
+  # Oracle: the child's process id differs from the parent's.
+  p <- parallel::mcparallel(list(forked = zuactglm:::act_forked(), pid = Sys.getpid()),
+                            silent = TRUE)
+  child <- parallel::mccollect(p)[[1]]
+  expect_true(child$forked)
+  expect_false(child$pid == Sys.getpid())
+  # The thread resolution no longer reaches parallel's unexported isChild();
+  # covr adds its own ::: calls to the body, so only that name is looked for.
+  expect_false(any(grepl("isChild", deparse(body(zuactglm:::act_resolve_threads)),
+                         fixed = TRUE)))
+})
+
 test_that("zuactglm_info reports the threading build facts", {
   info <- zuactglm_info()
   expect_true(is.logical(info$openmp))

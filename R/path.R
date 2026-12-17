@@ -2,16 +2,30 @@
 
 # Folds by group: a pure function of the key, so all rows of a policy land in
 # one fold and the assignment does not depend on row order or a seed (§6.5).
-# The hash is a polynomial mod 2^31 - 1 over the key's bytes, exact in
-# doubles and stable across sessions.
-act_key_hash <- function(key) {
-  p <- 2147483647
-  h <- 0
-  for (b in charToRaw(key)) h <- (h * 31 + as.numeric(b)) %% p
-  h
+# The key is taken as canonical text, so its storage does not move it: a
+# number (integer or double) is its 17-significant-digit text, -0 that of 0,
+# anything else its as.character() text in UTF-8 (#107, D20).
+act_fold_keys <- function(group) {
+  if (is.numeric(group)) {
+    x <- as.double(group)
+    x[!is.na(x) & x == 0] <- 0
+    key <- sprintf("%.17g", x)
+  } else {
+    key <- as.character(group)
+  }
+  key[is.na(key)] <- "NA"
+  enc2utf8(key)
 }
 
 #' Cross-validation folds by group
+#'
+#' The fold of a key is FNV-1a-64 of its text's UTF-8 bytes, the hash's high
+#' and low 32 bits combined by exclusive or, modulo `k`, plus 1: a pure
+#' function of the key, the same in every session and on every platform. A
+#' number's text is its 17 significant digits (`sprintf("%.17g")`), so an
+#' integer and a double of the same value share a fold, and `-0` is `0`; a
+#' factor's is its label, and other keys are taken by [as.character()], in
+#' any encoding.
 #'
 #' @param group a vector of group keys, one per row.
 #' @param k number of folds (>= 2).
@@ -24,7 +38,10 @@ act_key_hash <- function(key) {
 act_folds <- function(group, k = 10L) {
   k <- act_check_count(k, "k", 2L)
   if (length(group) == 0L) abort_data("group must not be empty")
-  unname(vapply(as.character(group), function(s) as.integer(act_key_hash(s) %% k + 1), integer(1)))
+  # Each distinct key is hashed once, in C (#107).
+  keys <- act_fold_keys(group)
+  u <- unique(keys)
+  .Call(C_zag_key_folds, u, k)[match(keys, u)]
 }
 
 #' The penalty path of a fit
