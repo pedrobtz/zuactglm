@@ -3,13 +3,21 @@
 The published relativities come from the unpenalised refit on the
 selected structure (D5), so `relativity` is
 [`exp()`](https://rdrr.io/r/base/Log.html) of the refit coefficient
-against the base level for a log link (on the response scale in general:
-`linkinv(intercept + coef) / linkinv(intercept)`). `interval = "refit"`,
-the only value in v0.1.0 (D15), gives Wald intervals from the refit's
-standard errors, conditional on the selected structure. Levels merged
-with the base carry `merged_with_base = TRUE` and `NA` intervals — a
-flag, not a zero-width interval. A level with no rows in the fit has
-`empty = TRUE` and the relativity of the level it joined (see
+against the base level. A relativity needs a log link: under any other
+link `linkinv(intercept + coef) / linkinv(intercept)` changes with the
+other terms' levels and the offset, so it is not a relativity, and its
+delta-method interval can be reversed. A fit with another link is
+refused with `zuactglm_error_data`, as
+[`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)
+refuses it;
+[`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
+gives its link-scale Wald coefficients, `se` and `vcov`.
+`interval = "refit"`, the only value in v0.1.0 (D15), gives Wald
+intervals from the refit's standard errors, conditional on the selected
+structure. Levels merged with the base carry `merged_with_base = TRUE`
+and `NA` intervals — a flag, not a zero-width interval. A level with no
+rows in the fit has `empty = TRUE` and the relativity of the level it
+joined (see
 [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)):
 an empty nominal level is merged with the base.
 

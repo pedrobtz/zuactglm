@@ -5,7 +5,7 @@
 - [`act_compare()`](https://pedrobtz.github.io/zuactglm/reference/act_compare.md)
   : Compare two model versions
 - [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)
-  : Fit a generalised linear model
+  : Fit a penalised generalised linear model
 - [`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md)
   : Cross-validation folds by group
 - [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)

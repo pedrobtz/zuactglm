@@ -72,7 +72,7 @@ fit <- act_fit(
   lambda = 20
 )
 act_groups(fit)
-#> [[1]]
+#> $driver_age
 #>             term level coefficient group       type empty
 #> 18-20 driver_age 18-20   0.7513485     1 constraint FALSE
 #> 21-23 driver_age 21-23   0.7513485     1       free FALSE

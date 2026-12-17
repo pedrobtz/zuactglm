@@ -1,6 +1,6 @@
-# Fit a generalised linear model
+# Fit a penalised generalised linear model
 
-IRLS over terms built from
+Fits a generalised linear model over terms built from
 [`t_linear()`](https://pedrobtz.github.io/zuactglm/reference/t_linear.md),
 [`t_nominal()`](https://pedrobtz.github.io/zuactglm/reference/t_nominal.md),
 [`t_inter()`](https://pedrobtz.github.io/zuactglm/reference/t_inter.md),
@@ -8,8 +8,18 @@ IRLS over terms built from
 [`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
 and
 [`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md),
-matching [`stats::glm()`](https://rdrr.io/r/stats/glm.html) for the
-corresponding `stats` families when `lambda = 0`.
+penalised by a lasso, a ridge or neither per term, by iteratively
+reweighted least squares (IRLS). Each outer step passes over the rows
+once to build the quadratic approximation of the deviance at the current
+coefficients; the inner step minimises that quadratic plus the penalties
+by coordinate descent, each coefficient held within its bounds (the
+monotone and sign constraints), with no pass over the data; a line
+search on the penalised deviance then takes the step. Fused levels and
+spline smoothness are penalties on reparametrised coefficients, so every
+term is solved by that one engine. With `lambda = 0` and no binding
+bound the fit is the one
+[`stats::glm()`](https://rdrr.io/r/stats/glm.html) gives for the
+corresponding `stats` family.
 
 ## Usage
 
@@ -65,8 +75,14 @@ act_fit(
   data frame the terms and offset are evaluated in (a matrix is refused:
   convert it with
   [`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html)), or a
-  function returning a list of batches (data frames, or arrow record
-  batches when zuarrow is installed).
+  function returning a data frame or a list of batches (data frames, or
+  arrow record batches when zuarrow is installed), called once per read.
+  It is not a generator called until it is exhausted: a function that
+  returns a bare data frame is called a second time, and refused with
+  `zuactglm_error_data` unless that second result is
+  [`identical()`](https://rdrr.io/r/base/identical.html) to the first,
+  so a source that yields one chunk per call is refused rather than
+  fitted on its first chunk.
   [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md),
   [`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)
   and
@@ -100,7 +116,10 @@ act_fit(
   maximum number of coefficients, a whole number \>= 1, counted after
   empty levels are removed; a larger model is refused with
   `zuactglm_error_size` once its terms' columns are counted, before any
-  spline basis, Hessian or workspace of that size is allocated.
+  spline basis, Hessian or workspace of that size is allocated. The
+  error names the three terms with the most coefficients, and its
+  condition carries `coefficients`, `max_coef` and `terms`, every term's
+  count, largest first.
 
 - lambda:
 
@@ -136,15 +155,16 @@ act_fit(
   Under a non-canonical link (Gamma, inverse Gaussian or
   [`act_tweedie()`](https://pedrobtz.github.io/zuactglm/reference/act_tweedie.md)
   with the log link, for example), where IRLS converges linearly, the
-  step must also move no coefficient by more than `1e-4 * sqrt(tol)`
-  times its size plus the smaller of 1 and the coefficient that moves
-  the linear predictor by one (in IRLS-weighted root mean square), plus
-  `inner_tol`: the deviance test alone stops such a fit about 1e-7 from
-  the optimum. Under a canonical link IRLS is Newton's method and the
-  deviance test is enough. The default puts unpenalised coefficients
-  within 1e-8 relative of the maximum-likelihood ones for every family,
-  closer than [`glm()`](https://rdrr.io/r/stats/glm.html) at its own
-  default `epsilon = 1e-8`.
+  step must also move no coefficient by more than
+  `1e-4 * sqrt(tol) + inner_tol` times the sum of its size and the
+  smaller of 1 and the coefficient that moves the linear predictor by
+  one (in IRLS-weighted root mean square): the deviance test alone stops
+  such a fit about 1e-7 from the optimum. Under a canonical link IRLS is
+  Newton's method and the deviance test is enough. The default puts
+  unpenalised coefficients within 1e-8 relative of the
+  maximum-likelihood ones for every family, closer than
+  [`glm()`](https://rdrr.io/r/stats/glm.html) at its own default
+  `epsilon = 1e-8`.
 
 - inner_maxit:
 
@@ -157,8 +177,15 @@ act_fit(
 
 - inner_tol:
 
-  coordinate-descent step tolerance, a number \> 0: an inner step has
-  converged when no coefficient moves by more than this in a sweep.
+  coordinate-descent step tolerance, a number \> 0, relative: an inner
+  step has converged when no coefficient moves in a sweep by more than
+  `inner_tol` times the sum of its size and the smaller of 1 and the
+  coefficient that moves the linear predictor by one, measured against
+  the intercept (\\\sqrt{H\_{11} / H\_{jj}}\\ in the inner system's
+  curvature). A coefficient of a covariate on a wide or narrow scale is
+  so held to the same precision whatever its units, and the intercept,
+  factor levels, fused steps and spline columns to `inner_tol` times
+  their size plus 1 (D26).
 
 - nlambda:
 
@@ -217,19 +244,67 @@ act_fit(
 
 ## Value
 
-An `act_fit` object; with `lambda = "path"` or `"cv"` it carries the
-path and CV results (see
-[`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md)).
-Its `deviance` is the model's deviance at the fit's coefficients, as
-[`stats::glm()`](https://rdrr.io/r/stats/glm.html) reports it, and
-`objective` the penalised objective the fit minimises, the deviance plus
-twice the penalty (the deviance itself when nothing is penalised). Its
-`empty_levels` lists, per factor term, the declared levels (interaction
-cells) that had no rows, and per numeric term with missing values
-`(missing)` when no kept row had one; `dropped` counts the rows dropped.
-`scale` and `scale_weights` record the penalty's scaling, and `lasso`
-and `ridge` the multipliers at the fit's \\\lambda\\, one per solver
-coordinate (the steps of a fused term).
+An `act_fit` object, a list whose fields include:
+
+- `coefficients`:
+
+  the named coefficient vector, the intercept first, then each term's
+  columns in formula order;
+
+- `lambda`:
+
+  the penalty level of `coefficients`: the `lambda` given, the one
+  cross-validation chose under `"cv"`, or the path's smallest under
+  `"path"`;
+
+- `family`:
+
+  the family fitted (under `act_tweedie(NULL)` the Tweedie family at the
+  chosen power);
+
+- `nobs`:
+
+  the number of rows kept, after the dropped ones;
+
+- `n_iter`:
+
+  the IRLS iterations of the final fit;
+
+- `threads`:
+
+  the worker threads the fit resolved and ran on;
+
+- `deviance`:
+
+  the model's deviance at the fit's coefficients, as
+  [`stats::glm()`](https://rdrr.io/r/stats/glm.html) reports it;
+
+- `tweedie`:
+
+  present only under `act_tweedie(NULL)`: the chosen `power`, the `grid`
+  of powers tried and their profile `loglik`;
+
+- `path`:
+
+  under `"path"` or `"cv"`, the path's `lambda`, `deviance`, `objective`
+  and `coefficients` (one column per \\\lambda\\), as
+  [`act_path()`](https://pedrobtz.github.io/zuactglm/reference/act_path.md)
+  returns them; else `NULL`;
+
+- `cv`:
+
+  under `"cv"`, a data frame of each \\\lambda\\'s out-of-fold
+  `deviance`, its `se` and the per-`fold` deviances; else absent or
+  `NULL`.
+
+Its `objective` is the penalised objective the fit minimises, the
+deviance plus twice the penalty (the deviance itself when nothing is
+penalised). Its `empty_levels` lists, per factor term, the declared
+levels (interaction cells) that had no rows, and per numeric term with
+missing values `(missing)` when no kept row had one; `dropped` counts
+the rows dropped. `scale` and `scale_weights` record the penalty's
+scaling, and `lasso` and `ridge` the multipliers at the fit's
+\\\lambda\\, one per solver coordinate (the steps of a fused term).
 
 The fit keeps the environment it was called from (`call_env`), as well
 as the formula's, which

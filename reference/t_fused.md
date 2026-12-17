@@ -74,7 +74,7 @@ missing value with `zuactglm_error_data`.
 fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 act_groups(fit)
-#> [[1]]
+#> $driver_age
 #>             term level coefficient group       type empty
 #> 18-20 driver_age 18-20   0.7431728     1 constraint FALSE
 #> 21-23 driver_age 21-23   0.7431728     1       free FALSE

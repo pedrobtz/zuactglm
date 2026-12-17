@@ -39,11 +39,12 @@ values on `data` at the one exposure.
 
 The relativities are the published ones, from each fit's unpenalised
 refit
-([`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)).
-The new fit's are put on the old fit's base: divided by the new
-relativity of the old base level, when the new table has that level, so
-two fits that price alike on different bases report no change. The Ginis
-are those of the fits as given, scored by
+([`act_relativities()`](https://pedrobtz.github.io/zuactglm/reference/act_relativities.md)),
+so both fits need a log link: a fit with another is refused with
+`zuactglm_error_data`. The new fit's are put on the old fit's base:
+divided by the new relativity of the old base level, when the new table
+has that level, so two fits that price alike on different bases report
+no change. The Ginis are those of the fits as given, scored by
 [`predict()`](https://rdrr.io/r/stats/predict.html) as
 [`act_gini()`](https://pedrobtz.github.io/zuactglm/reference/act_gini.md)
 scores them, both on one exposure: `exposure` when given, else the old

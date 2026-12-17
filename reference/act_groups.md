@@ -25,12 +25,19 @@ act_groups(fit)
 
 ## Value
 
-A list with one data frame per fused or monotone-spline term. A fused
-term's has `term`, `level`, `coefficient`, `group`, `type` and `empty`.
-A monotone spline's has `term`, `index`, `coefficient`, `first_diff`
-(the step from the previous B-spline coefficient, the first from the
-dropped first coefficient, 0) and `type` (`"constraint"` where the bound
-holds the step at zero, else `"free"`).
+A list with one data frame per
+[`t_fused()`](https://pedrobtz.github.io/zuactglm/reference/t_fused.md)
+term and per
+[`t_spline()`](https://pedrobtz.github.io/zuactglm/reference/t_spline.md)
+term with a `monotone` bound, in the formula's order, named by each
+term's label (its variable's expression as one line of text, as in the
+coefficient names), which is also the data frame's `term` column; an
+empty named list for a fit with neither. A fused term's has `term`,
+`level`, `coefficient`, `group`, `type` and `empty`. A monotone spline's
+has `term`, `index`, `coefficient`, `first_diff` (the step from the
+previous B-spline coefficient, the first from the dropped first
+coefficient, 0) and `type` (`"constraint"` where the bound holds the
+step at zero, else `"free"`).
 
 ## Details
 
@@ -56,7 +63,7 @@ put the two levels together.
 fit <- act_fit(claims ~ t_fused(driver_age, monotone = "decreasing"),
   family = poisson(), offset = log(exposure), data = policies, lambda = 20)
 act_groups(fit)
-#> [[1]]
+#> $driver_age
 #>             term level coefficient group       type empty
 #> 18-20 driver_age 18-20   0.7431728     1 constraint FALSE
 #> 21-23 driver_age 21-23   0.7431728     1       free FALSE

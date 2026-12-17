@@ -31,8 +31,11 @@ predict(object, newdata, type = c("link", "response", "relativity"), ...)
 
   `"link"` (default), `"response"` or `"relativity"`. The relativity
   scale is the response prediction divided by the base rate
-  `linkinv(intercept)`, so a rate is the base rate times the product of
-  the term relativities (§5.3).
+  `exp(intercept)`, so a rate is the base rate times the product of the
+  term relativities (§5.3). It needs a log link: under another link the
+  ratio is not a product of relativities, and `"relativity"` is refused
+  with `zuactglm_error_data` (D22); `"link"` and `"response"` serve
+  every link.
 
   The prediction is the rate per unit exposure: the call's `offset` is
   left out, but a

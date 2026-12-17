@@ -66,8 +66,11 @@ column a term reads that <code>newdata</code> lacks is refused with
 <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>
 <dd><p><code>"link"</code> (default), <code>"response"</code> or <code>"relativity"</code>. The
 relativity scale is the response prediction divided by the base rate
-<code>linkinv(intercept)</code>, so a rate is the base rate times the product of the
-term relativities (§5.3).</p>
+<code>exp(intercept)</code>, so a rate is the base rate times the product of the
+term relativities (§5.3). It needs a log link: under another link the
+ratio is not a product of relativities, and <code>"relativity"</code> is refused
+with <code>zuactglm_error_data</code> (D22); <code>"link"</code> and <code>"response"</code> serve every
+link.</p>
 <p>The prediction is the rate per unit exposure: the call's <code>offset</code> is left
 out, but a <code><a href="t_fixed.html">t_fixed()</a></code> term is a rating factor of the tariff, so its
 relativities are included in every type (<code>"link"</code> adds their logs,

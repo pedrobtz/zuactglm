@@ -12,14 +12,43 @@ zuactglm_info()
 
 ## Value
 
-A named list: `blas`, `lapack` and `build_flags` as character scalars,
-plus `openmp`, `omp_max_threads` and `threads` for the worker threads
-(D14).
-[`base::extSoftVersion()`](https://rdrr.io/r/base/extSoftVersion.html),
-and `lapack` is the library reported by
-[`base::La_library()`](https://rdrr.io/r/base/La_library.html). The
-values follow R's reporting on this platform. `build_flags` is the value
-of `PKG_CFLAGS` at compilation, which may be empty.
+A named list:
+
+- `blas`:
+
+  the BLAS library R reports, from
+  [`base::extSoftVersion()`](https://rdrr.io/r/base/extSoftVersion.html),
+  a character scalar;
+
+- `lapack`:
+
+  the LAPACK library R reports, from
+  [`base::La_library()`](https://rdrr.io/r/base/La_library.html), a
+  character scalar;
+
+- `build_flags`:
+
+  the value of `PKG_CFLAGS` when the loaded shared library was compiled,
+  a character scalar, possibly empty;
+
+- `openmp`:
+
+  `TRUE` when the shared library was built with OpenMP, so the
+  accumulation can run on several worker threads (D14);
+
+- `omp_max_threads`:
+
+  the OpenMP runtime's maximum thread count, an integer, 1 without
+  OpenMP;
+
+- `threads`:
+
+  the worker threads the package's C code last ran with, an integer, as
+  resolved from
+  [`act_fit()`](https://pedrobtz.github.io/zuactglm/reference/act_fit.md)'s
+  `threads`; 1 before it first runs.
+
+The library values follow R's reporting on this platform.
 
 ## Examples
 

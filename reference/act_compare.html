@@ -78,7 +78,8 @@ pair of <code><a href="act_gini.html">act_gini()</a></code> values on <code>data
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The relativities are the published ones, from each fit's unpenalised
-refit (<code><a href="act_relativities.html">act_relativities()</a></code>). The new fit's are put on the old fit's base:
+refit (<code><a href="act_relativities.html">act_relativities()</a></code>), so both fits need a log link: a fit with
+another is refused with <code>zuactglm_error_data</code>. The new fit's are put on the old fit's base:
 divided by the new relativity of the old base level, when the new table
 has that level, so two fits that price alike on different bases report
 no change. The Ginis are those of the fits as given, scored by <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>
