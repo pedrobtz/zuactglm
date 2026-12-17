@@ -1,7 +1,7 @@
 #' A simulated motor portfolio with known bands
 #'
 #' A synthetic stand-in for the freMTPL2 claim-frequency data. The real data
-#' cannot ship with the package (D17). Claim counts are drawn from a Poisson
+#' cannot ship with the package. Claim counts are drawn from a Poisson
 #' model whose bands are known, so a fit can be checked against the truth. The
 #' data set is used by the vignette and the examples, and by a test that a
 #' fit recovers its structure.

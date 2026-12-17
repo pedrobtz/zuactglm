@@ -26,7 +26,7 @@ are merged with the base, terms whose coefficients are all zero are
 dropped, and a numeric term whose own coefficients are zero but whose
 missing-value indicator (\code{na = "level"}) is not keeps the indicator alone
 — and refits without penalty, so the published relativities are
-unshrunk maximum-likelihood estimates on the chosen grouping (D5).
+unshrunk maximum-likelihood estimates on the chosen grouping.
 }
 \details{
 Standard errors are Wald, from the refit's Hessian, as
@@ -38,7 +38,7 @@ refit, and so does a monotone \code{\link[=t_fused]{t_fused()}} term, refitted a
 on its groups in level order, so its published relativities keep the
 declared order; a step the bound holds at zero, or a signed \code{\link[=t_linear]{t_linear()}}
 coefficient held at its bound, is a constraint that binds, part of the
-selected structure (§6.5). It is held fixed in the covariance and not
+selected structure. It is held fixed in the covariance and not
 counted in k, so the standard errors are those of \code{glm()} with the tied
 basis columns merged, and \code{at_bound} flags the coefficient.
 
@@ -47,8 +47,8 @@ limits and tolerances, thread count and batch size.
 
 The refit's collapsed terms map each raw level to its group, so
 \code{predict()} on the refit's \code{fit} scores raw data. For a streamed fit the
-batch source is called again and read through the same path as the fit
-(D6); a source that cannot be read again, or that no longer gives the
+batch source is called again and read through the same path as the
+fit; a source that cannot be read again, or that no longer gives the
 fit's kept rows, is refused with \code{zuactglm_error_data}. The fit keeps a
 fingerprint (a 64-bit hash) of its kept rows' encoded terms, response,
 weights and offset, and the training data re-read must match it: data

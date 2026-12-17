@@ -38,12 +38,13 @@ An \code{act_term} object for use inside \code{act_fit()} formulas.
 }
 \description{
 Adjacent levels in level order are coded as cumulative differences \eqn{\delta}{delta},
-so a lasso penalty on \eqn{\delta}{delta} merges adjacent levels (split coding, §4.2).
+so a lasso penalty on \eqn{\delta}{delta} merges adjacent levels: a step set to zero
+gives the two levels one relativity.
 }
 \details{
 A missing value is not a value of the order. It becomes a \code{(missing)}
 level placed after the declared levels but kept out of the chain of
-adjacent levels (D28): its own step \eqn{\gamma}{gamma}, the difference from the base, is
+adjacent levels: its own step \eqn{\gamma}{gamma}, the difference from the base, is
 lassoed like the other steps, so \code{(missing)} merges with the base or with
 no level, and no monotone bound applies to it. When the fit's data has no
 missing value, \code{(missing)} is not a level of the fit and \code{\link[=predict]{predict()}}

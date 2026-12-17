@@ -16,7 +16,7 @@ A named list:
 \item{\code{build_flags}}{the value of \code{PKG_CFLAGS} when the loaded shared
 library was compiled, a character scalar, possibly empty;}
 \item{\code{openmp}}{\code{TRUE} when the shared library was built with OpenMP,
-so the accumulation can run on several worker threads (D14);}
+so the accumulation can run on several worker threads;}
 \item{\code{omp_max_threads}}{the OpenMP runtime's maximum thread count, an
 integer, 1 without OpenMP;}
 \item{\code{threads}}{the worker threads the package's C code last ran

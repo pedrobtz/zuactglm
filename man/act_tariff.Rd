@@ -45,7 +45,7 @@ array. Each table has a row for every level of the factor, an
 empty one priced as the level it joined (see \code{\link[=act_fit]{act_fit()}}) and flagged in
 its \code{empty} column, also for the \code{fit} of an \code{\link[=act_refit]{act_refit()}}, whose
 collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
-refit on the selected structure (D5), one refit for every table, so a
+refit on the selected structure, one refit for every table, so a
 streamed fit's source is read once more, and a rating engine can reprice
 from the tables alone: rate = base rate x product of the term
 relativities. That holds for a log link and factor terms only: a fit with

@@ -803,14 +803,14 @@ act_map_matrix <- function(enc, mapped) {
 #' the lasso is a `"lasso"` merge, a step held at zero by a monotone bound
 #' is a `"constraint"` tie. Monotone [t_spline()] terms report coefficient
 #' pairs tied by the bound. The two are shown apart because they mean
-#' different things to a reviewer (§6.6).
+#' different things to a reviewer.
 #'
 #' Fused rows are in level order. `group` numbers the runs of adjacent
 #' levels with equal coefficients; `type` says how a level relates to its
 #' neighbour toward the base (`"base"` for the base itself).
 #'
 #' A missing value is the level `(missing)`, the last row. It is not on the
-#' chain of adjacent levels (D28): its step is the difference from the base,
+#' chain of adjacent levels: its step is the difference from the base,
 #' which no monotone bound holds. With that step at zero it is in the base's
 #' group, so a group is then not only a run of adjacent levels; otherwise
 #' it is a group of its own, numbered after the runs.
@@ -932,7 +932,7 @@ act_term_groups <- function(tm, st, coef) {
 #'
 #' A declared factor level with no kept rows (after rows with zero weight or
 #' a non-finite offset are dropped) stays in the fit and is priced as
-#' another level, by a fixed rule (D25): an empty [t_fused()] level joins
+#' another level, by a fixed rule: an empty [t_fused()] level joins
 #' the more exposed of its nearest levels with rows (exposure being the
 #' prior weights, ties toward the base), and a run of empty levels joins
 #' one of them together; an empty [t_nominal()] level or [t_inter()] cell
@@ -947,8 +947,8 @@ act_term_groups <- function(tm, st, coef) {
 #'
 #' A missing value in a factor is a level of its own, `(missing)`, added
 #' after the declared levels, which keep their order and include those
-#' with no rows (§6.7). In a [t_fused()] term it is off the chain of
-#' adjacent levels (D28): it joins the base, never a neighbouring band, when
+#' with no rows. In a [t_fused()] term it is off the chain of
+#' adjacent levels: it joins the base, never a neighbouring band, when
 #' its step is zero, when it has no kept rows, or in a cross-validation fold
 #' whose training rows have no missing value.
 #'
@@ -975,7 +975,8 @@ act_term_groups <- function(tm, st, coef) {
 #' option `zuactglm.batch_size` (rows per accumulation batch, 4096 by
 #' default) is a whole number >= 1 too.
 #'
-#' Every iteration limit that runs out is `zuactglm_error_converge` (D12):
+#' Every iteration limit that runs out is an error, `zuactglm_error_converge`,
+#' never a warning:
 #' IRLS steps (`maxit`), coordinate-descent sweeps per inner step
 #' (`inner_maxit`), and the line search when no step lowers the penalised
 #' deviance. A step to a non-finite deviance, or to means outside the
@@ -996,7 +997,7 @@ act_term_groups <- function(tm, st, coef) {
 #'   same environments.
 #' @param family a `stats` family (`poisson()`, `gaussian()`, `binomial()`,
 #'   `Gamma()`) or [act_tweedie()]. A Tweedie power of `NULL` is chosen by
-#'   profile likelihood over a grid on (1, 2) (D9).
+#'   profile likelihood over a grid on (1, 2).
 #' @param data data frame the terms and offset are evaluated in (a matrix is
 #'   refused: convert it with [as.data.frame()]), or a function returning a
 #'   data frame or a list of batches (data frames, or arrow record batches
@@ -1070,7 +1071,7 @@ act_term_groups <- function(tm, st, coef) {
 #'   in the inner system's curvature). A coefficient of a covariate on a
 #'   wide or narrow scale is so held to the same precision whatever its
 #'   units, and the intercept, factor levels, fused steps and spline
-#'   columns to `inner_tol` times their size plus 1 (D26).
+#'   columns to `inner_tol` times their size plus 1.
 #' @param nlambda number of \eqn{\lambda}{lambda} values on the path, a whole number >= 1.
 #' @param lambda.min.ratio smallest \eqn{\lambda}{lambda} as a fraction of \eqn{\lambda_{max}}{lambda_max} on the path, in
 #'   (0, 1).
@@ -1083,7 +1084,7 @@ act_term_groups <- function(tm, st, coef) {
 #'   deviance, `"1se"` the largest within one standard error.
 #' @param start optional starting coefficient vector (warm start), finite,
 #'   one value per coefficient.
-#' @param threads worker threads for the C accumulation (D14); defaults to
+#' @param threads OpenMP worker threads for the C accumulation; defaults to
 #'   the option `zuactglm.threads`, else the OpenMP maximum capped by
 #'   `OMP_THREAD_LIMIT`, `_R_CHECK_LIMIT_CORES_` and forked children. Results
 #'   are bit-identical at any thread count.

@@ -21,15 +21,15 @@ column a term reads that \code{newdata} lacks is refused with
 \item{type}{\code{"link"} (default), \code{"response"} or \code{"relativity"}. The
 relativity scale is the response prediction divided by the base rate
 \code{exp(intercept)}, so a rate is the base rate times the product of the
-term relativities (§5.3). It needs a log link: under another link the
+term relativities. It needs a log link: under another link the
 ratio is not a product of relativities, and \code{"relativity"} is refused
-with \code{zuactglm_error_data} (D22); \code{"link"} and \code{"response"} serve every
+with \code{zuactglm_error_data}; \code{"link"} and \code{"response"} serve every
 link.
 
 The prediction is the rate per unit exposure: the call's \code{offset} is left
 out, but a \code{\link[=t_fixed]{t_fixed()}} term is a rating factor of the tariff, so its
 relativities are included in every type (\code{"link"} adds their logs,
-\code{"relativity"} includes the fixed factor's relativity) (D29).}
+\code{"relativity"} includes the fixed factor's relativity).}
 
 \item{...}{unused.}
 }

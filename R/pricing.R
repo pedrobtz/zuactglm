@@ -28,7 +28,8 @@ act_term_var <- function(fit, i) {
 #' Relativities per level of a factor term
 #'
 #' The published relativities come from the unpenalised refit on the selected
-#' structure (D5), so `relativity` is `exp()` of the refit coefficient against
+#' structure, not from the shrunken penalised fit, so `relativity` is `exp()`
+#' of the refit coefficient against
 #' the base level. A relativity needs a log link: under any other link
 #' `linkinv(intercept + coef) / linkinv(intercept)` changes with the other
 #' terms' levels and the offset, so it is not a relativity, and its
@@ -36,7 +37,7 @@ act_term_var <- function(fit, i) {
 #' with `zuactglm_error_data`, as [act_tariff()] refuses it; [act_refit()]
 #' gives its link-scale Wald coefficients, `se` and `vcov`.
 #' `interval = "refit"`, the
-#' only value in v0.1.0 (D15), gives Wald intervals from the refit's standard
+#' only value this version offers, gives Wald intervals from the refit's standard
 #' errors, conditional on the selected structure. Levels merged with the
 #' base carry `merged_with_base = TRUE` and `NA` intervals — a flag, not a
 #' zero-width interval. A level with no rows in the fit has `empty = TRUE`
@@ -52,7 +53,8 @@ act_term_var <- function(fit, i) {
 #'   fit. The name is the term's expression as one line of text (as in the
 #'   coefficient names), matched among the fit's nominal and fused terms
 #'   only, so an interaction of the same variable does not hide it.
-#' @param interval `"refit"` only, in v0.1.0 (D15).
+#' @param interval `"refit"`, the only value this version offers: Wald
+#'   intervals from the refit.
 #' @return A data frame with one row per level: `variable`, `level`,
 #'   `relativity`, `se`, `lower`, `upper`, `group`, `base`,
 #'   `merged_with_base`, `empty`.
@@ -63,7 +65,7 @@ act_term_var <- function(fit, i) {
 #' @export
 act_relativities <- function(fit, term, interval = "refit") {
   if (!identical(interval, "refit"))
-    abort_data("interval must be \"refit\", the only value in v0.1.0 (D15)")
+    abort_data("interval must be \"refit\", the only value this version offers")
   if (!inherits(fit, "act_fit")) abort_data("act_relativities() needs an act_fit object")
   act_need_log_link(fit, "act_relativities()")
   vars <- vapply(seq_along(fit$terms), function(i) act_term_var(fit, i), character(1))
@@ -585,7 +587,7 @@ act_tariff_replace <- function(path, write) {
 #' empty one priced as the level it joined (see [act_fit()]) and flagged in
 #' its `empty` column, also for the `fit` of an [act_refit()], whose
 #' collapsed terms keep a row per raw level. The tables and base rate come from the unpenalised
-#' refit on the selected structure (D5), one refit for every table, so a
+#' refit on the selected structure, one refit for every table, so a
 #' streamed fit's source is read once more, and a rating engine can reprice
 #' from the tables alone: rate = base rate x product of the term
 #' relativities. That holds for a log link and factor terms only: a fit with

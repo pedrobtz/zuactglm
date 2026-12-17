@@ -2,7 +2,7 @@
 #'
 #' A Tweedie exponential dispersion model with fixed power `power` in
 #' (1, 2) and log link, as in `statmod::tweedie`. A `power` left `NULL` is
-#' estimated by profile likelihood over a grid on (1, 2) (D9): at each
+#' estimated by profile likelihood over a grid on (1, 2): at each
 #' power the log-likelihood of the fit's kept rows under the Tweedie
 #' density, the compound Poisson-gamma distribution with the fitted means,
 #' with the dispersion \eqn{\phi}{phi} estimated by Pearson's statistic (a row of prior
