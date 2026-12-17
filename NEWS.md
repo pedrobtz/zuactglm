@@ -52,16 +52,21 @@ Initial release.
 * Factor levels with no rows stay in the fit and are priced as another level,
   as is a numeric term's missing value when no kept row has one;
   `fit$empty_levels` lists them.
-* `data` can be a function yielding batches (data frames, or `zuarrow`
-  record batches when zuarrow is installed), fitted through the same engine
-  as in-memory data; a factor keeps one level order across batches that
+* `data` can be a function returning a data frame or a list of batches
+  (data frames, or `zuarrow` record batches when zuarrow is installed),
+  called once per read, and fitted through the same engine as in-memory
+  data; a function that returns a bare data frame is called twice and
+  refused with `zuactglm_error_data` unless both calls return identical
+  data, so a generator yielding one chunk per call is refused rather than
+  fitted on its first chunk; a factor keeps one level order across batches that
   carry only their own levels. Accumulation runs in fixed row blocks on `threads`
   worker threads, and results are bit-identical across thread counts, batch
   sizes, and between streamed and in-memory data. The threads are OpenMP,
   built with R's own OpenMP flags on every platform, Windows included; on
   macOS, whose R has none, `configure` looks for a libomp, and without one
   the package builds serial. `zuactglm_info()$openmp` says which.
-* Pricing outputs: `act_groups()`, `act_relativities()` (with refit Wald
+* Pricing outputs: `act_groups()` (one table per fused or monotone-spline
+  term, in formula order, named by the term's label), `act_relativities()` (with refit Wald
   intervals), `predict()` on the link, response or relativity scale,
   `act_lift()` (rows tied on the predicted rate stay in one group, as they
   form one block in `act_gini()`, so neither depends on the row order, and
@@ -93,7 +98,10 @@ Initial release.
   covariance.
 * `policies`, a simulated motor portfolio with known bands, for the examples
   and the Get started vignette.
-* `zuactglm_info()` reports the BLAS and LAPACK libraries used by R and the
-  package's build-time C flags. Data, size and convergence errors have the
+* `zuactglm_info()` reports the BLAS and LAPACK libraries used by R, the
+  package's build-time C flags, whether it was built with OpenMP
+  (`openmp`), the OpenMP runtime's maximum thread count
+  (`omp_max_threads`) and the worker threads its C code last ran with
+  (`threads`). Data, size and convergence errors have the
   classes `zuactglm_error_data`, `zuactglm_error_size` and
   `zuactglm_error_converge`, all inheriting from `zuactglm_error`.

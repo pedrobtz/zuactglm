@@ -61,16 +61,26 @@ act_factor <- function(x, what) {
   x
 }
 
-# Batch source (D6): the function is called and must return a list of batches
-# (data frames, or zuarrow record batches when zuarrow is available); they are
-# assembled and run through the same engine as in-memory data. act_fit() and
-# act_refit() both read a source through here (#30).
+# Batch source (D6): the function is called once per read and must return a
+# data frame or a list of batches (data frames, or zuarrow record batches
+# when zuarrow is available); they are assembled and run through the same
+# engine as in-memory data. act_fit() and act_refit() both read a source
+# through here (#30).
 act_collect_batches <- function(source) {
   # A source that fails is a data error carrying its message (#84).
-  batches <- tryCatch(source(),
-                      zuactglm_error = function(e) stop(e),
-                      error = function(e) abort_data(sprintf("the batch source failed: %s",
-                                                             conditionMessage(e))))
+  read <- function() tryCatch(source(),
+                              zuactglm_error = function(e) stop(e),
+                              error = function(e) abort_data(sprintf(
+                                "the batch source failed: %s", conditionMessage(e))))
+  batches <- read()
+  # A bare data frame may be a generator's first chunk, one per call: it is
+  # read once more and must be the same, or only that chunk would be fitted
+  # (#95). A list of batches is the whole data by its shape.
+  if (is.data.frame(batches) && !identical(read(), batches))
+    abort_data(paste(
+      "the data function returned a different data frame when called again: it must",
+      "return the whole data, a data frame or a list of batches, the same on every call,",
+      "not one chunk per call"))
   if (!is.list(batches) || is.data.frame(batches)) batches <- list(batches)
   batches <- lapply(batches, function(b) {
     if (is.data.frame(b)) return(b)
@@ -785,7 +795,11 @@ act_map_matrix <- function(enc, mapped) {
 #' two levels together.
 #'
 #' @param fit an [act_fit()] object.
-#' @return A list with one data frame per fused or monotone-spline term. A
+#' @return A list with one data frame per [t_fused()] term and per
+#'   [t_spline()] term with a `monotone` bound, in the formula's order, named
+#'   by each term's label (its variable's expression as one line of text, as
+#'   in the coefficient names), which is also the data frame's `term`
+#'   column; an empty named list for a fit with neither. A
 #'   fused term's has `term`, `level`, `coefficient`, `group`, `type` and
 #'   `empty`. A monotone spline's has `term`, `index`, `coefficient`,
 #'   `first_diff` (the step from the previous B-spline coefficient, the first
@@ -798,11 +812,14 @@ act_map_matrix <- function(enc, mapped) {
 #' @export
 act_groups <- function(fit) {
   if (!inherits(fit, "act_fit")) abort_data("act_groups() needs an act_fit object")
+  # One table per fused or monotone-spline term, in formula order, named by
+  # the term's label, its tables' `term` column (#95).
   out <- list()
   for (i in seq_along(fit$terms)) {
     g <- act_term_groups(fit$terms[[i]], fit$structure[[i]], fit$coefficients)
     if (!is.null(g)) out[[length(out) + 1L]] <- g
   }
+  names(out) <- vapply(out, function(g) g$term[[1L]], character(1))
   out
 }
 
@@ -865,11 +882,20 @@ act_term_groups <- function(tm, st, coef) {
   }
 }
 
-#' Fit a generalised linear model
+#' Fit a penalised generalised linear model
 #'
-#' IRLS over terms built from [t_linear()], [t_nominal()], [t_inter()],
-#' [t_fixed()], [t_fused()] and [t_spline()], matching `stats::glm()` for
-#' the corresponding `stats` families when `lambda = 0`.
+#' Fits a generalised linear model over terms built from [t_linear()],
+#' [t_nominal()], [t_inter()], [t_fixed()], [t_fused()] and [t_spline()],
+#' penalised by a lasso, a ridge or neither per term, by iteratively
+#' reweighted least squares (IRLS). Each outer step passes over the rows
+#' once to build the quadratic approximation of the deviance at the current
+#' coefficients; the inner step minimises that quadratic plus the penalties
+#' by coordinate descent, each coefficient held within its bounds (the
+#' monotone and sign constraints), with no pass over the data; a line search
+#' on the penalised deviance then takes the step. Fused levels and spline
+#' smoothness are penalties on reparametrised coefficients, so every term is
+#' solved by that one engine. With `lambda = 0` and no binding bound the fit
+#' is the one [stats::glm()] gives for the corresponding `stats` family.
 #'
 #' A declared factor level with no kept rows (after rows with zero weight or
 #' a non-finite offset are dropped) stays in the fit and is priced as
@@ -939,9 +965,14 @@ act_term_groups <- function(tm, st, coef) {
 #'   `Gamma()`) or [act_tweedie()]. A Tweedie power of `NULL` is chosen by
 #'   profile likelihood over a grid on (1, 2) (D9).
 #' @param data data frame the terms and offset are evaluated in (a matrix is
-#'   refused: convert it with [as.data.frame()]), or a
-#'   function returning a list of batches (data frames, or arrow record
-#'   batches when zuarrow is installed). [act_refit()], [act_relativities()]
+#'   refused: convert it with [as.data.frame()]), or a function returning a
+#'   data frame or a list of batches (data frames, or arrow record batches
+#'   when zuarrow is installed), called once per read. It is not a generator
+#'   called until it is exhausted: a function that returns a bare data frame
+#'   is called a second time, and refused with `zuactglm_error_data` unless
+#'   that second result is [identical()] to the first, so a source that
+#'   yields one chunk per call is refused rather than fitted on its first
+#'   chunk. [act_refit()], [act_relativities()]
 #'   and [act_tariff()] call the function again, so it must yield the same
 #'   rows each time. A factor column may carry only the levels its batch
 #'   holds: the fit takes the level order consistent with every batch's.
@@ -1034,12 +1065,32 @@ act_term_groups <- function(tm, st, coef) {
 #'   `lambda * weight`, as `glmnet`'s `standardize = FALSE`. Either way the
 #'   `u` are computed once on the whole data, held fixed across
 #'   cross-validation folds, and stored in `scale_weights`.
-#' @return An `act_fit` object; with `lambda = "path"` or `"cv"` it carries
-#'   the path and CV results (see [act_path()]). Its `deviance` is the model's
-#'   deviance at the fit's coefficients, as [stats::glm()] reports it, and
-#'   `objective` the penalised objective the fit minimises, the deviance plus
-#'   twice the penalty (the deviance itself when nothing is penalised). Its
-#'   `empty_levels` lists,
+#' @return An `act_fit` object, a list whose fields include:
+#'   \describe{
+#'     \item{`coefficients`}{the named coefficient vector, the intercept
+#'       first, then each term's columns in formula order;}
+#'     \item{`lambda`}{the penalty level of `coefficients`: the `lambda`
+#'       given, the one cross-validation chose under `"cv"`, or the path's
+#'       smallest under `"path"`;}
+#'     \item{`family`}{the family fitted (under `act_tweedie(NULL)` the
+#'       Tweedie family at the chosen power);}
+#'     \item{`nobs`}{the number of rows kept, after the dropped ones;}
+#'     \item{`n_iter`}{the IRLS iterations of the final fit;}
+#'     \item{`threads`}{the worker threads the fit resolved and ran on;}
+#'     \item{`deviance`}{the model's deviance at the fit's coefficients, as
+#'       [stats::glm()] reports it;}
+#'     \item{`tweedie`}{present only under `act_tweedie(NULL)`: the chosen
+#'       `power`, the `grid` of powers tried and their profile `loglik`;}
+#'     \item{`path`}{under `"path"` or `"cv"`, the path's `lambda`,
+#'       `deviance`, `objective` and `coefficients` (one column per
+#'       \eqn{\lambda}{lambda}), as [act_path()] returns them; else `NULL`;}
+#'     \item{`cv`}{under `"cv"`, a data frame of each \eqn{\lambda}{lambda}'s
+#'       out-of-fold `deviance`, its `se` and the per-`fold` deviances; else
+#'       absent or `NULL`.}
+#'   }
+#'   Its `objective` is the penalised objective the fit minimises, the
+#'   deviance plus twice the penalty (the deviance itself when nothing is
+#'   penalised). Its `empty_levels` lists,
 #'   per factor term, the declared levels (interaction cells) that had no
 #'   rows, and per numeric term with missing values `(missing)` when no kept
 #'   row had one; `dropped` counts the rows dropped. `scale` and
@@ -1106,7 +1157,8 @@ act_fit <- function(formula, family = stats::gaussian(), data, offset = NULL, we
   if (is.function(data)) data <- act_collect_batches(data)
   # A numeric matrix cannot hold the factors most terms need (D43, #85).
   if (!is.data.frame(data))
-    abort_data(paste("data must be a data frame or a function yielding batches;",
+    abort_data(paste("data must be a data frame or a function returning a data frame",
+                     "or a list of batches, called once per read;",
                      "use as.data.frame() for a matrix"))
   # The terms and the response are evaluated in the formula's environment,
   # as glm() evaluates them (#75); the call's own arguments (offset, weights,

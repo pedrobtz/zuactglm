@@ -710,6 +710,13 @@ Marked **(M)** when the maintainer decided it in the conversation and
   sits in `Suggests` with `Remotes: pedrobtz/zuarrow` while it has no CRAN
   release, so CI's installers fetch it from GitHub; the `Remotes:` line is
   dropped at v0.1.0 readiness (same rule as `zutable`, D18).
+  Amended 2026-12-17 (#95): the function returns a data frame or a list of
+  batches and is called once per read, never until exhausted; one that
+  returns a bare data frame is called a second time and refused with
+  `zuactglm_error_data` unless the second result is `identical()`.
+  Reason: a generator yielding one chunk per call was fitted on its first
+  chunk alone, 6 667 of 20 000 rows, without a word. A list of batches is
+  whole by its shape and is read once.
 - **D18 (M, 2026-12-11).** `zutable` input waits until after v0.1.0, as
   `zutable` has no release yet (§2, §14).
 - **D22 (M, 2026-12-11).** Stage 7: a relativity is on the response scale,

@@ -2,7 +2,7 @@
 % Please edit documentation in R/fit.R
 \name{act_fit}
 \alias{act_fit}
-\title{Fit a generalised linear model}
+\title{Fit a penalised generalised linear model}
 \usage{
 act_fit(
   formula,
@@ -39,9 +39,14 @@ same environments.}
 profile likelihood over a grid on (1, 2) (D9).}
 
 \item{data}{data frame the terms and offset are evaluated in (a matrix is
-refused: convert it with \code{\link[=as.data.frame]{as.data.frame()}}), or a
-function returning a list of batches (data frames, or arrow record
-batches when zuarrow is installed). \code{\link[=act_refit]{act_refit()}}, \code{\link[=act_relativities]{act_relativities()}}
+refused: convert it with \code{\link[=as.data.frame]{as.data.frame()}}), or a function returning a
+data frame or a list of batches (data frames, or arrow record batches
+when zuarrow is installed), called once per read. It is not a generator
+called until it is exhausted: a function that returns a bare data frame
+is called a second time, and refused with \code{zuactglm_error_data} unless
+that second result is \code{\link[=identical]{identical()}} to the first, so a source that
+yields one chunk per call is refused rather than fitted on its first
+chunk. \code{\link[=act_refit]{act_refit()}}, \code{\link[=act_relativities]{act_relativities()}}
 and \code{\link[=act_tariff]{act_tariff()}} call the function again, so it must yield the same
 rows each time. A factor column may carry only the levels its batch
 holds: the fit takes the level order consistent with every batch's.
@@ -152,12 +157,32 @@ coefficients. \code{FALSE} sets every \code{u} to 1, the multipliers then being
 cross-validation folds, and stored in \code{scale_weights}.}
 }
 \value{
-An \code{act_fit} object; with \code{lambda = "path"} or \code{"cv"} it carries
-the path and CV results (see \code{\link[=act_path]{act_path()}}). Its \code{deviance} is the model's
-deviance at the fit's coefficients, as \code{\link[stats:glm]{stats::glm()}} reports it, and
-\code{objective} the penalised objective the fit minimises, the deviance plus
-twice the penalty (the deviance itself when nothing is penalised). Its
-\code{empty_levels} lists,
+An \code{act_fit} object, a list whose fields include:
+\describe{
+\item{\code{coefficients}}{the named coefficient vector, the intercept
+first, then each term's columns in formula order;}
+\item{\code{lambda}}{the penalty level of \code{coefficients}: the \code{lambda}
+given, the one cross-validation chose under \code{"cv"}, or the path's
+smallest under \code{"path"};}
+\item{\code{family}}{the family fitted (under \code{act_tweedie(NULL)} the
+Tweedie family at the chosen power);}
+\item{\code{nobs}}{the number of rows kept, after the dropped ones;}
+\item{\code{n_iter}}{the IRLS iterations of the final fit;}
+\item{\code{threads}}{the worker threads the fit resolved and ran on;}
+\item{\code{deviance}}{the model's deviance at the fit's coefficients, as
+\code{\link[stats:glm]{stats::glm()}} reports it;}
+\item{\code{tweedie}}{present only under \code{act_tweedie(NULL)}: the chosen
+\code{power}, the \code{grid} of powers tried and their profile \code{loglik};}
+\item{\code{path}}{under \code{"path"} or \code{"cv"}, the path's \code{lambda},
+\code{deviance}, \code{objective} and \code{coefficients} (one column per
+\eqn{\lambda}{lambda}), as \code{\link[=act_path]{act_path()}} returns them; else \code{NULL};}
+\item{\code{cv}}{under \code{"cv"}, a data frame of each \eqn{\lambda}{lambda}'s
+out-of-fold \code{deviance}, its \code{se} and the per-\code{fold} deviances; else
+absent or \code{NULL}.}
+}
+Its \code{objective} is the penalised objective the fit minimises, the
+deviance plus twice the penalty (the deviance itself when nothing is
+penalised). Its \code{empty_levels} lists,
 per factor term, the declared levels (interaction cells) that had no
 rows, and per numeric term with missing values \code{(missing)} when no kept
 row had one; \code{dropped} counts the rows dropped. \code{scale} and
@@ -176,9 +201,18 @@ vector of 5e6 doubles writes 40 MB). Fit at top level, or remove large
 objects from the frame, before saving such a fit.
 }
 \description{
-IRLS over terms built from \code{\link[=t_linear]{t_linear()}}, \code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}},
-\code{\link[=t_fixed]{t_fixed()}}, \code{\link[=t_fused]{t_fused()}} and \code{\link[=t_spline]{t_spline()}}, matching \code{stats::glm()} for
-the corresponding \code{stats} families when \code{lambda = 0}.
+Fits a generalised linear model over terms built from \code{\link[=t_linear]{t_linear()}},
+\code{\link[=t_nominal]{t_nominal()}}, \code{\link[=t_inter]{t_inter()}}, \code{\link[=t_fixed]{t_fixed()}}, \code{\link[=t_fused]{t_fused()}} and \code{\link[=t_spline]{t_spline()}},
+penalised by a lasso, a ridge or neither per term, by iteratively
+reweighted least squares (IRLS). Each outer step passes over the rows
+once to build the quadratic approximation of the deviance at the current
+coefficients; the inner step minimises that quadratic plus the penalties
+by coordinate descent, each coefficient held within its bounds (the
+monotone and sign constraints), with no pass over the data; a line search
+on the penalised deviance then takes the step. Fused levels and spline
+smoothness are penalties on reparametrised coefficients, so every term is
+solved by that one engine. With \code{lambda = 0} and no binding bound the fit
+is the one \code{\link[stats:glm]{stats::glm()}} gives for the corresponding \code{stats} family.
 }
 \details{
 A declared factor level with no kept rows (after rows with zero weight or

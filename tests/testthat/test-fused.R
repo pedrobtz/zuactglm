@@ -114,3 +114,27 @@ test_that("t_fused() refuses a character vector, whose chain would be alphabetic
   expect_s3_class(act_fit(y ~ t_nominal(b), poisson(),
                           data = transform(d, b = as.character(b))), "act_fit")
 })
+
+test_that("act_groups() names its tables by term label, in formula order (#95)", {
+  withr::local_seed(95)
+  n <- 3000L
+  lv <- paste0("b", 1:5)
+  d <- data.frame(f1 = factor(sample(lv, n, TRUE), lv, ordered = TRUE),
+                  f2 = factor(sample(lv, n, TRUE), lv, ordered = TRUE),
+                  r = factor(sample(c("n", "s", "e"), n, TRUE)),
+                  x = stats::runif(n), z = stats::runif(n))
+  d$y <- stats::rpois(n, exp(-1 + 0.1 * as.integer(d$f1) + 0.5 * d$z))
+  # Two fused terms around a nominal term and a spline without a bound,
+  # which have no table, and a monotone spline after them.
+  fit <- act_fit(y ~ t_fused(f1, monotone = "increasing") + t_nominal(r) + t_spline(x) +
+                   t_fused(f2) + t_spline(z, monotone = "increasing"),
+                 family = poisson(), data = d, lambda = 2)
+  g <- act_groups(fit)
+  expect_identical(names(g), c("f1", "f2", "z"))
+  for (nm in names(g)) expect_true(all(g[[nm]]$term == nm), label = nm)
+  expect_true("first_diff" %in% names(g$z))
+  expect_identical(g$f1$level, lv)
+  # A fit with neither has an empty named list.
+  none <- act_groups(act_fit(y ~ t_nominal(r), family = poisson(), data = d))
+  expect_identical(none, stats::setNames(list(), character(0)))
+})
