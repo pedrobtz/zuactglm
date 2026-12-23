@@ -602,6 +602,20 @@ act_coef_hash <- function(coef) {
   act_fnv1a64(writeBin(as.numeric(coef), raw(), size = 8L, endian = "little"))
 }
 
+# The "%.17g" text of each double: 17 significant digits, which a correctly
+# rounded parser reads back as the same double. Written by C's snprintf(),
+# since R's sprintf() gets the last digits wrong on Windows arm64 (#141).
+# Non-finite values read as R's sprintf() writes them.
+act_format17 <- function(x) {
+  x <- as.double(x)
+  out <- .Call(C_zag_format17, x)
+  out[is.nan(x)] <- "NaN"
+  out[is.na(x) & !is.nan(x)] <- "NA"
+  out[!is.na(x) & x == Inf] <- "Inf"
+  out[!is.na(x) & x == -Inf] <- "-Inf"
+  out
+}
+
 # Minimal JSON serialiser for the tariff document: named lists are objects
 # (an empty one with a names attribute, act_json_object(), too), unnamed
 # lists and data frames are arrays (a data frame as an array of row
@@ -693,7 +707,7 @@ act_json_serialize <- function(x) {
     )
   }
   if (is.numeric(x)) {
-    return(if (!is.finite(x)) "null" else sprintf("%.17g", x))
+    return(if (!is.finite(x)) "null" else act_format17(x))
   }
   if (is.character(x)) {
     return(if (is.na(x)) "null" else act_json_str(x))
@@ -707,7 +721,7 @@ act_json_serialize <- function(x) {
 act_write_csv <- function(df, file) {
   cols <- lapply(df, function(col) {
     if (is.numeric(col)) {
-      out <- sprintf("%.17g", col)
+      out <- act_format17(col)
       out[is.na(col)] <- "NA"
       out
     } else if (is.logical(col)) {

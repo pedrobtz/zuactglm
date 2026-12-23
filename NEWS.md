@@ -96,6 +96,11 @@ Initial release.
   is then no relativity and its interval can be reversed; `act_refit()`
   gives such a fit's link-scale Wald coefficients, standard errors and
   covariance.
+* `act_tariff()`'s CSV tables and `tariff.json`, and `act_folds()`'s keys,
+  write each double as the C library's `"%.17g"` text, so it reads back
+  bit for bit on every platform. R's `sprintf()` gets the last digits
+  wrong on Windows arm64, where the export did not read back and the folds
+  differed from other platforms' (#141).
 * `policies`, a simulated motor portfolio with known bands, for the examples
   and the Get started vignette.
 * `zuactglm_info()` reports the BLAS and LAPACK libraries used by R, the

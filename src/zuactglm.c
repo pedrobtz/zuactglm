@@ -2,6 +2,7 @@
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>
 #include <R_ext/Visibility.h>
+#include <stdio.h>
 #ifndef _WIN32
 #include <sys/types.h>
 #include <unistd.h>
@@ -27,6 +28,31 @@ static SEXP zag_forked(void)
 #else
     return Rf_ScalarLogical(getpid() != zag_load_pid);
 #endif
+}
+
+/* "%.17g" text of each double, NA where it is NA or not finite (#141).
+ * C's snprintf(), not R's sprintf(): R for Windows formats through its
+ * bundled trio, which computes digits in long double, and on Windows arm64
+ * long double is a plain double, so R's 16th and 17th digits are wrong
+ * there (0.1 comes out as "0.1", 2^53 - 1 as "9007199254740992"). The C
+ * library's printf (glibc, macOS, the UCRT) writes them exactly, so the
+ * text is the same on every platform. 32 bytes hold any "%.17g". */
+static SEXP zag_format17(SEXP x)
+{
+    R_xlen_t n = XLENGTH(x);
+    const double *v = REAL(x);
+    SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
+    char buf[32];
+    for (R_xlen_t i = 0; i < n; i++) {
+        if (!R_FINITE(v[i])) {
+            SET_STRING_ELT(out, i, NA_STRING);
+            continue;
+        }
+        snprintf(buf, sizeof buf, "%.17g", v[i]);
+        SET_STRING_ELT(out, i, Rf_mkChar(buf));
+    }
+    UNPROTECT(1);
+    return out;
 }
 
 SEXP zag_accumulate(SEXP widths, SEXP strides, SEXP batches, SEXP budget, SEXP threads);
@@ -61,6 +87,7 @@ static const R_CallMethodDef call_methods[] = {
     {"zag_inner", (DL_FUNC) &zag_inner, 10},
     {"zag_hash", (DL_FUNC) &zag_hash, 1},
     {"zag_key_folds", (DL_FUNC) &zag_key_folds, 2},
+    {"zag_format17", (DL_FUNC) &zag_format17, 1},
     {NULL, NULL, 0}
 };
 
