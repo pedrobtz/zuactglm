@@ -1,11 +1,3 @@
-# a step to an invalid mean or a non-finite deviance is halved, as glm() halves it (#66)
-
-    Code
-      act_fit(y ~ t_linear(x), poisson(link = "identity"), data = d0)
-    Condition
-      Error:
-      ! the IRLS line search found no step with a finite deviance and means in the family's domain
-
 # an unpenalised fit on aliased columns is zuactglm_error_converge
 
     Code
@@ -30,4 +22,12 @@
     Condition
       Error:
       ! a basis column of the spline term x is zero on every kept row: its knots leave a span with no values
+
+# a step to an invalid mean or a non-finite deviance is halved, as glm() halves it (#66)
+
+    Code
+      act_fit(y ~ t_linear(x), poisson(link = "identity"), data = d0)
+    Condition
+      Error:
+      ! the IRLS line search found no step with a finite deviance and means in the family's domain
 

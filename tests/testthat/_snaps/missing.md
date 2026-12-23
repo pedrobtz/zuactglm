@@ -6,6 +6,14 @@
       Error:
       ! a tariff has level tables only; the missing-value indicator of x has none
 
+# a spline with missing values takes its knots from the observed values (#68)
+
+    Code
+      act_fit(form, family = poisson(), data = d[is.na(d$x), ])
+    Condition
+      Error:
+      ! the spline term x has no observed value to place knots
+
 # without a missing value in the fit, predict() refuses one, naming the term (#41)
 
     Code
@@ -29,12 +37,4 @@
     Condition
       Error:
       ! newdata does not match the fit's terms
-
-# a spline with missing values takes its knots from the observed values (#68)
-
-    Code
-      act_fit(form, family = poisson(), data = d[is.na(d$x), ])
-    Condition
-      Error:
-      ! the spline term x has no observed value to place knots
 

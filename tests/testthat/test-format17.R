@@ -10,6 +10,23 @@ test_that("doubles become the C library's %.17g text (#141)", {
   )
 })
 
+test_that("doubles across the range match the reference %.17g (#141)", {
+  withr::local_seed(141)
+  x <- c(
+    runif(1500) * 10^sample(-307:307, 1500, replace = TRUE),
+    -runif(200) * 10^sample(-20:20, 200, replace = TRUE),
+    runif(100) * 2^-1060, # subnormals
+    2^(0:70),
+    2^53 - 1:50
+  )
+  expect_identical(act_format17(x), fmt17_ref(x))
+})
+
+test_that("the reference %.17g matches Python's on the known doubles (#141)", {
+  k <- known_doubles()
+  expect_identical(fmt17_ref(from_bits(k$bits)), k$text)
+})
+
 test_that("the tariff JSON and CSV write each double's %.17g text (#141)", {
   k <- known_doubles()
   x <- from_bits(k$bits)

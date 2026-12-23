@@ -13,7 +13,9 @@ test_that("CSV tables hold the 17-significant-digit text of each double (#12)", 
     csv <- utils::read.csv(file.path(dir, nm))
     for (col in intersect(c("relativity", "se", "base_rate"), names(want))) {
       lab <- paste(nm, col)
-      expect_identical(txt[[col]], sprintf("%.17g", want[[col]]), label = lab)
+      # The reference "%.17g" of helper-format17.R: R's sprintf() is not
+      # exact on Windows arm64 (#141).
+      expect_identical(txt[[col]], fmt17_ref(want[[col]]), label = lab)
       # R's reader gives the doubles back exactly only where its long double
       # has a 64-bit mantissa; elsewhere (no long double, arm64 macOS,
       # valgrind) it can be one ulp off. The exact round trip on every
@@ -50,7 +52,9 @@ test_that("the exact-parse helpers agree with the platform's parser (#12)", {
   skip_if_not_installed("zujson")
   withr::local_seed(12)
   x <- c(runif(5000, 0.5, 2), exp(rnorm(5000, sd = 3)), 1, 0, -0.25)
-  txt <- sprintf("%.17g", x)
+  # The package's "%.17g" text, which test-format17.R checks against a
+  # reference; R's sprintf() is not exact on Windows arm64 (#141).
+  txt <- act_format17(x)
   # The reference reader is exact for every double, whatever the platform.
   expect_identical(parse_dbl_exact(txt), x)
   # R's reader is exact where the helper says so, and where it says not, it
