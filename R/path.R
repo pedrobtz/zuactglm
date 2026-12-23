@@ -9,7 +9,7 @@ act_fold_keys <- function(group) {
   if (is.numeric(group)) {
     x <- as.double(group)
     x[!is.na(x) & x == 0] <- 0
-    key <- sprintf("%.17g", x)
+    key <- act_format17(x)
   } else {
     key <- as.character(group)
   }
@@ -22,10 +22,11 @@ act_fold_keys <- function(group) {
 #' The fold of a key is FNV-1a-64 of its text's UTF-8 bytes, the hash's high
 #' and low 32 bits combined by exclusive or, modulo `k`, plus 1: a pure
 #' function of the key, the same in every session and on every platform. A
-#' number's text is its 17 significant digits (`sprintf("%.17g")`), so an
-#' integer and a double of the same value share a fold, and `-0` is `0`; a
-#' factor's is its label, and other keys are taken by [as.character()], in
-#' any encoding.
+#' number's text is its 17 significant digits, as C's `printf("%.17g")`
+#' writes them (R's own `sprintf()` gets the last digits wrong on Windows
+#' arm64), so an integer and a double of the same value share a fold, and
+#' `-0` is `0`; a factor's is its label, and other keys are taken by
+#' [as.character()], in any encoding.
 #'
 #' @param group a vector of group keys, one per row.
 #' @param k number of folds (>= 2).
