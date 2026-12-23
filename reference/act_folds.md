@@ -3,11 +3,13 @@
 The fold of a key is FNV-1a-64 of its text's UTF-8 bytes, the hash's
 high and low 32 bits combined by exclusive or, modulo `k`, plus 1: a
 pure function of the key, the same in every session and on every
-platform. A number's text is its 17 significant digits
-(`sprintf("%.17g")`), so an integer and a double of the same value share
-a fold, and `-0` is `0`; a factor's is its label, and other keys are
-taken by [`as.character()`](https://rdrr.io/r/base/character.html), in
-any encoding.
+platform. A number's text is its 17 significant digits, as C's
+`printf("%.17g")` writes them (R's own
+[`sprintf()`](https://rdrr.io/r/base/sprintf.html) gets the last digits
+wrong on Windows arm64), so an integer and a double of the same value
+share a fold, and `-0` is `0`; a factor's is its label, and other keys
+are taken by [`as.character()`](https://rdrr.io/r/base/character.html),
+in any encoding.
 
 ## Usage
 

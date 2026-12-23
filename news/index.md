@@ -143,6 +143,15 @@ Initial release.
   [`act_refit()`](https://pedrobtz.github.io/zuactglm/reference/act_refit.md)
   gives such a fit’s link-scale Wald coefficients, standard errors and
   covariance.
+- [`act_tariff()`](https://pedrobtz.github.io/zuactglm/reference/act_tariff.md)‘s
+  CSV tables and `tariff.json`, and
+  [`act_folds()`](https://pedrobtz.github.io/zuactglm/reference/act_folds.md)’s
+  keys, write each double as the C library’s `"%.17g"` text, so it reads
+  back bit for bit on every platform. R’s
+  [`sprintf()`](https://rdrr.io/r/base/sprintf.html) gets the last
+  digits wrong on Windows arm64, where the export did not read back and
+  the folds differed from other platforms’
+  ([\#141](https://github.com/pedrobtz/zuactglm/issues/141)).
 - `policies`, a simulated motor portfolio with known bands, for the
   examples and the Get started vignette.
 - [`zuactglm_info()`](https://pedrobtz.github.io/zuactglm/reference/zuactglm_info.md)
