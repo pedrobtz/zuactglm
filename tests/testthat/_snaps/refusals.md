@@ -1,59 +1,3 @@
-# functions given something other than a fit or a data frame refuse it (#89)
-
-    Code
-      act_groups(list())
-    Condition
-      Error:
-      ! act_groups() needs an act_fit object
-
----
-
-    Code
-      act_path(list())
-    Condition
-      Error:
-      ! act_path() needs an act_fit object
-
----
-
-    Code
-      act_refit(list())
-    Condition
-      Error:
-      ! act_refit() needs an act_fit object
-
----
-
-    Code
-      predict(fit, as.matrix(d[c("x", "exposure")]))
-    Condition
-      Error:
-      ! newdata must be a data frame
-
----
-
-    Code
-      act_lift(fit, as.list(d))
-    Condition
-      Error:
-      ! data must be a data frame
-
----
-
-    Code
-      act_compare(fit, fit, d[0, ])
-    Condition
-      Error:
-      ! data must be a data frame with rows
-
----
-
-    Code
-      act_refit(bare)
-    Condition
-      Error:
-      ! the fit carries no training data; pass data =
-
 # act_tariff() refuses a path whose parent cannot be made (#89)
 
     Code
@@ -118,6 +62,86 @@
       Error:
       ! a penalised linear term is constant: two
 
+# a family that is not one, or with a link the engine lacks, is refused (#89)
+
+    Code
+      act_fit(y ~ t_linear(x), family = poisson(link = "sqrt"), data = d)
+    Condition
+      Error:
+      ! unsupported link 'sqrt'
+
+# a column that is a factor in some batches only is refused (#89)
+
+    Code
+      act_fit(y ~ t_nominal(a), data = src)
+    Condition
+      Error:
+      ! the column a is a factor in some batches and not in others
+
+# knots that do not give df basis columns are refused (#89)
+
+    Code
+      act_fit(y ~ t_spline(v, df = 5, knots = c(rep(0, 4), rep(1, 4))), data = d)
+    Condition
+      Error:
+      ! knots must give exactly df B-spline basis columns
+
+# functions given something other than a fit or a data frame refuse it (#89)
+
+    Code
+      act_groups(list())
+    Condition
+      Error:
+      ! act_groups() needs an act_fit object
+
+---
+
+    Code
+      act_path(list())
+    Condition
+      Error:
+      ! act_path() needs an act_fit object
+
+---
+
+    Code
+      act_refit(list())
+    Condition
+      Error:
+      ! act_refit() needs an act_fit object
+
+---
+
+    Code
+      predict(fit, as.matrix(d[c("x", "exposure")]))
+    Condition
+      Error:
+      ! newdata must be a data frame
+
+---
+
+    Code
+      act_lift(fit, as.list(d))
+    Condition
+      Error:
+      ! data must be a data frame
+
+---
+
+    Code
+      act_compare(fit, fit, d[0, ])
+    Condition
+      Error:
+      ! data must be a data frame with rows
+
+---
+
+    Code
+      act_refit(bare)
+    Condition
+      Error:
+      ! the fit carries no training data; pass data =
+
 # a start, or a group key, of the wrong length is refused (#89)
 
     Code
@@ -142,22 +166,6 @@
     Condition
       Error:
       ! newdata has a level unseen in the fit
-
-# knots that do not give df basis columns are refused (#89)
-
-    Code
-      act_fit(y ~ t_spline(v, df = 5, knots = c(rep(0, 4), rep(1, 4))), data = d)
-    Condition
-      Error:
-      ! knots must give exactly df B-spline basis columns
-
-# a column that is a factor in some batches only is refused (#89)
-
-    Code
-      act_fit(y ~ t_nominal(a), data = src)
-    Condition
-      Error:
-      ! the column a is a factor in some batches and not in others
 
 # act_relativities() refuses a term that is neither a name nor an index of a level term (#89)
 
@@ -190,12 +198,4 @@
     Condition
       Error:
       ! act_relativities() is per level of a t_nominal() or t_fused() term
-
-# a family that is not one, or with a link the engine lacks, is refused (#89)
-
-    Code
-      act_fit(y ~ t_linear(x), family = poisson(link = "sqrt"), data = d)
-    Condition
-      Error:
-      ! unsupported link 'sqrt'
 
