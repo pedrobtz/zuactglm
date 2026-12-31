@@ -96,7 +96,7 @@ The shared r-actions callers run R CMD check, R and native coverage, assurance,
 pkgdown and CRAN release tagging. Quick pull requests use Linux R-release and
 a CRAN-like container. The full profile adds the OS matrix including Windows
 R-devel and the remaining containers. Checks run on pull requests, schedules
-and dispatch. Main pushes deploy pkgdown; committing a CRAN submission record
+and dispatch, but coverage and pkgdown never on a pull request. Main pushes deploy pkgdown; committing a CRAN submission record
 triggers the release workflow. R CMD check and the sanitizers run the suite
 shuffled. platforms.yaml runs the C driver on each OS through
 `tools/ci/platform.sh`.
